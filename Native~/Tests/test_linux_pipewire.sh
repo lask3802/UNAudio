@@ -25,7 +25,7 @@ if [ -f "$LIB" ]; then
   BAD_SYMS=$(nm -D --defined-only "$LIB" | awk '$3 !~ /^una_/' | wc -l)
   UNA_SYMS=$(nm -D --defined-only "$LIB" | awk '$2=="T" && $3 ~ /^una_/' | wc -l)
   echo "Exported symbols: una_*=$UNA_SYMS, other=$BAD_SYMS"
-  if [ "$UNA_SYMS" -ne 36 ] || [ "$BAD_SYMS" -ne 0 ]; then
+  if [ "$UNA_SYMS" -ne 44 ] || [ "$BAD_SYMS" -ne 0 ]; then
     nm -D --defined-only "$LIB"
     echo "FAIL: expected strictly 44 una_* symbols and 0 other exported symbols" >&2
     exit 1
