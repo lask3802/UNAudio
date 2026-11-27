@@ -3771,7 +3771,7 @@ static int start_decoder(vorb *f)
       // UNAudio: a codebook may declare 16 million entries in a few bytes, and each entry is
       // allocated for and sorted: a 7 KB file took a second and 180 MB to refuse. The largest
       // book in the streams this was checked against (libvorbis output by way of Unity/FMOD
-      // and ffmpeg: 252 streams, 8917 books) has 6561 entries, the most in one stream 13411.
+      // and ffmpeg: 250 streams, 8917 books) has 6561 entries, the most in one stream 13411.
       if (c->entries > 65536)                        return error(f, VORBIS_invalid_setup);
       unaudio_entries += c->entries;
       if (unaudio_entries > 262144)                  return error(f, VORBIS_invalid_setup);
