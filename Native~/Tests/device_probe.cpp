@@ -390,14 +390,34 @@ int RunEngine(int argc, char** argv) {
     Check(rep.lagMinMs >= 0.0 && rep.lagP50Ms > 0.0, "audible frame stays behind the mix head");
 
     // Suspend: the timeline freezes; resume: it moves again after one re-anchor.
+    auto drainEvents = [] {
+        una_event evBuf[64];
+        int n = 0;
+        while ((n = una_poll_events(evBuf, 64)) > 0) {
+            for (int k = 0; k < n; ++k) {
+                if (evBuf[k].type == UNA_EVENT_DEVICE_LOST) {
+                    std::printf("EVENT UNA_EVENT_DEVICE_LOST\n");
+                } else if (evBuf[k].type == UNA_EVENT_DEVICE_CHANGED) {
+                    una_device_info cur{};
+                    una_get_device_info(&cur);
+                    std::printf("EVENT UNA_EVENT_DEVICE_CHANGED rate=%d backend=%d (%s)\n",
+                                evBuf[k].value, cur.backend, BackendName(cur.backend));
+                }
+            }
+        }
+        std::fflush(stdout);
+    };
+    drainEvents();
     una_clock before{}, frozenA{}, frozenB{}, resumed{};
     una_get_clock(&before);
     Check(una_set_suspended(1) == UNA_OK && una_is_suspended() == 1, "suspend");
+    std::fflush(stdout);
     SleepMs(100);
     una_get_clock(&frozenA);
     una_voice_timing vtA{}, vtB{};
     una_voice_get_timing(voice, 0, &vtA);
     SleepMs(suspendMs);
+    drainEvents();
     una_get_clock(&frozenB);
     una_voice_get_timing(voice, 0, &vtB);
     std::printf("suspended: mix_frame %lld -> %lld, audible %.1f -> %.1f, voice %.1f -> %.1f\n",
@@ -406,8 +426,10 @@ int RunEngine(int argc, char** argv) {
     Check(frozenA.mix_frame == frozenB.mix_frame, "mix head frozen while suspended");
     const int64_t resumeAt = una_host_time_ns();
     Check(una_set_suspended(0) == UNA_OK && una_is_suspended() == 0, "resume");
+    drainEvents();
     std::printf("resume took %.1f ms\n", (una_host_time_ns() - resumeAt) * 1e-6);
     const std::vector<ClockSample> after = SampleClock(voice, 2.0);
+    drainEvents();
     una_get_clock(&resumed);
     const ClockReport rep2 = Analyze(after, 0.5);
     PrintReport("clock after resume (after 0.5 s)", rep2);
@@ -1139,7 +1161,7 @@ int RunLoopback(int argc, char** argv) {
                     if (m >= thresh) {
                         const int64_t framesAgo = (n - 1 - i) + delayAfter + (Detector2k::kWin / 2);
                         const int64_t alsaRxNs = readDoneNs - framesAgo * 1000000000LL / static_cast<int64_t>(rate);
-                        if (alsaRxNs >= armed) {
+                        if (readDoneNs >= armed) {
                             detectedCapSubMs.store(framesAgo * 1000.0 / static_cast<double>(rate), std::memory_order_relaxed);
                             detectedPeak.store(m, std::memory_order_relaxed);
                             detectedRawReadNs.store(readDoneNs, std::memory_order_relaxed);

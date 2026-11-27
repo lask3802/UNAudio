@@ -171,8 +171,8 @@ CLIENT_ID=$(find_client_id "$PID_F2") || {
 sleep 0.5
 echo "Destroying active UNAudio PipeWire client id=$CLIENT_ID (pid=$PID_F2)..."
 pw-cli destroy "$CLIENT_ID" >/dev/null 2>&1
-wait "$PID_F2"
-RC_F2=$?
+RC_F2=0
+wait "$PID_F2" || RC_F2=$?
 cat /tmp/una_f2_$$.log
 if [ "$RC_F2" -ne 0 ]; then
   echo "FAIL: F2 disconnect recovery probe exited with $RC_F2" >&2
@@ -190,15 +190,34 @@ CLIENT_ID_N1=$(find_client_id "$PID_N1") || {
   echo "FAIL: could not find UNAudio PipeWire client ID for N1 PID $PID_N1" >&2
   exit 1
 }
-# Wait until probe enters its 2500 ms suspend window (after 2s play + 0.1s freeze)
-sleep 2.8
+# Wait until probe actually prints "PASS suspend" so destroy is guaranteed to occur during the suspend window.
+SUSP_SEEN=0
+for _ in $(seq 1 160); do
+  if grep -q "^PASS suspend$" /tmp/una_n1_$$.log 2>/dev/null; then
+    SUSP_SEEN=1
+    break
+  fi
+  sleep 0.05
+done
+if [ "$SUSP_SEEN" -ne 1 ]; then
+  kill "$PID_N1" 2>/dev/null || true
+  wait "$PID_N1" 2>/dev/null || true
+  cat /tmp/una_n1_$$.log
+  echo "FAIL: N1 probe never entered suspend window" >&2
+  exit 1
+fi
+sleep 0.2
 echo "Destroying suspended UNAudio PipeWire client id=$CLIENT_ID_N1 (pid=$PID_N1)..."
 pw-cli destroy "$CLIENT_ID_N1" >/dev/null 2>&1
-wait "$PID_N1"
-RC_N1=$?
+RC_N1=0
+wait "$PID_N1" || RC_N1=$?
 cat /tmp/una_n1_$$.log
 if [ "$RC_N1" -ne 0 ]; then
   echo "FAIL: N1 suspend-disconnect resume probe exited with $RC_N1" >&2
+  exit 1
+fi
+if ! awk '/^PASS suspend$/{s=1; next} s && /^EVENT UNA_EVENT_DEVICE_LOST$/{lost=1} END{exit !(s && lost)}' /tmp/una_n1_$$.log; then
+  echo "FAIL: N1 did not observe EVENT UNA_EVENT_DEVICE_LOST after PASS suspend" >&2
   exit 1
 fi
 echo "PASS: N1 suspended PipeWire disconnect recovered cleanly on resume!"

@@ -19,7 +19,7 @@ public class UNAudioAcousticBench : MonoBehaviour
     public int trials = 20;
     public bool quitWhenDone = true;
 
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+#if UNA_NATIVE_ACOUSTIC_CAPTURE && (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
 #if UNITY_IOS
     const string CapLib = "__Internal";
 #else
@@ -140,7 +140,7 @@ public class UNAudioAcousticBench : MonoBehaviour
         int micCount = Microphone.devices != null ? Microphone.devices.Length : 0;
         bool nativeCap = false;
         int capRate = 48000, capBurst = 0;
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+#if UNA_NATIVE_ACOUSTIC_CAPTURE && (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
         int rc = ac_start(out capRate, out capBurst);
         nativeCap = (rc == 0);
         LogLine($"ACOUSTIC_CAP {{\"ok\":{(nativeCap ? "true" : "false")},\"rc\":{rc},\"rate\":{capRate},\"burst\":{capBurst},\"unity_mics\":{micCount}}}");
@@ -192,7 +192,7 @@ public class UNAudioAcousticBench : MonoBehaviour
             UNAudioEngine.VoiceStarted += handler;
 
             long tCall = UNAudioClock.HostTimeNs;
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+#if UNA_NATIVE_ACOUSTIC_CAPTURE && (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
             if (nativeCap) ac_arm(tCall);
 #endif
             targetV = unaClip.Play(new UNAudioPlayParams { volume = 0.90f, pitch = 1.0f });
@@ -203,14 +203,14 @@ public class UNAudioAcousticBench : MonoBehaviour
             double subMs = 0, peak = 0;
             while (UNAudioClock.HostTimeNs < deadline)
             {
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+#if UNA_NATIVE_ACOUSTIC_CAPTURE && (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
                 if (nativeCap && !gotHit && ac_poll(out rawNs, out hwNs, out subMs, out peak, out lastNoise) == 1)
                     gotHit = true;
 #endif
                 if ((gotHit || !nativeCap) && startedDsp >= 0) break;
                 yield return null;
             }
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+#if UNA_NATIVE_ACOUSTIC_CAPTURE && (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
             if (nativeCap) ac_disarm();
 #endif
             UNAudioEngine.VoiceStarted -= handler;
@@ -245,7 +245,7 @@ public class UNAudioAcousticBench : MonoBehaviour
             fp.Armed = true;
 
             long tCall = UNAudioClock.HostTimeNs;
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+#if UNA_NATIVE_ACOUSTIC_CAPTURE && (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
             if (nativeCap) ac_arm(tCall);
 #endif
             src.Play();
@@ -256,14 +256,14 @@ public class UNAudioAcousticBench : MonoBehaviour
             double subMs = 0, peak = 0;
             while (UNAudioClock.HostTimeNs < deadline)
             {
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+#if UNA_NATIVE_ACOUSTIC_CAPTURE && (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
                 if (nativeCap && !gotHit && ac_poll(out rawNs, out hwNs, out subMs, out peak, out lastNoise) == 1)
                     gotHit = true;
 #endif
                 if ((gotHit || !nativeCap) && fp.Triggered) break;
                 yield return null;
             }
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+#if UNA_NATIVE_ACOUSTIC_CAPTURE && (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
             if (nativeCap) ac_disarm();
 #endif
             double ringEst = fp.Triggered
@@ -280,7 +280,7 @@ public class UNAudioAcousticBench : MonoBehaviour
             yield return new WaitForSeconds(0.32f);
         }
 
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+#if UNA_NATIVE_ACOUSTIC_CAPTURE && (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
         if (nativeCap) ac_stop();
 #endif
         unaClip.Dispose();
