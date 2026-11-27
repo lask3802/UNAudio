@@ -31,6 +31,8 @@ Library/
 Temp/
 obj/
 Logs/
+# Measurement logs kept with the code they describe (the rule above also matches "logs")
+!Native~/Measurements/logs/
 UserSettings/
 *.csproj
 *.unityproj

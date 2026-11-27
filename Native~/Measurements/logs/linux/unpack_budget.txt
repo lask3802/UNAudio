@@ -1,0 +1,36 @@
+# commit=d1705df5678be0b78e0290a70e3005a3dda7f7c0 uncommitted_files=0
+# date=2026-11-27T15:09:09Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=unpack_budget.sh
+# hostile fixtures in the repository
+file=hostile_lzma_bomb_3gb.bin file_bytes=479962 open_rc=-6 open_ms=0.1 budget_bytes=0 open_cost_bytes=0 clips=0 read_ok=0 read_total_ms=0.0 read_max_ms=0.0 max_bank_bytes=0 peak_rss_kb=4728
+file=hostile_lzma_clip_100mb.bin file_bytes=14443 open_rc=0 open_ms=0.1 budget_bytes=2097152 open_cost_bytes=65752 clips=1 read_ok=0 read_total_ms=0.0 read_max_ms=0.0 max_bank_bytes=0 peak_rss_kb=4652
+file=hostile_lzma_clip_2gb.bin file_bytes=270 open_rc=0 open_ms=0.1 budget_bytes=2097152 open_cost_bytes=65752 clips=1 read_ok=0 read_total_ms=0.0 read_max_ms=0.0 max_bank_bytes=0 peak_rss_kb=4612
+file=hostile_lz4_block_4gb.bin file_bytes=173 open_rc=-6 open_ms=0.0 budget_bytes=0 open_cost_bytes=0 clips=0 read_ok=0 read_total_ms=0.0 read_max_ms=0.0 max_bank_bytes=0 peak_rss_kb=4400
+file=hostile_lzma_block_4gb.bin file_bytes=173 open_rc=-6 open_ms=0.0 budget_bytes=0 open_cost_bytes=0 clips=0 read_ok=0 read_total_ms=0.0 read_max_ms=0.0 max_bank_bytes=0 peak_rss_kb=4464
+file=lzma_spread_clips.bin file_bytes=4312 open_rc=-6 open_ms=3.1 budget_bytes=0 open_cost_bytes=0 clips=0 read_ok=0 read_total_ms=0.0 read_max_ms=0.0 max_bank_bytes=0 peak_rss_kb=5060
+file=lzma_many_files.bin file_bytes=14691 open_rc=-6 open_ms=3.3 budget_bytes=0 open_cost_bytes=0 clips=0 read_ok=0 read_total_ms=0.0 read_max_ms=0.0 max_bank_bytes=0 peak_rss_kb=5168
+# honest fixtures, for comparison
+file=linux_lz4.bundle file_bytes=81427 open_rc=0 open_ms=0.1 budget_bytes=2097152 open_cost_bytes=98465 clips=9 read_ok=9 read_total_ms=0.1 read_max_ms=0.0 max_bank_bytes=13920 peak_rss_kb=4808
+file=linux_lzma.bundle file_bytes=77530 open_rc=0 open_ms=0.9 budget_bytes=2097152 open_cost_bytes=82938 clips=9 read_ok=9 read_total_ms=21.7 read_max_ms=3.7 max_bank_bytes=13920 peak_rss_kb=4888
+file=linux_raw.bundle file_bytes=98480 open_rc=0 open_ms=0.1 budget_bytes=2097152 open_cost_bytes=157 clips=9 read_ok=9 read_total_ms=0.0 read_max_ms=0.0 max_bank_bytes=13920 peak_rss_kb=4464
+file=linux_notree.bundle file_bytes=80282 open_rc=0 open_ms=0.1 budget_bytes=2097152 open_cost_bytes=95041 clips=9 read_ok=9 read_total_ms=0.1 read_max_ms=0.0 max_bank_bytes=13920 peak_rss_kb=4820
+file=android_lz4.bundle file_bytes=93818 open_rc=0 open_ms=0.2 budget_bytes=2097152 open_cost_bytes=111729 clips=11 read_ok=11 read_total_ms=0.2 read_max_ms=0.0 max_bank_bytes=13920 peak_rss_kb=4892
+# 3 KB file: budget 2 MB (the floor)
+file=small_open_inside(gap=2000000,clip=16) file_bytes=626 open_rc=0 open_ms=3.8 budget_bytes=2097152 open_cost_bytes=2065760 clips=1 read_ok=1 read_total_ms=3.6 read_max_ms=3.6 max_bank_bytes=16 peak_rss_kb=5908
+file=small_open_outside(gap=2200000,clip=16) file_bytes=658 open_rc=-6 open_ms=0.1 budget_bytes=0 open_cost_bytes=0 clips=0 read_ok=0 read_total_ms=0.0 read_max_ms=0.0 max_bank_bytes=0 peak_rss_kb=4676
+file=small_clip_inside(gap=0,clip=2000000) file_bytes=619 open_rc=0 open_ms=0.1 budget_bytes=2097152 open_cost_bytes=65752 clips=1 read_ok=1 read_total_ms=5.9 read_max_ms=5.9 max_bank_bytes=2000000 peak_rss_kb=7804
+file=small_clip_outside(gap=0,clip=2200000) file_bytes=647 open_rc=0 open_ms=0.1 budget_bytes=2097152 open_cost_bytes=65752 clips=1 read_ok=0 read_total_ms=0.0 read_max_ms=0.0 max_bank_bytes=0 peak_rss_kb=4668
+# 4 MB file: budget 64 MB
+file=mid_open_inside(gap=66000000,clip=16) file_bytes=4194304 open_rc=0 open_ms=96.1 budget_bytes=67108864 open_cost_bytes=66065760 clips=1 read_ok=1 read_total_ms=95.0 read_max_ms=95.0 max_bank_bytes=16 peak_rss_kb=6164
+file=mid_clip_inside(gap=0,clip=66000000) file_bytes=4194304 open_rc=0 open_ms=0.1 budget_bytes=67108864 open_cost_bytes=65752 clips=1 read_ok=1 read_total_ms=130.2 read_max_ms=130.2 max_bank_bytes=66000000 peak_rss_kb=72108
+file=mid_clip_outside(gap=0,clip=68000000) file_bytes=4194304 open_rc=0 open_ms=0.1 budget_bytes=67108864 open_cost_bytes=65752 clips=1 read_ok=0 read_total_ms=0.0 read_max_ms=0.0 max_bank_bytes=0 peak_rss_kb=4652
+# 32 MB file: budget 512 MB; a clip is at most 512 MB
+file=big_both_inside(gap=260000000,clip=260000000) file_bytes=33554432 open_rc=0 open_ms=368.2 budget_bytes=536870912 open_cost_bytes=260065493 clips=1 read_ok=1 read_total_ms=872.3 read_max_ms=872.3 max_bank_bytes=260000000 peak_rss_kb=270108
+file=big_clip_inside(gap=0,clip=530000000) file_bytes=33554432 open_rc=0 open_ms=0.1 budget_bytes=536870912 open_cost_bytes=65752 clips=1 read_ok=1 read_total_ms=1000.3 read_max_ms=1000.3 max_bank_bytes=530000000 peak_rss_kb=530648
+file=big_clip_over_512mb(gap=0,clip=540000000) file_bytes=33554432 open_rc=0 open_ms=0.1 budget_bytes=536870912 open_cost_bytes=65752 clips=1 read_ok=0 read_total_ms=0.0 read_max_ms=0.0 max_bank_bytes=0 peak_rss_kb=4760
+# 200 clips in one LZMA block (lzma_spread_clips.bin inside a 1 MB file): every read decodes the block again
+file=lzma_spread_clips.bin(padded to 1 MB) file_bytes=1048576 open_rc=0 open_ms=18.5 budget_bytes=16777216 open_cost_bytes=14304973 clips=200 read_ok=200 read_total_ms=3622.4 read_max_ms=21.0 max_bank_bytes=16 peak_rss_kb=5084
+# 400 serialized files in one LZMA block (lzma_many_files.bin inside a 1 MB file): Open is one pass
+file=lzma_many_files.bin(padded to 1 MB) file_bytes=1048576 open_rc=0 open_ms=20.8 budget_bytes=16777216 open_cost_bytes=14919274 clips=400 read_ok=400 read_total_ms=7879.5 read_max_ms=28.7 max_bank_bytes=16 peak_rss_kb=5824

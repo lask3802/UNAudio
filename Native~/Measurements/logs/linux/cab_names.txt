@@ -1,0 +1,12 @@
+# commit=d1705df5678be0b78e0290a70e3005a3dda7f7c0 uncommitted_files=0
+# date=2026-11-27T15:11:50Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=cab_names.py <probe> <bundles built by BuildPipeline.BuildAssetBundles: 4 Linux, 2 Android, 2 iOS>bundle=main predicted=CAB-ba01e3c16ba268ec36e9543a39dc83ad found=CAB-ba01e3c16ba268ec36e9543a39dc83ad match=True
+bundle=mini predicted=CAB-388f8d00c1a996d439912b2d970cb5eb found=CAB-388f8d00c1a996d439912b2d970cb5eb match=True
+bundle=bench predicted=CAB-4fed6ef8a2e82274155bd7c4bc77218e found=CAB-4fed6ef8a2e82274155bd7c4bc77218e match=True
+bundle=sweep predicted=CAB-87bff32c479ca6a0847e94932f562eb8 found=CAB-87bff32c479ca6a0847e94932f562eb8 match=True
+bundle=main predicted=CAB-ba01e3c16ba268ec36e9543a39dc83ad found=CAB-ba01e3c16ba268ec36e9543a39dc83ad match=True
+bundle=mini predicted=CAB-388f8d00c1a996d439912b2d970cb5eb found=CAB-388f8d00c1a996d439912b2d970cb5eb match=True
+bundle=main predicted=CAB-ba01e3c16ba268ec36e9543a39dc83ad found=CAB-ba01e3c16ba268ec36e9543a39dc83ad match=True
+bundle=mini predicted=CAB-388f8d00c1a996d439912b2d970cb5eb found=CAB-388f8d00c1a996d439912b2d970cb5eb match=True

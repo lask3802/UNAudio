@@ -123,7 +123,14 @@
 | `Task<UNAudioClip> LoadClipAsync(name, options)` | 等到 clip 可以播放 |
 | `Dispose()` | 關檔。載入中的 clip 會讀完；已載入的 clip 不受影響。引擎 `Shutdown` 也會關閉所有 bundle |
 
-支援未壓縮、LZ4、LZMA 的 UnityFS bundle，有沒有 type tree 都可以；只接受 serialized file 格式 22。**實際測過的只有 Unity 6000.3.21f1 打的 bundle**；格式 22 是 Unity 2020 起使用的版本號，較舊版本的 Unity 打出來的 bundle 能不能讀沒有驗證。不支援加密的 bundle。
+支援未壓縮、LZ4、LZMA 的 UnityFS bundle（格式 6–8），有沒有 type tree 都可以；只接受 serialized file 格式 22，其他版本回 `UnsupportedFormat`。**實際讀過的**是 Unity 6000.3.21f1 打的測試 bundle，以及一個上線專案 Unity 6000.0.47f1–6000.0.60f1 的 Android／iOS bundle（只在 Linux 上驗證）；其他 Unity 版本沒有驗證。不支援加密的 bundle。
+
+bundle 被當成不可信的輸入，有兩個會讓合法檔案失敗的上限：
+
+- **解壓預算**：每次 `Open`、每次載入一個 clip 最多解壓 `max(2 MB, 16 × bundle 檔案大小)`（上限 4 GB）。LZMA 的 bundle 要解到 clip 為止，排在它前面的資料都算。超過時 `Open` 丟 `UNAudioException(UnsupportedFormat)`，載入中的 clip 以 `UnsupportedFormat` 失敗。只有壓縮率超過 16:1 的 bundle 會碰到（例如幾乎全是數位靜音的 PCM clip）。
+- **單一 clip 的壓縮資料上限 512 MB**（超過以 `OutOfMemory` 失敗）。
+
+各項限制與實測的最壞情況見 [平台相容性](PlatformCompatibility.md) 與 [效能與延遲](PerformanceGuide.md)。
 
 ## UNAudioAssetBundles（static）
 

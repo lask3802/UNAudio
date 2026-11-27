@@ -1,0 +1,306 @@
+# commit=d1705df5678be0b78e0290a70e3005a3dda7f7c0
+# date=2026-11-27T15:08:51Z
+# system=Darwin 25.3.0 arm64
+# cpu=Apple M1
+# os=macOS 26.3
+# command=run_tests.sh build/UNAudioTests Native~/Tests/fixtures
+[==========] Running 117 tests from 16 test suites.
+[----------] Global test environment set-up.
+[----------] 3 tests from Queues
+[ RUN      ] Queues.SpscFifoAcrossThreads
+[       OK ] Queues.SpscFifoAcrossThreads (42 ms)
+[ RUN      ] Queues.SpscCapacityAndPeek
+[       OK ] Queues.SpscCapacityAndPeek (0 ms)
+[ RUN      ] Queues.MpscManyProducers
+[       OK ] Queues.MpscManyProducers (71 ms)
+[----------] 3 tests from Queues (113 ms total)
+
+[----------] 6 tests from Decode
+[ RUN      ] Decode.ProbeFixturesMatchFfprobe
+[       OK ] Decode.ProbeFixturesMatchFfprobe (1 ms)
+[ RUN      ] Decode.VorbisContentIsTheTone
+[       OK ] Decode.VorbisContentIsTheTone (2 ms)
+[ RUN      ] Decode.VorbisSeekIsSampleExact
+[       OK ] Decode.VorbisSeekIsSampleExact (3 ms)
+[ RUN      ] Decode.SurroundDownmixesToStereo
+[       OK ] Decode.SurroundDownmixesToStereo (2 ms)
+[ RUN      ] Decode.WavIntegerAndFloatFormatsAreExact
+[       OK ] Decode.WavIntegerAndFloatFormatsAreExact (0 ms)
+[ RUN      ] Decode.RejectsGarbage
+[       OK ] Decode.RejectsGarbage (0 ms)
+[----------] 6 tests from Decode (9 ms total)
+
+[----------] 16 tests from Formats
+[ RUN      ] Formats.DetectedByContent
+[       OK ] Formats.DetectedByContent (0 ms)
+[ RUN      ] Formats.ProbeMatchesFfmpeg
+[       OK ] Formats.ProbeMatchesFfmpeg (0 ms)
+[ RUN      ] Formats.DecoderProducesExactlyTotalFrames
+[       OK ] Formats.DecoderProducesExactlyTotalFrames (4 ms)
+[ RUN      ] Formats.MatchesFfmpegDecode
+  mp3_44k_stereo_cbr.mp3: max |ours - ffmpeg| = 1.63913e-07
+  mp3_44k_stereo_vbr.mp3: max |ours - ffmpeg| = 3.27826e-07
+  mp3_22k_mono.mp3: max |ours - ffmpeg| = 2.98023e-07
+  mp3_48k_id3.mp3: max |ours - ffmpeg| = 2.38419e-07
+  mp3_44k_noxing.mp3: max |ours - ffmpeg| = 1.08848e-08
+  flac_48k_stereo_16.flac: max |ours - ffmpeg| = 0
+  flac_44k_mono_24.flac: max |ours - ffmpeg| = 0
+  flac_32k_mono_32.flac: max |ours - ffmpeg| = 0
+[       OK ] Formats.MatchesFfmpegDecode (4 ms)
+[ RUN      ] Formats.ContentIsTheTone
+[       OK ] Formats.ContentIsTheTone (3 ms)
+[ RUN      ] Formats.FlacSurroundDownmixesToStereo
+[       OK ] Formats.FlacSurroundDownmixesToStereo (0 ms)
+[ RUN      ] Formats.SeekIsSampleExact
+[       OK ] Formats.SeekIsSampleExact (12 ms)
+[ RUN      ] Formats.ResampledSeekIsSampleExact
+[       OK ] Formats.ResampledSeekIsSampleExact (6 ms)
+[ RUN      ] Formats.Mp3TagsAndTrailingJunkAreSkipped
+[       OK ] Formats.Mp3TagsAndTrailingJunkAreSkipped (2 ms)
+[ RUN      ] Formats.Mp3FirstAudioFrameFollowsFfmpeg
+[       OK ] Formats.Mp3FirstAudioFrameFollowsFfmpeg (7 ms)
+[ RUN      ] Formats.FlacWithoutLengthIsCountedAndSeekable
+[       OK ] Formats.FlacWithoutLengthIsCountedAndSeekable (3 ms)
+[ RUN      ] Formats.GarbageAndLookalikesAreRejected
+[       OK ] Formats.GarbageAndLookalikesAreRejected (1 ms)
+[ RUN      ] Formats.Flac32BitStereoIsRejected
+[       OK ] Formats.Flac32BitStereoIsRejected (0 ms)
+[ RUN      ] Formats.TruncatedFilesFailCleanly
+[       OK ] Formats.TruncatedFilesFailCleanly (5 ms)
+[ RUN      ] Formats.CorruptedDataDecodesWithoutCrashing
+[       OK ] Formats.CorruptedDataDecodesWithoutCrashing (4 ms)
+[ RUN      ] Formats.StreamLoopAndSeekMatchDecoded
+[       OK ] Formats.StreamLoopAndSeekMatchDecoded (1052 ms)
+[ DISABLED ] Formats.DISABLED_OpenAndSeekTime
+[----------] 16 tests from Formats (1110 ms total)
+
+[----------] 5 tests from Resampler
+[ RUN      ] Resampler.OutputLengthIsExactRatio
+[       OK ] Resampler.OutputLengthIsExactRatio (0 ms)
+[ RUN      ] Resampler.DcGainIsUnity
+[       OK ] Resampler.DcGainIsUnity (1 ms)
+[ RUN      ] Resampler.PreservesToneAndAmplitude
+[       OK ] Resampler.PreservesToneAndAmplitude (17 ms)
+[ RUN      ] Resampler.DownsamplingRejectsAliases
+[       OK ] Resampler.DownsamplingRejectsAliases (4 ms)
+[ RUN      ] Resampler.SeekReproducesContinuousOutput
+[       OK ] Resampler.SeekReproducesContinuousOutput (11 ms)
+[----------] 5 tests from Resampler (36 ms total)
+
+[----------] 4 tests from Clock
+[ RUN      ] Clock.DllSmoothsJitterAndTracksDrift
+[       OK ] Clock.DllSmoothsJitterAndTracksDrift (0 ms)
+[ RUN      ] Clock.DiscontinuityReanchors
+[       OK ] Clock.DiscontinuityReanchors (0 ms)
+[ RUN      ] Clock.TinyCallbacksKeepANominalPeriodOfTolerance
+[       OK ] Clock.TinyCallbacksKeepANominalPeriodOfTolerance (0 ms)
+[ RUN      ] Clock.AudibleNowIsMonotonicAndBoundedByMix
+[       OK ] Clock.AudibleNowIsMonotonicAndBoundedByMix (0 ms)
+[----------] 4 tests from Clock (0 ms total)
+
+[----------] 18 tests from Engine
+[ RUN      ] Engine.InitShutdownAndAbiGuard
+[       OK ] Engine.InitShutdownAndAbiGuard (0 ms)
+[ RUN      ] Engine.ClipLifecycleAndEvents
+[       OK ] Engine.ClipLifecycleAndEvents (6 ms)
+[ RUN      ] Engine.ResamplesToDeviceRateOnDecode
+[       OK ] Engine.ResamplesToDeviceRateOnDecode (7 ms)
+[ RUN      ] Engine.BorrowedSourceIsReleasedAfterDecode
+[       OK ] Engine.BorrowedSourceIsReleasedAfterDecode (1 ms)
+[ RUN      ] Engine.ImmediatePlayStartsAtNextBlockExactly
+[       OK ] Engine.ImmediatePlayStartsAtNextBlockExactly (2 ms)
+[ RUN      ] Engine.ScheduledPlayAndStopAreSampleAccurate
+[       OK ] Engine.ScheduledPlayAndStopAreSampleAccurate (2 ms)
+[ RUN      ] Engine.ScheduledEventsIndependentOfBlockSize
+[       OK ] Engine.ScheduledEventsIndependentOfBlockSize (12 ms)
+[ RUN      ] Engine.ClipEndEndsVoiceOnExactFrame
+[       OK ] Engine.ClipEndEndsVoiceOnExactFrame (1 ms)
+[ RUN      ] Engine.LoopWrapsSeamlessly
+[       OK ] Engine.LoopWrapsSeamlessly (1 ms)
+[ RUN      ] Engine.LoopRegion
+[       OK ] Engine.LoopRegion (1 ms)
+[ RUN      ] Engine.PauseResumeSeekVolumePan
+[       OK ] Engine.PauseResumeSeekVolumePan (2 ms)
+[ RUN      ] Engine.PitchTwoSkipsEveryOtherFrame
+[       OK ] Engine.PitchTwoSkipsEveryOtherFrame (2 ms)
+[ RUN      ] Engine.FadeInAndFadeOutStop
+[       OK ] Engine.FadeInAndFadeOutStop (2 ms)
+[ RUN      ] Engine.BusAndMasterGain
+[       OK ] Engine.BusAndMasterGain (2 ms)
+[ RUN      ] Engine.MonoSourceCentersOnBothChannels
+[       OK ] Engine.MonoSourceCentersOnBothChannels (1 ms)
+[ RUN      ] Engine.VoiceLimitAndReclaim
+[       OK ] Engine.VoiceLimitAndReclaim (1 ms)
+[ RUN      ] Engine.ReleasedClipKeepsPlayingUntilVoiceEnds
+[       OK ] Engine.ReleasedClipKeepsPlayingUntilVoiceEnds (1 ms)
+[ RUN      ] Engine.StopAllWithFade
+[       OK ] Engine.StopAllWithFade (2 ms)
+[----------] 18 tests from Engine (57 ms total)
+
+[----------] 6 tests from Timing
+[ RUN      ] Timing.ManualModeAudibleEqualsMixHead
+[       OK ] Timing.ManualModeAudibleEqualsMixHead (4 ms)
+[ RUN      ] Timing.PauseFreezesAndPitchChangesSlope
+[       OK ] Timing.PauseFreezesAndPitchChangesSlope (3 ms)
+[ RUN      ] Timing.LoopSegmentsWrapTime
+[       OK ] Timing.LoopSegmentsWrapTime (1 ms)
+[ RUN      ] Timing.CatchUpKeepsAlignmentWhenLate
+[       OK ] Timing.CatchUpKeepsAlignmentWhenLate (2 ms)
+[ RUN      ] Timing.TimingAtExplicitHostTime
+[       OK ] Timing.TimingAtExplicitHostTime (3 ms)
+[ RUN      ] Timing.RealtimeDeviceClockIsSmoothAndMonotonic
+[       OK ] Timing.RealtimeDeviceClockIsSmoothAndMonotonic (1753 ms)
+[----------] 6 tests from Timing (1770 ms total)
+
+[----------] 3 tests from Stream
+[ RUN      ] Stream.MatchesDecodedPlaybackExactly
+[       OK ] Stream.MatchesDecodedPlaybackExactly (332 ms)
+[ RUN      ] Stream.ImmediatePlayWaitsForDataThenStarts
+[       OK ] Stream.ImmediatePlayWaitsForDataThenStarts (93 ms)
+[ RUN      ] Stream.SeekAndLoopFollowDecodedReference
+[       OK ] Stream.SeekAndLoopFollowDecodedReference (474 ms)
+[----------] 3 tests from Stream (901 ms total)
+
+[----------] 2 tests from Stress
+[ RUN      ] Stress.ConcurrentControlWithRealtimeMixer
+[       OK ] Stress.ConcurrentControlWithRealtimeMixer (3089 ms)
+[ RUN      ] Stress.LoadReleaseChurn
+[       OK ] Stress.LoadReleaseChurn (29 ms)
+[----------] 2 tests from Stress (3118 ms total)
+
+[----------] 12 tests from Regression
+[ RUN      ] Regression.HandlesDoNotAliasAcrossSessions
+[       OK ] Regression.HandlesDoNotAliasAcrossSessions (5 ms)
+[ RUN      ] Regression.MixVolumesSurviveInitAndRestart
+[       OK ] Regression.MixVolumesSurviveInitAndRestart (1 ms)
+[ RUN      ] Regression.FadeStopOnPausedVoiceOrBusEndsVoice
+[       OK ] Regression.FadeStopOnPausedVoiceOrBusEndsVoice (2 ms)
+[ RUN      ] Regression.CatchUpWrapsIntoLoopRegion
+[       OK ] Regression.CatchUpWrapsIntoLoopRegion (1 ms)
+[ RUN      ] Regression.StreamLoopEnabledAfterProducerReachedEnd
+[       OK ] Regression.StreamLoopEnabledAfterProducerReachedEnd (96 ms)
+[ RUN      ] Regression.FullScheduleHeapIsReportedNotAppliedEarly
+[       OK ] Regression.FullScheduleHeapIsReportedNotAppliedEarly (5 ms)
+[ RUN      ] Regression.SuspendFreezesTimelineAndResumes
+[       OK ] Regression.SuspendFreezesTimelineAndResumes (211 ms)
+[ RUN      ] Regression.ReleasedStreamClipOutlivesItsStream
+[       OK ] Regression.ReleasedStreamClipOutlivesItsStream (414 ms)
+[ RUN      ] Regression.StreamLoopChangeOnlyResyncsWhenNeeded
+[       OK ] Regression.StreamLoopChangeOnlyResyncsWhenNeeded (78 ms)
+[ RUN      ] Regression.StreamLoopDisabledAfterWrapContinuesPastLoopEnd
+[       OK ] Regression.StreamLoopDisabledAfterWrapContinuesPastLoopEnd (101 ms)
+[ RUN      ] Regression.SuspendedManualDeviceDoesNotAdvance
+[       OK ] Regression.SuspendedManualDeviceDoesNotAdvance (0 ms)
+[ RUN      ] Regression.ManualRenderRacingRestartIsSafe
+[       OK ] Regression.ManualRenderRacingRestartIsSafe (327 ms)
+[----------] 12 tests from Regression (1249 ms total)
+
+[----------] 9 tests from Simd
+[ RUN      ] Simd.MainstreamTargetsUseVectorKernels
+[       OK ] Simd.MainstreamTargetsUseVectorKernels (0 ms)
+[ RUN      ] Simd.DirectKernelsMatchScalar
+[       OK ] Simd.DirectKernelsMatchScalar (0 ms)
+[ RUN      ] Simd.CubicKernelsMatchScalar
+[       OK ] Simd.CubicKernelsMatchScalar (0 ms)
+[ RUN      ] Simd.CubicPassesSamplesThroughAtIntegerPositions
+[       OK ] Simd.CubicPassesSamplesThroughAtIntegerPositions (0 ms)
+[ RUN      ] Simd.Int16ConversionIsExact
+[       OK ] Simd.Int16ConversionIsExact (0 ms)
+[ RUN      ] Simd.MasterMatchesScalar
+[       OK ] Simd.MasterMatchesScalar (0 ms)
+[ RUN      ] Simd.MasterInPlace
+[       OK ] Simd.MasterInPlace (0 ms)
+[ RUN      ] Simd.MasterTurnsNaNIntoSilence
+[       OK ] Simd.MasterTurnsNaNIntoSilence (0 ms)
+[ RUN      ] Simd.DotMatchesDoubleReference
+[       OK ] Simd.DotMatchesDoubleReference (0 ms)
+[----------] 9 tests from Simd (0 ms total)
+
+[----------] 9 tests from StreamErrors
+[ RUN      ] StreamErrors.OpenFailureReportsFormatError
+[       OK ] StreamErrors.OpenFailureReportsFormatError (4 ms)
+[ RUN      ] StreamErrors.SeekFailureReportsDecodeError
+[       OK ] StreamErrors.SeekFailureReportsDecodeError (107 ms)
+[ RUN      ] StreamErrors.FailureAfterDataEndsRightAfterTheLastDecodedFrame
+[       OK ] StreamErrors.FailureAfterDataEndsRightAfterTheLastDecodedFrame (297 ms)
+[ RUN      ] StreamErrors.EveryFixtureDeliversItsDeclaredLength
+[       OK ] StreamErrors.EveryFixtureDeliversItsDeclaredLength (106 ms)
+[ RUN      ] StreamErrors.TruncatedFilesOpenWithTheLengthTheyDeliver
+[       OK ] StreamErrors.TruncatedFilesOpenWithTheLengthTheyDeliver (14 ms)
+[ RUN      ] StreamErrors.MidFileDamageMatchesTheFormatTable
+[       OK ] StreamErrors.MidFileDamageMatchesTheFormatTable (6 ms)
+[ RUN      ] StreamErrors.TruncationAfterSeekEndsAtTheExactFrameAtAnyPitch
+[       OK ] StreamErrors.TruncationAfterSeekEndsAtTheExactFrameAtAnyPitch (1865 ms)
+[ RUN      ] StreamErrors.CorruptDataMidStreamEndsAfterTheLastDecodedFrame
+[       OK ] StreamErrors.CorruptDataMidStreamEndsAfterTheLastDecodedFrame (234 ms)
+[ RUN      ] StreamErrors.HealthyStreamReportsNoError
+[       OK ] StreamErrors.HealthyStreamReportsNoError (33 ms)
+[----------] 9 tests from StreamErrors (2670 ms total)
+
+[----------] 12 tests from Bundle
+[ RUN      ] Bundle.ListsTheClipsOfEveryArchiveKind
+[       OK ] Bundle.ListsTheClipsOfEveryArchiveKind (4 ms)
+[ RUN      ] Bundle.EveryArchiveKindYieldsTheSameBanks
+[       OK ] Bundle.EveryArchiveKindYieldsTheSameBanks (73 ms)
+[ RUN      ] Bundle.OpensFromMemoryAndFromAnOffsetInsideAFile
+[       OK ] Bundle.OpensFromMemoryAndFromAnOffsetInsideAFile (1 ms)
+[ RUN      ] Bundle.ListsClipsOfABareSerializedFile
+[       OK ] Bundle.ListsClipsOfABareSerializedFile (0 ms)
+[ RUN      ] Bundle.OpensAStoredEntryOfAZipInPlace
+[       OK ] Bundle.OpensAStoredEntryOfAZipInPlace (0 ms)
+[ RUN      ] Bundle.ApiLoadsDecodesAndStreamsClips
+[       OK ] Bundle.ApiLoadsDecodesAndStreamsClips (237 ms)
+[ RUN      ] Bundle.BorrowedBankIsReleasedAsSoonAsItIsRewritten
+[       OK ] Bundle.BorrowedBankIsReleasedAsSoonAsItIsRewritten (78 ms)
+[ RUN      ] Bundle.ProbeReadsABankWithoutAnEngine
+[       OK ] Bundle.ProbeReadsABankWithoutAnEngine (26 ms)
+[ RUN      ] Bundle.DamagedArchivesNeverCrash
+[       OK ] Bundle.DamagedArchivesNeverCrash (4570 ms)
+[ RUN      ] Bundle.HostileFilesAreRefusedAtOnce
+[       OK ] Bundle.HostileFilesAreRefusedAtOnce (4 ms)
+[ RUN      ] Bundle.WhatACallCostsFollowsTheSizeOfTheFile
+[       OK ] Bundle.WhatACallCostsFollowsTheSizeOfTheFile (136 ms)
+[ RUN      ] Bundle.LzmaArchivesAreReadInOnePassAndGrowWithTheData
+[       OK ] Bundle.LzmaArchivesAreReadInOnePassAndGrowWithTheData (230 ms)
+[----------] 12 tests from Bundle (5365 ms total)
+
+[----------] 8 tests from Fsb
+[ RUN      ] Fsb.DecodesWhatUnityDecodes
+[       OK ] Fsb.DecodesWhatUnityDecodes (6 ms)
+[ RUN      ] Fsb.SeeksToTheExactFrame
+[       OK ] Fsb.SeeksToTheExactFrame (2 ms)
+[ RUN      ] Fsb.VorbisAndMpegBanksBecomeStandardStreams
+[       OK ] Fsb.VorbisAndMpegBanksBecomeStandardStreams (0 ms)
+[ RUN      ] Fsb.SetupTableHoldsFmodsCodebooks
+[       OK ] Fsb.SetupTableHoldsFmodsCodebooks (32 ms)
+[ RUN      ] Fsb.DamagedBanksNeverCrash
+[       OK ] Fsb.DamagedBanksNeverCrash (387 ms)
+[ RUN      ] Fsb.SeekingInADamagedVorbisStreamNeverReadsOutOfBounds
+[       OK ] Fsb.SeekingInADamagedVorbisStreamNeverReadsOutOfBounds (509 ms)
+[ RUN      ] Fsb.SeekingWhereNoOggPageHasAPositionEnds
+[       OK ] Fsb.SeekingWhereNoOggPageHasAPositionEnds (0 ms)
+[ RUN      ] Fsb.SeekingPastAnOggPageThatEndsNoPacketIsSafe
+[       OK ] Fsb.SeekingPastAnOggPageThatEndsNoPacketIsSafe (142 ms)
+[----------] 8 tests from Fsb (1080 ms total)
+
+[----------] 2 tests from Compression
+[ RUN      ] Compression.LzmaMemoryFollowsTheOutputNotTheHeader
+[       OK ] Compression.LzmaMemoryFollowsTheOutputNotTheHeader (0 ms)
+[ RUN      ] Compression.RejectsGarbage
+[       OK ] Compression.RejectsGarbage (0 ms)
+[----------] 2 tests from Compression (0 ms total)
+
+[----------] 2 tests from PlatformDecoder
+[ RUN      ] PlatformDecoder.KeepsTheBuiltInTimeline
+[       OK ] PlatformDecoder.KeepsTheBuiltInTimeline (52 ms)
+[ RUN      ] PlatformDecoder.EngineOptionLoadsTheSameClip
+[       OK ] PlatformDecoder.EngineOptionLoadsTheSameClip (6 ms)
+[----------] 2 tests from PlatformDecoder (59 ms total)
+
+[----------] Global test environment tear-down
+[==========] 117 tests from 16 test suites ran. (17545 ms total)
+[  PASSED  ] 117 tests.
+
+  YOU HAVE 1 DISABLED TEST
+
+# exit=0

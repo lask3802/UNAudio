@@ -1,0 +1,105 @@
+# commit=d1705df5678be0b78e0290a70e3005a3dda7f7c0 uncommitted_files=0
+# date=2026-11-27T15:13:06Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=Native~/Tests/test_linux_pipewire.sh <Release build dir>
+=== 1. Check shared library dependencies & strict symbol exports ===
+PASS: libUNAudio.so has no DT_NEEDED on libpipewire
+Exported symbols: una_*=44, other=0
+PASS: strictly 44 una_* dynamic symbols exported
+Created temporary PipeWire null sink: unaudio_ci_null_498826 (id=54)
+=== 2. PipeWire engine probe + suspend/resume (null sink, silent) ===
+engine: backend=8 (PipeWire) rate=48000 ch=2 period=256 latency=512 frames (10.67 ms) exclusive=0 init=13.2 ms
+clip <generated 48 kHz tone>: state=2 source=48000 Hz 2 ch, stored=48000 Hz 2 ch, 96000 frames (2.00 s), load 1.1 ms
+PASS clip decoded
+PASS clip resampled to the device rate
+PASS voice_play
+clock (after 1 s): audible rate +0 ppm vs nominal, step error max=0.001 ms p99=0.000 ms, backwards=0, mix-audible lag ms min=0.01 p50=2.65 max=5.32, discontinuities=0
+clock: first anchor discontinuities=0 callbacks=563 fps=48000.10
+PASS voice playing
+PASS audible frame never moves backwards
+PASS audible clock rate within 0.2% of nominal
+PASS no clock discontinuity in steady state
+PASS audible frame stays behind the mix head
+PASS suspend
+suspended: mix_frame 144384 -> 144384, audible 144384.0 -> 144384.0, voice 48128.0 -> 48128.0
+PASS mix head frozen while suspended
+PASS resume
+resume took 0.1 ms
+clock after resume (after 0.5 s): audible rate +1 ppm vs nominal, step error max=0.001 ms p99=0.000 ms, backwards=0, mix-audible lag ms min=0.03 p50=2.61 max=5.32, discontinuities=0
+resume: mix_frame advanced 96256 frames in 2.00 s, discontinuities 0 -> 1
+PASS mix head advances after resume
+PASS voice still playing after resume
+PASS clock steady after resume
+stats: callbacks=940 frames=240640 starved=0 xruns=0 dropped=0 late=0 voices=1 cpu=0.000 peak=0.002 out-peak L=0.000 R=0.000
+PASS no starved frames
+ENGINE PROBE OK (0 failed)
+=== 3. PipeWire exclusive=true does NOT lock out other streams (F3 regression) ===
+PASS: exclusive=1 requests low-latency quantum without locking out other apps
+=== 4. Forced ALSA backend (UNAUDIO_LINUX_BACKEND=alsa) ===
+engine: backend=7 (ALSA) rate=48000 ch=2 period=256 latency=768 frames (16.00 ms) exclusive=0 init=14.4 ms
+clip <generated 48 kHz tone>: state=2 source=48000 Hz 2 ch, stored=48000 Hz 2 ch, 96000 frames (2.00 s), load 1.1 ms
+PASS clip decoded
+PASS clip resampled to the device rate
+PASS voice_play
+clock (after 1 s): audible rate -3 ppm vs nominal, step error max=0.001 ms p99=0.001 ms, backwards=0, mix-audible lag ms min=16.03 p50=18.76 max=21.32, discontinuities=0
+clock: first anchor discontinuities=0 callbacks=378 fps=47999.94
+PASS voice playing
+PASS audible frame never moves backwards
+PASS audible clock rate within 0.2% of nominal
+PASS no clock discontinuity in steady state
+PASS audible frame stays behind the mix head
+PASS suspend
+suspended: mix_frame 97024 -> 97024, audible 97024.0 -> 97024.0, voice 256.0 -> 256.0
+PASS mix head frozen while suspended
+PASS resume
+resume took 0.1 ms
+clock after resume (after 0.5 s): audible rate +9 ppm vs nominal, step error max=0.001 ms p99=0.001 ms, backwards=0, mix-audible lag ms min=15.99 p50=18.57 max=21.25, discontinuities=0
+resume: mix_frame advanced 97024 frames in 2.00 s, discontinuities 0 -> 1
+PASS mix head advances after resume
+PASS voice still playing after resume
+PASS clock steady after resume
+stats: callbacks=758 frames=194048 starved=0 xruns=0 dropped=0 late=0 voices=1 cpu=0.000 peak=0.003 out-peak L=0.000 R=0.000
+PASS no starved frames
+ENGINE PROBE OK (0 failed)
+PASS: forced ALSA backend selected and passed
+=== 5. dlopen(libpipewire-0.3.so.0) == NULL fallback to ALSA ===
+engine: backend=7 (ALSA) rate=48000 ch=2 period=256 latency=768 frames (16.00 ms) exclusive=0 init=14.5 ms
+clip <generated 48 kHz tone>: state=2 source=48000 Hz 2 ch, stored=48000 Hz 2 ch, 96000 frames (2.00 s), load 1.1 ms
+PASS clip decoded
+PASS clip resampled to the device rate
+PASS voice_play
+clock (after 1 s): audible rate -2 ppm vs nominal, step error max=0.001 ms p99=0.000 ms, backwards=0, mix-audible lag ms min=16.02 p50=18.64 max=21.31, discontinuities=0
+clock: first anchor discontinuities=0 callbacks=378 fps=47999.86
+PASS voice playing
+PASS audible frame never moves backwards
+PASS audible clock rate within 0.2% of nominal
+PASS no clock discontinuity in steady state
+PASS audible frame stays behind the mix head
+PASS suspend
+suspended: mix_frame 97024 -> 97024, audible 97024.0 -> 97024.0, voice 256.0 -> 256.0
+PASS mix head frozen while suspended
+PASS resume
+resume took 0.1 ms
+clock after resume (after 0.5 s): audible rate +8 ppm vs nominal, step error max=0.001 ms p99=0.001 ms, backwards=0, mix-audible lag ms min=16.00 p50=18.61 max=21.29, discontinuities=0
+resume: mix_frame advanced 97024 frames in 2.00 s, discontinuities 0 -> 1
+PASS mix head advances after resume
+PASS voice still playing after resume
+PASS clock steady after resume
+stats: callbacks=758 frames=194048 starved=0 xruns=0 dropped=0 late=0 voices=1 cpu=0.000 peak=0.004 out-peak L=0.000 R=0.000
+PASS no starved frames
+ENGINE PROBE OK (0 failed)
+PASS: dlopen failure cleanly fell back to ALSA
+=== 6. F2 Disconnect recovery regression (pw-cli destroy own client) ===
+Destroying UNAudio PipeWire client id=102 (pid=499434)...
+disconnect-probe: initial backend=8 (PipeWire) rate=48000 period=256
+EVENT UNA_EVENT_DEVICE_LOST at callbacks=101
+EVENT UNA_EVENT_DEVICE_CHANGED rate=48000 backend=8 (PipeWire)
+DISCONNECT_SUMMARY lost=1 changed=1 cb_at_lost=101 cb_final=1125 backend=8 (PipeWire)
+PASS received UNA_EVENT_DEVICE_LOST
+PASS received UNA_EVENT_DEVICE_CHANGED after recovery
+PASS callbacks resumed after disconnect
+DISCONNECT PROBE OK (0 failed)
+PASS: F2 PipeWire disconnect detected, OnDeviceLost + OnDeviceChanged fired, callbacks resumed!
+=== ALL LINUX PIPEWIRE REGRESSION TESTS PASSED ===
+# exit=0

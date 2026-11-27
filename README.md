@@ -74,7 +74,7 @@ UNAudioClip sfx = file.LoadClip("explosion");    // 馬上返回，讀檔、解�
 
 **bundle 裡放一般的 AudioClip 就好**，匯入設定（PCM / ADPCM / Vorbis / MP3；Decompress On Load / Compressed In Memory / Streaming）不用為 UNAudio 改。Unity 打包時把每個 AudioClip 存成 FSB5（FMOD 的容器，Vorbis 沒有 Ogg 外殼也沒有 header），UNAudio 的 C++ 層自己讀 bundle 的目錄與物件表、取出該 clip 的壓縮資料、在 native 記憶體解碼；Unity 不會建立 AudioClip 物件，也沒有與音檔大小成比例的 managed 配置。`TextAsset` 讀不到這些資料：`bundle.LoadAsset<TextAsset>("以 AudioClip 匯入的資產")` 回傳 `null`（Unity 6000.3.21f1 實測）。
 
-兩條路的差別只在誰讀檔：第 1 條用 Unity 的 `AsyncReadManager` 從它掛載的 `archive:/CAB-…` 讀進 native buffer，所以 Unity 開得了的 bundle 都行；第 2 條由 native 直接讀 bundle 檔（未壓縮、LZ4、LZMA），連 `AssetBundle.LoadFromFile` 都省掉。LZMA bundle 沒有隨機存取，讀一個 clip 要解掉排在它前面的所有資料，請用 LZ4（`ChunkBasedCompression`）。限制與各平台驗證程度見 [平台相容性](Documentation/PlatformCompatibility.md)，實測數字見 [效能與延遲](Documentation/PerformanceGuide.md)。
+兩條路的差別只在誰讀檔：第 1 條用 Unity 的 `AsyncReadManager` 從它掛載的 `archive:/CAB-…` 讀進 native buffer，所以 Unity 開得了的 bundle 都行；第 2 條由 native 直接讀 bundle 檔（未壓縮、LZ4、LZMA），連 `AssetBundle.LoadFromFile` 都省掉。LZMA bundle 沒有隨機存取，讀一個 clip 要解掉排在它前面的所有資料，請用 LZ4（`ChunkBasedCompression`）。native 讀檔把 bundle 當成不可信的輸入：每次開檔、每次讀一個 clip 最多解壓 `max(2 MB, 16 × 檔案大小)`，超過就拒絕。限制與各平台驗證程度見 [平台相容性](Documentation/PlatformCompatibility.md)，實測數字見 [效能與延遲](Documentation/PerformanceGuide.md)。
 
 Bundle 裡也可以是 `UNAudioAsset`，或單純的 `.bytes` TextAsset（內容是 OGG / MP3 / FLAC / WAV）。資料路徑是 bundle 的原生記憶體 → `una_clip_load_memory`，中間不產生 managed `byte[]` 複製（僅固定 `< 2048 B` C# 包裝配置）。`UNAudioLoadOptions.borrow = true` 連 native 那一次 memcpy 都省掉，但 bundle 要保留到 `clip.IsSourceReleased`（解碼模式在解碼完成時，串流模式在 clip 釋放時；Editor 與 Development build 會在 `TextAsset` 提前被 `AssetBundle.Unload(true)` 銷毀時記錄錯誤）。
 
@@ -141,7 +141,7 @@ Audio thread 不上鎖、不配置記憶體、不解碼；所有控制經由 loc
 # Windows（VS 2022/2026 開發者命令列）、Linux、macOS
 cmake -S Native~ -B build -DCMAKE_BUILD_TYPE=Release -DUNAUDIO_BUILD_TESTS=ON
 cmake --build build --config Release
-build/UNAudioTests              # 113 個 gtest，不需要音效卡
+build/UNAudioTests              # 117 個 gtest，不需要音效卡
 build/una_bench                 # mixer 吞吐量（64 / 256 voices）
 build/una_device_probe 3 0 1    # 實際裝置：播 3 秒、exclusive，印出延遲
 
@@ -154,12 +154,19 @@ cmake -S Native~ -B build-mac -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTU
 cmake -S Native~ -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64
 ```
 
-`-DUNAUDIO_SIMD=OFF` 建出純量版本（用來對照或除錯）。Linux 預設開啟 `-DUNAUDIO_PIPEWIRE=ON`（要求 `libpipewire-0.3-dev >= 0.3.50`，找不到會直接以 `FATAL_ERROR` 失敗，避免靜默退化為純 ALSA；若要建置純 ALSA 外掛請明確傳入 `-DUNAUDIO_PIPEWIRE=OFF`）。CI（`.github/workflows/native-build.yml`）會建出所有平台、檢查 `libUNAudio.so` 零 `libpipewire` 連結相依與嚴格 36 個 `una_*` 匯出符號，並在 headless PipeWire + WirePlumber 環境執行 `Native~/Tests/test_linux_pipewire.sh`。
+`-DUNAUDIO_SIMD=OFF` 建出純量版本（用來對照或除錯）。Linux 預設開啟 `-DUNAUDIO_PIPEWIRE=ON`（要求 `libpipewire-0.3-dev >= 0.3.50`，找不到會直接以 `FATAL_ERROR` 失敗，避免靜默退化為純 ALSA；若要建置純 ALSA 外掛請明確傳入 `-DUNAUDIO_PIPEWIRE=OFF`）。CI（`.github/workflows/native-build.yml`）會建出所有平台、檢查 `libUNAudio.so` 零 `libpipewire` 連結相依與嚴格 44 個 `una_*` 匯出符號，並在 headless PipeWire + WirePlumber 環境執行 `Native~/Tests/test_linux_pipewire.sh`。
 
 ## 測試
 
-- Native：`Native~/Tests`，113 個 gtest，涵蓋解碼（Vorbis 對照 libvorbis，MP3 / FLAC 對照 ffmpeg）、樣本精準 seek、SIMD 與純量結果一致、重取樣、時鐘 DLL、樣本精準排程、串流與串流錯誤、壓力測試與 review 找到的問題的回歸測試。其中原有的 93 個已在 Windows、Linux（Release、ASan + UBSan、TSan 皆全過，0 sanitizer 問題）、macOS（arm64 / x86_64）、iOS 模擬器與實機（iPhone 11）、Waydroid（x86_64 與 arm64 轉譯）與 Android 實機（Pixel 7a）全數通過。這一版新增的 20 個（AssetBundle 讀取、FSB5 解碼並對照 Unity 的 `AudioClip.GetData`、損毀檔案、平台解碼器對齊）目前在 Linux（Release、ASan + UBSan、TSan）、macOS arm64（M1）與 Waydroid x86_64 跑過，都是 113/113；Windows、iOS 與 Android 實機還沒跑過新增的部分。Linux 另有自動化回歸腳本 `Native~/Tests/test_linux_pipewire.sh`（涵蓋符號表、PipeWire probe、非獨佔低延遲、強制 ALSA、`dlopen` 失敗退回、以及斷線自動恢復）。
-- Unity：`Tests/Editor`，36 個 EditMode 測試（其中 4 個建一個含 Vorbis / ADPCM / PCM AudioClip 的 bundle，驗證兩條 native 讀取路徑、與 `AudioClip.GetData` 比對、並確認 Unity 沒有建立 AudioClip），包含「匯入 → 建 AssetBundle → 刪除原始資產 → 從 bundle 載入 → 解碼 → 樣本精準播放」的完整流程、bundle 裡的純 `.bytes` TextAsset、`LoadFile` 讀獨立檔案、MP3 / FLAC 匯入與播放、preload 與串流錯誤事件。已在 Windows、macOS、Linux Unity 6000.3 全部通過，並於 Linux Standalone Player、Android Pixel 7a、Waydroid、iOS 模擬器與 iOS 實機（iPhone 11）驗證 AssetBundle 直取壓縮音訊（不產生與音檔大小成比例的 managed `byte[]` 複製；Editor Mono 測試斷言單次 `Load(TextAsset)` 配置 `< 2048 B`）。基準素材產生腳本見 `Native~/Tests/gen_bench_fixtures.sh`，Unity 對照測試腳本見 `Samples~/FieldBench/UNAudioFieldBench.cs`。在專案的 `Packages/manifest.json` 加上 `"testables": ["com.lask3802.unaudio"]` 後用 Test Runner 執行。
+- Native：`Native~/Tests`，117 個 gtest，涵蓋解碼（Vorbis 對照 libvorbis，MP3 / FLAC 對照 ffmpeg）、樣本精準 seek、SIMD 與純量結果一致、重取樣、時鐘 DLL、樣本精準排程、串流與串流錯誤、壓力測試與 review 找到的問題的回歸測試。
+  - 這一版（commit `d1705df`）實際跑過的：Linux x64 的 Release、ASan + UBSan、TSan 各 117/117，sanitizer 沒有報告；macOS arm64（M1）117/117；Waydroid x86_64（Android 13）117/117。log 在 `Native~/Measurements/logs`。
+  - 這一版**沒有**跑的：Windows、iOS（只編譯）、Android 實機與 arm 的 ABI（只編譯）。其中 24 個是這一版新增的（AssetBundle 讀取、FSB5 解碼並對照 Unity 的 `AudioClip.GetData`、損毀與惡意檔案、平台解碼器對齊），所以它們在那些平台上從來沒跑過。
+  - 原有的 93 個在上一版的紀錄是 Windows、macOS（arm64 / x86_64）、iOS 模擬器與實機（iPhone 11）、Waydroid（x86_64 與 arm64 轉譯）與 Android 實機（Pixel 7a）全過；那是上一版的結果，這一版沒有在那些裝置上重跑。
+  - Linux 另有自動化回歸腳本 `Native~/Tests/test_linux_pipewire.sh`（符號表、PipeWire probe、非獨佔低延遲、強制 ALSA、`dlopen` 失敗退回、斷線自動恢復），這一版跑過（`logs/linux/pipewire_regression.log`）。
+- Unity：`Tests/Editor`，36 個 EditMode 測試，包含「匯入 → 建 AssetBundle → 刪除原始資產 → 從 bundle 載入 → 解碼 → 樣本精準播放」的完整流程、bundle 裡的純 `.bytes` TextAsset、`LoadFile` 讀獨立檔案、MP3 / FLAC 匯入與播放、preload 與串流錯誤事件。
+  - 其中 4 個是這一版新增的（建一個含 Vorbis / ADPCM / PCM AudioClip 的 bundle，驗證兩條 native 讀取路徑、與 `AudioClip.GetData` 比對、確認 Unity 沒有建立 AudioClip）。**這 4 個只在 Linux 的 Unity 6000.3.21f1 Editor 跑過**（36/36，`Native~/Measurements/logs/linux/editmode.txt`）；AudioClip 這條路另外只在 Linux Standalone Player 量過（見 [效能與延遲](Documentation/PerformanceGuide.md)），沒有在 Windows、macOS、Android、iOS 上跑過。
+  - 原有的 32 個在上一版的紀錄是 Windows、macOS、Linux 的 Unity 6000.3 全過，並在 Linux Standalone Player、Android Pixel 7a、Waydroid、iOS 模擬器與 iOS 實機（iPhone 11）驗證過從 AssetBundle 直取壓縮音訊。那些實機驗證走的都是 **TextAsset / UNAudioAsset 這條路**（不產生與音檔大小成比例的 managed `byte[]` 複製；Editor Mono 測試斷言單次 `Load(TextAsset)` 配置 `< 2048 B`），不是這一版新增的 AudioClip 路徑。
+  - 基準素材產生腳本見 `Native~/Tests/gen_bench_fixtures.sh`，Unity 對照測試腳本見 `Samples~/FieldBench/UNAudioFieldBench.cs`。在專案的 `Packages/manifest.json` 加上 `"testables": ["com.lask3802.unaudio"]` 後用 Test Runner 執行。
 
 ## 文件
 

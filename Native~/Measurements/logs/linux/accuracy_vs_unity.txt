@@ -1,0 +1,98 @@
+# commit=d1705df5678be0b78e0290a70e3005a3dda7f7c0 uncommitted_files=0
+# date=2026-11-27T15:11:47Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=compare_unity.py <probe> <bundle> <ref dir> <scratch>, for the four bundles named below (Unity 6000.3.21f1 built them and wrote the reference decodes; see scripts/unity/README.md)# Linux target, bundle "main"
+{"clip": "a44s_adpcm_cim", "rc": 0, "note": "no reference"}
+{"clip": "a44s_adpcm_dol", "rc": 0, "codec": "adpcm", "ch": 2, "rate": 44100, "frames": 88256, "unity_frames": 88256, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "a44s_adpcm_str", "rc": 0, "note": "no reference"}
+{"clip": "a44s_mp3_cim", "rc": 0, "codec": "pcm", "ch": 2, "rate": 44100, "frames": 88200, "unity_frames": 88200, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "a44s_mp3_dol", "rc": 0, "codec": "pcm", "ch": 2, "rate": 44100, "frames": 88200, "unity_frames": 88200, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "a44s_mp3_str", "rc": 0, "note": "no reference"}
+{"clip": "a44s_pcm_cim", "rc": 0, "codec": "pcm", "ch": 2, "rate": 44100, "frames": 88200, "unity_frames": 88200, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "a44s_pcm_dol", "rc": 0, "codec": "pcm", "ch": 2, "rate": 44100, "frames": 88200, "unity_frames": 88200, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "a44s_pcm_str", "rc": 0, "note": "no reference"}
+{"clip": "a44s_vorbis_cim", "rc": 0, "note": "no reference"}
+{"clip": "a44s_vorbis_dol", "rc": 0, "codec": "vorbis", "ch": 2, "rate": 44100, "frames": 88200, "unity_frames": 88200, "lag": 0, "max_err": 5.2809715270996094e-05, "snr_db": 75.4, "int16_equal": false, "unity_is_int16": true}
+{"clip": "a44s_vorbis_str", "rc": 0, "note": "no reference"}
+{"clip": "b48m_adpcm_cim", "rc": 0, "note": "no reference"}
+{"clip": "b48m_adpcm_dol", "rc": 0, "codec": "adpcm", "ch": 1, "rate": 48000, "frames": 48000, "unity_frames": 48000, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "b48m_adpcm_str", "rc": 0, "note": "no reference"}
+{"clip": "b48m_mp3_cim", "rc": 0, "codec": "pcm", "ch": 1, "rate": 48000, "frames": 48000, "unity_frames": 48000, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "b48m_mp3_dol", "rc": 0, "codec": "pcm", "ch": 1, "rate": 48000, "frames": 48000, "unity_frames": 48000, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "b48m_mp3_str", "rc": 0, "note": "no reference"}
+{"clip": "b48m_pcm_cim", "rc": 0, "codec": "pcm", "ch": 1, "rate": 48000, "frames": 48000, "unity_frames": 48000, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "b48m_pcm_dol", "rc": 0, "codec": "pcm", "ch": 1, "rate": 48000, "frames": 48000, "unity_frames": 48000, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "b48m_pcm_str", "rc": 0, "note": "no reference"}
+{"clip": "b48m_vorbis_cim", "rc": 0, "note": "no reference"}
+{"clip": "b48m_vorbis_dol", "rc": 0, "codec": "vorbis", "ch": 1, "rate": 48000, "frames": 48000, "unity_frames": 48000, "lag": 0, "max_err": 4.076957702636719e-05, "snr_db": 75.2, "int16_equal": false, "unity_is_int16": true}
+{"clip": "b48m_vorbis_str", "rc": 0, "note": "no reference"}
+{"clip": "c48x6_adpcm_dol", "rc": 0, "codec": "adpcm", "ch": 6, "rate": 48000, "frames": 24000, "unity_frames": 24000, "lag": 0, "max_err": 0.0, "snr_db": 221.5, "int16_equal": true, "unity_is_int16": true, "unity_ch_to_ours": [0, 1, 2, 3, 4, 5]}
+{"clip": "c48x6_pcm_dol", "rc": 0, "codec": "pcm", "ch": 6, "rate": 48000, "frames": 24000, "unity_frames": 24000, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true, "unity_ch_to_ours": [0, 1, 2, 3, 4, 5]}
+{"clip": "c48x6_vorbis_dol", "rc": 0, "codec": "vorbis", "ch": 6, "rate": 48000, "frames": 24000, "unity_frames": 24000, "lag": 0, "max_err": 4.857778549194336e-05, "snr_db": 75.4, "int16_equal": false, "unity_is_int16": true, "unity_ch_to_ours": [0, 1, 2, 3, 4, 5]}
+{"clip": "oggsrc_vorbis_cim", "rc": 0, "note": "no reference"}
+summary bundle=main codec=adpcm clips=3 frames_equal=True max_abs_lag=0 max_err=0.000e+00 min_snr_db=221.4 int16_equal=True
+summary bundle=main codec=pcm clips=9 frames_equal=True max_abs_lag=0 max_err=0.000e+00 min_snr_db=221.4 int16_equal=True
+summary bundle=main codec=vorbis clips=3 frames_equal=True max_abs_lag=0 max_err=5.281e-05 min_snr_db=75.2 int16_equal=False
+# Linux target, bundle "mini" (the repository fixtures)
+{"clip": "m22m_adpcm", "rc": 0, "codec": "adpcm", "ch": 1, "rate": 22050, "frames": 5568, "unity_frames": 5568, "lag": 0, "max_err": 0.0, "snr_db": 221.3, "int16_equal": true, "unity_is_int16": true}
+{"clip": "m22m_pcm", "rc": 0, "codec": "pcm", "ch": 1, "rate": 22050, "frames": 5512, "unity_frames": 5512, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "m22m_pcm_str", "rc": 0, "codec": "pcm", "ch": 1, "rate": 22050, "frames": 5512, "unity_frames": 5512, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "m22m_vorbis", "rc": 0, "codec": "vorbis", "ch": 1, "rate": 22050, "frames": 5512, "unity_frames": 5512, "lag": 0, "max_err": 4.5418739318847656e-05, "snr_db": 77.6, "int16_equal": false, "unity_is_int16": true}
+{"clip": "m44s_adpcm", "rc": 0, "codec": "adpcm", "ch": 2, "rate": 44100, "frames": 11072, "unity_frames": 11072, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "m44s_vorbis", "rc": 0, "codec": "vorbis", "ch": 2, "rate": 44100, "frames": 11025, "unity_frames": 11025, "lag": 0, "max_err": 5.21540641784668e-05, "snr_db": 75.2, "int16_equal": false, "unity_is_int16": true}
+{"clip": "m44s_vorbis_cim", "rc": 0, "note": "no reference"}
+{"clip": "x6_adpcm", "rc": 0, "codec": "adpcm", "ch": 6, "rate": 24000, "frames": 2432, "unity_frames": 2432, "lag": 0, "max_err": 0.0, "snr_db": 221.2, "int16_equal": true, "unity_is_int16": true, "unity_ch_to_ours": [0, 1, 2, 3, 4, 5]}
+{"clip": "x6_vorbis", "rc": 0, "codec": "vorbis", "ch": 6, "rate": 24000, "frames": 2400, "unity_frames": 2400, "lag": 0, "max_err": 5.269050598144531e-05, "snr_db": 75.5, "int16_equal": false, "unity_is_int16": true, "unity_ch_to_ours": [0, 1, 2, 3, 4, 5]}
+summary bundle=mini codec=adpcm clips=3 frames_equal=True max_abs_lag=0 max_err=0.000e+00 min_snr_db=221.2 int16_equal=True
+summary bundle=mini codec=pcm clips=2 frames_equal=True max_abs_lag=0 max_err=0.000e+00 min_snr_db=221.4 int16_equal=True
+summary bundle=mini codec=vorbis clips=3 frames_equal=True max_abs_lag=0 max_err=5.269e-05 min_snr_db=75.2 int16_equal=False
+# Android target, bundle "main"
+{"clip": "a44s_adpcm_cim", "rc": 0, "note": "no reference"}
+{"clip": "a44s_adpcm_dol", "rc": 0, "codec": "adpcm", "ch": 2, "rate": 44100, "frames": 88256, "unity_frames": 88256, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "a44s_adpcm_str", "rc": 0, "note": "no reference"}
+{"clip": "a44s_mp3_cim", "rc": 0, "note": "no reference"}
+{"clip": "a44s_mp3_dol", "rc": 0, "codec": "mpeg", "ch": 2, "rate": 44100, "frames": 88704, "unity_frames": 88704, "lag": 0, "max_err": 0.03348982334136963, "snr_db": 25.1, "int16_equal": false, "unity_is_int16": true}
+{"clip": "a44s_mp3_str", "rc": 0, "note": "no reference"}
+{"clip": "a44s_pcm_cim", "rc": 0, "codec": "pcm", "ch": 2, "rate": 44100, "frames": 88200, "unity_frames": 88200, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "a44s_pcm_dol", "rc": 0, "codec": "pcm", "ch": 2, "rate": 44100, "frames": 88200, "unity_frames": 88200, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "a44s_pcm_str", "rc": 0, "note": "no reference"}
+{"clip": "a44s_vorbis_cim", "rc": 0, "note": "no reference"}
+{"clip": "a44s_vorbis_dol", "rc": 0, "codec": "vorbis", "ch": 2, "rate": 44100, "frames": 88200, "unity_frames": 88200, "lag": 0, "max_err": 5.2809715270996094e-05, "snr_db": 75.4, "int16_equal": false, "unity_is_int16": true}
+{"clip": "a44s_vorbis_str", "rc": 0, "note": "no reference"}
+{"clip": "b48m_adpcm_cim", "rc": 0, "note": "no reference"}
+{"clip": "b48m_adpcm_dol", "rc": 0, "codec": "adpcm", "ch": 1, "rate": 48000, "frames": 48000, "unity_frames": 48000, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "b48m_adpcm_str", "rc": 0, "note": "no reference"}
+{"clip": "b48m_mp3_cim", "rc": 0, "note": "no reference"}
+{"clip": "b48m_mp3_dol", "rc": 0, "codec": "mpeg", "ch": 1, "rate": 48000, "frames": 48384, "unity_frames": 48384, "lag": 0, "max_err": 0.030217379331588745, "snr_db": 24.5, "int16_equal": false, "unity_is_int16": true}
+{"clip": "b48m_mp3_str", "rc": 0, "note": "no reference"}
+{"clip": "b48m_pcm_cim", "rc": 0, "codec": "pcm", "ch": 1, "rate": 48000, "frames": 48000, "unity_frames": 48000, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "b48m_pcm_dol", "rc": 0, "codec": "pcm", "ch": 1, "rate": 48000, "frames": 48000, "unity_frames": 48000, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "b48m_pcm_str", "rc": 0, "note": "no reference"}
+{"clip": "b48m_vorbis_cim", "rc": 0, "note": "no reference"}
+{"clip": "b48m_vorbis_dol", "rc": 0, "codec": "vorbis", "ch": 1, "rate": 48000, "frames": 48000, "unity_frames": 48000, "lag": 0, "max_err": 4.076957702636719e-05, "snr_db": 75.2, "int16_equal": false, "unity_is_int16": true}
+{"clip": "b48m_vorbis_str", "rc": 0, "note": "no reference"}
+{"clip": "c48x6_adpcm_dol", "rc": 0, "codec": "adpcm", "ch": 6, "rate": 48000, "frames": 24000, "unity_frames": 24000, "lag": 0, "max_err": 0.0, "snr_db": 221.5, "int16_equal": true, "unity_is_int16": true, "unity_ch_to_ours": [0, 1, 2, 3, 4, 5]}
+{"clip": "c48x6_pcm_dol", "rc": 0, "codec": "pcm", "ch": 6, "rate": 48000, "frames": 24000, "unity_frames": 24000, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true, "unity_ch_to_ours": [0, 1, 2, 3, 4, 5]}
+{"clip": "c48x6_vorbis_dol", "rc": 0, "codec": "vorbis", "ch": 6, "rate": 48000, "frames": 24000, "unity_frames": 24000, "lag": 0, "max_err": 4.857778549194336e-05, "snr_db": 75.4, "int16_equal": false, "unity_is_int16": true, "unity_ch_to_ours": [0, 1, 2, 3, 4, 5]}
+{"clip": "oggsrc_vorbis_cim", "rc": 0, "note": "no reference"}
+summary bundle=main codec=adpcm clips=3 frames_equal=True max_abs_lag=0 max_err=0.000e+00 min_snr_db=221.4 int16_equal=True
+summary bundle=main codec=mpeg clips=2 frames_equal=True max_abs_lag=0 max_err=3.349e-02 min_snr_db=24.5 int16_equal=False
+summary bundle=main codec=pcm clips=5 frames_equal=True max_abs_lag=0 max_err=0.000e+00 min_snr_db=221.4 int16_equal=True
+summary bundle=main codec=vorbis clips=3 frames_equal=True max_abs_lag=0 max_err=5.281e-05 min_snr_db=75.2 int16_equal=False
+# Android target, bundle "mini"
+{"clip": "m22m_adpcm", "rc": 0, "codec": "adpcm", "ch": 1, "rate": 22050, "frames": 5568, "unity_frames": 5568, "lag": 0, "max_err": 0.0, "snr_db": 221.3, "int16_equal": true, "unity_is_int16": true}
+{"clip": "m22m_mp3", "rc": 0, "codec": "mpeg", "ch": 1, "rate": 22050, "frames": 5760, "unity_frames": 5760, "lag": 0, "max_err": 3.9011240005493164e-05, "snr_db": 74.6, "int16_equal": false, "unity_is_int16": true}
+{"clip": "m22m_pcm", "rc": 0, "codec": "pcm", "ch": 1, "rate": 22050, "frames": 5512, "unity_frames": 5512, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "m22m_pcm_str", "rc": 0, "codec": "pcm", "ch": 1, "rate": 22050, "frames": 5512, "unity_frames": 5512, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "m22m_vorbis", "rc": 0, "codec": "vorbis", "ch": 1, "rate": 22050, "frames": 5512, "unity_frames": 5512, "lag": 0, "max_err": 4.5418739318847656e-05, "snr_db": 77.6, "int16_equal": false, "unity_is_int16": true}
+{"clip": "m44s_adpcm", "rc": 0, "codec": "adpcm", "ch": 2, "rate": 44100, "frames": 11072, "unity_frames": 11072, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
+{"clip": "m44s_mp3", "rc": 0, "codec": "mpeg", "ch": 2, "rate": 44100, "frames": 11520, "unity_frames": 11520, "lag": 0, "max_err": 0.02755996584892273, "snr_db": 26.1, "int16_equal": false, "unity_is_int16": true}
+{"clip": "m44s_vorbis", "rc": 0, "codec": "vorbis", "ch": 2, "rate": 44100, "frames": 11025, "unity_frames": 11025, "lag": 0, "max_err": 5.21540641784668e-05, "snr_db": 75.2, "int16_equal": false, "unity_is_int16": true}
+{"clip": "m44s_vorbis_cim", "rc": 0, "note": "no reference"}
+{"clip": "x6_adpcm", "rc": 0, "codec": "adpcm", "ch": 6, "rate": 24000, "frames": 2432, "unity_frames": 2432, "lag": 0, "max_err": 0.0, "snr_db": 221.2, "int16_equal": true, "unity_is_int16": true, "unity_ch_to_ours": [0, 1, 2, 3, 4, 5]}
+{"clip": "x6_vorbis", "rc": 0, "codec": "vorbis", "ch": 6, "rate": 24000, "frames": 2400, "unity_frames": 2400, "lag": 0, "max_err": 5.269050598144531e-05, "snr_db": 75.5, "int16_equal": false, "unity_is_int16": true, "unity_ch_to_ours": [0, 1, 2, 3, 4, 5]}
+summary bundle=mini codec=adpcm clips=3 frames_equal=True max_abs_lag=0 max_err=0.000e+00 min_snr_db=221.2 int16_equal=True
+summary bundle=mini codec=mpeg clips=2 frames_equal=True max_abs_lag=0 max_err=2.756e-02 min_snr_db=26.1 int16_equal=False
+summary bundle=mini codec=pcm clips=2 frames_equal=True max_abs_lag=0 max_err=0.000e+00 min_snr_db=221.4 int16_equal=True
+summary bundle=mini codec=vorbis clips=3 frames_equal=True max_abs_lag=0 max_err=5.269e-05 min_snr_db=75.2 int16_equal=False

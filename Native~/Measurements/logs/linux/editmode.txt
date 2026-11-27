@@ -1,0 +1,42 @@
+# commit=d1705df5678be0b78e0290a70e3005a3dda7f7c0 uncommitted_files=0
+# date=2026-11-27T15:10:09Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=Unity 6000.3.21f1 -batchmode -nographics -runTests -testPlatform EditMode -projectPath <project with this package as a file: dependency> -testResults <xml>; one line per test-case of the result xml# libUNAudio.so in the project: Release build of this commit, sha256=fe297c48e2ff211fcb9673fecabd31d8492e538a87190e2ef9f67d8d9c6eaeea
+test-run total=36 passed=36 failed=0 skipped=0 inconclusive=0 duration=6.4665372
+Passed UNAudio.Tests.UNAudioAssetBundleTests.CopiedClipSurvivesBundleUnload
+Passed UNAudio.Tests.UNAudioAssetBundleTests.DecodeFromBundlePlaysSampleExact
+Passed UNAudio.Tests.UNAudioAssetBundleTests.PlainBytesTextAssetFromBundle
+Passed UNAudio.Tests.UNAudioAssetBundleTests.PreloadAsyncStartsEveryAssetInTheBundle
+Passed UNAudio.Tests.UNAudioAssetBundleTests.StreamFromBundleWithBorrowedMemory
+Passed UNAudio.Tests.UNAudioBundleTests.AssetBundleRouteNeverMakesUnityLoadTheAudioClip
+Passed UNAudio.Tests.UNAudioBundleTests.BundleFileIsReadWithoutUnityLoadingIt
+Passed UNAudio.Tests.UNAudioBundleTests.BundleLoadedFromMemoryStreamsNatively
+Passed UNAudio.Tests.UNAudioBundleTests.Md4GivesUnitysInternalBundleFileName
+Passed UNAudio.Tests.UNAudioEngineTests.BorrowedTextAssetIsReleasedAfterDecode
+Passed UNAudio.Tests.UNAudioEngineTests.ClockAdvancesSmoothlyWithRealTime
+Passed UNAudio.Tests.UNAudioEngineTests.DecodedPlaybackIsSampleExactAndCorrect
+Passed UNAudio.Tests.UNAudioEngineTests.InvalidDataFailsAsynchronously
+Passed UNAudio.Tests.UNAudioEngineTests.ManualDeviceReportsConfiguration
+Passed UNAudio.Tests.UNAudioEngineTests.PauseResumeStopLandOnExactFrames
+Passed UNAudio.Tests.UNAudioEngineTests.ShutdownInvalidatesClipsAndVoices
+Passed UNAudio.Tests.UNAudioEngineTests.StreamingClipStartsOnTimeWithCorrectContent
+Passed UNAudio.Tests.UNAudioEngineTests.TextAssetLoadMakesNoManagedCopy
+Passed UNAudio.Tests.UNAudioErrorAndPreloadTests.PreloadAudioDataStartsTheSharedClipOncePerEngineSession
+Passed UNAudio.Tests.UNAudioErrorAndPreloadTests.PreloadTickOutsidePlayModeDoesNothing
+Passed UNAudio.Tests.UNAudioErrorAndPreloadTests.StreamDecodeFailureReachesCSharpWithErrorCode
+Passed UNAudio.Tests.UNAudioFormatTests.FlacDecode
+Passed UNAudio.Tests.UNAudioFormatTests.FlacFileDecode
+Passed UNAudio.Tests.UNAudioFormatTests.FlacStream
+Passed UNAudio.Tests.UNAudioFormatTests.MissingFileFailsTheClip
+Passed UNAudio.Tests.UNAudioFormatTests.Mp3Decode
+Passed UNAudio.Tests.UNAudioFormatTests.Mp3FileStream
+Passed UNAudio.Tests.UNAudioFormatTests.Mp3Stream
+Passed UNAudio.Tests.UNAudioLifecycleTests.BorrowedByteArrayStaysPinnedUntilDecodeFinishes
+Passed UNAudio.Tests.UNAudioLifecycleTests.BorrowedTextAssetIsReferencedUntilReleased
+Passed UNAudio.Tests.UNAudioLifecycleTests.DisposedClipReportsInvalidWhileVoiceStillPlays
+Passed UNAudio.Tests.UNAudioLifecycleTests.EditorTickDispatchesEventsWithoutManualUpdate
+Passed UNAudio.Tests.UNAudioLifecycleTests.InitialiseInstallsEarlyUpdateHook
+Passed UNAudio.Tests.UNAudioLifecycleTests.LoadingOffTheMainThreadIsRejected
+Passed UNAudio.Tests.UNAudioLifecycleTests.ShutdownCancelsPendingTasks
+Passed UNAudio.Tests.UNAudioLifecycleTests.SuspendFreezesTheTimeline

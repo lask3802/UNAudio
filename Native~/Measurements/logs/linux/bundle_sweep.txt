@@ -1,0 +1,12 @@
+# commit=d1705df5678be0b78e0290a70e3005a3dda7f7c0 uncommitted_files=0
+# date=2026-11-27T15:12:30Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=sweep_bundles.sh <probe> <scratch> <three build-output directories of a production Unity project> ; summarize_sweep.py <scratch>/sweep.tsv /   (Android and iOS bundles, ChunkBasedCompression; the per-file lines name the project's assets and are not kept)files=19453 opened=11566 opened_with_clips=4016
+not_opened: una_result -11 x2 una_result -6 x7885
+clips=6866 outside=0 read_ok=6866 decoded=6866 length_ok=6866 cab_named=4705 vorbis=6860 pcm=6 adpcm=0 mpeg=0
+open_cost/budget: max=0.2390 (file_bytes=131775 budget=2108400 open_cost=503999) p99=0.1644 median=0.0366
+archives_with_clips: UnityFS 8, Unity 6000.0.47f1 x3080
+archives_with_clips: UnityFS 8, Unity 6000.0.48f1 x37
+archives_with_clips: UnityFS 8, Unity 6000.0.58f2 x829
+archives_with_clips: UnityFS 8, Unity 6000.0.60f1 x70
