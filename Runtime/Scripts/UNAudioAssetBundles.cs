@@ -279,6 +279,12 @@ namespace UNAudio
                 Buffer = (IntPtr)UnsafeUtility.Malloc(size, 16, Allocator.Persistent);
                 if (Buffer == IntPtr.Zero) throw new UNAudioException(UNAudioResult.OutOfMemory, $"Reading '{path}'");
                 var command = (ReadCommand*)UnsafeUtility.Malloc(sizeof(ReadCommand), 8, Allocator.Persistent);
+                if (command == null)
+                {
+                    UnsafeUtility.Free((void*)Buffer, Allocator.Persistent);
+                    Buffer = IntPtr.Zero;
+                    throw new UNAudioException(UNAudioResult.OutOfMemory, $"Reading '{path}'");
+                }
                 command->Offset = offset;
                 command->Size = size;
                 command->Buffer = (void*)Buffer;

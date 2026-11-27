@@ -29,10 +29,10 @@ Unity 打包時不管 Load Type，都把 AudioClip 的音訊存成一個 **FSB5 
 
 | 環境 | 素材 | 內建 | 平台解碼器 | 對齊 |
 |---|---|---|---|---|
-| macOS 26.3，Apple M1 | 120 秒 44.1 kHz 立體聲 MP3 | dr_mp3 61.7 ms（1946× 即時） | AudioToolbox 154.9 ms（775×） | AudioToolbox 會扣掉 MP3 解碼器的 529 frames 延遲，輸出比 Unity 與內建解碼器早 529 frames；UNAudio 補回靜音後延遲 0。有 LAME tag 的 MPEG-2 檔對不齊（差 125 frames），這種檔一律退回內建 |
-| Waydroid（Android 13，x86_64 容器，Ryzen 9 5950X） | 120 秒 44.1 kHz 立體聲 Vorbis | stb_vorbis 109.0 ms（1101×） | MediaCodec 707.9 ms（170×） | 延遲 0，frame 數相同（MediaCodec 輸出 16-bit） |
-| 同上 | 120 秒 MP3 | 76.8 ms（1562×） | 438.5 ms（274×） | MediaCodec 也扣 529 frames，補回後延遲 0 |
-| 同上 | 0.25 秒 Vorbis 音效 | 0.24 ms | 3.8 ms（另加建立 codec 1.9 ms） | 同上 |
+| macOS 26.3，Apple M1 | 120 秒 44.1 kHz 立體聲 MP3 | dr_mp3 61.6 ms（1947× 即時） | AudioToolbox 154.9 ms（775×） | AudioToolbox 會扣掉 MP3 解碼器的 529 frames 延遲，輸出比 Unity 與內建解碼器早 529 frames；UNAudio 補回靜音後延遲 0。有 LAME tag 的 MPEG-2 檔對不齊（差 125 frames），這種檔一律退回內建 |
+| Waydroid（Android 13，x86_64 容器，Ryzen 9 5950X） | 120 秒 44.1 kHz 立體聲 Vorbis | stb_vorbis 104.9 ms（1144×） | MediaCodec 688.9 ms（174×） | 延遲 0，frame 數相同（MediaCodec 輸出 16-bit） |
+| 同上 | 120 秒 MP3 | 74.8 ms（1605×） | 412.6 ms（291×） | MediaCodec 也扣 529 frames，補回後延遲 0 |
+| 同上 | 0.25 秒 Vorbis 音效 | 0.23 ms | 12.4 ms（另加建立 codec 1.7 ms） | 同上 |
 
 MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**（本輪 Pixel 7a 沒有接上）；iOS 的 AudioToolbox 只在 macOS 上執行過，iPhone 上**只有編譯**。另外，Decode 模式用平台解碼器、Stream 模式用內建解碼器時，同一個 clip 兩種模式的 sample 值會有解碼器取整等級的差異（時間對齊相同）。
 
@@ -40,18 +40,18 @@ MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**�
 
 | 平台 | 編譯 | 測試 | 備註 |
 |---|---|---|---|
-| Linux x64 | ✅ GCC 16 | ✅ 112 gtest（Release、ASan + UBSan、TSan）；Unity 6000.3.21f1 EditMode 36/36；Linux Standalone Player 對照量測 | bundle 由同一版 Unity 打包：LZ4、LZ4 + `AssetBundleStripUnityVersion`、LZMA、未壓縮、`DisableWriteTypeTree` |
-| macOS arm64 | ✅ Apple Clang（Mac mini M1，macOS 26.3） | ✅ 112 gtest，含 AudioToolbox 對齊測試 | 讀的是 Android 與 Linux 目標的 bundle |
-| Android x86_64 | ✅ NDK（android-23） | ✅ Waydroid（Android 13）112 gtest，含 MediaCodec 對齊測試 | 模擬環境 |
+| Linux x64 | ✅ GCC 16 | ✅ 113 gtest（Release、ASan + UBSan、TSan）；Unity 6000.3.21f1 EditMode 36/36；Linux Standalone Player 對照量測 | bundle 由同一版 Unity 打包：LZ4、LZ4 + `AssetBundleStripUnityVersion`、LZMA、未壓縮、`DisableWriteTypeTree` |
+| macOS arm64 | ✅ Apple Clang（Mac mini M1，macOS 26.3） | ✅ 113 gtest，含 AudioToolbox 對齊測試 | 讀的是 Android 與 Linux 目標的 bundle |
+| Android x86_64 | ✅ NDK（android-23） | ✅ Waydroid（Android 13）113 gtest，含 MediaCodec 對齊測試 | 模擬環境 |
 | Android arm64-v8a / armeabi-v7a | ✅ 僅編譯 | ❌ 未執行 | 實機未測 |
 | iOS arm64 | ✅ 僅編譯（靜態函式庫，44 個 `una_*` 符號） | ❌ 未執行 | 實機未測；iOS 目標的 bundle 內容在 Linux 上驗證過（和 Android 目標相同的 codec） |
 | Windows | ❌ 本輪未編譯 | ❌ | `UnityBundle.cpp` 的 Windows 讀檔分支（`_fseeki64`）沒有編譯過 |
 
 **限制**
 
-- **檔案內容不被信任**：bundle 與 bank 裡的每個大小與 offset 都先對照實際存在的壓縮資料再使用。損毀或惡意的檔案回 `UnsupportedFormat`／`IOError`，不會讀寫越界、卡住或一次配置大量記憶體（LZ4 區塊上限 64 MB 且不超過壓縮資料的 255 倍、LZMA 字典上限 256 MB 且視窗隨實際輸出成長、物件表只讀 metadata 與 AudioClip／AssetBundle 物件、物件不得重疊、名稱上限 4096 bytes）。
+- **檔案內容不被信任**：bundle 與 bank 裡的每個大小與 offset 都先對照實際存在的壓縮資料再使用。損毀或惡意的檔案回 `UnsupportedFormat`／`IOError`，不會讀寫越界、卡住或一次配置大量記憶體（LZ4 區塊上限 64 MB 且不超過壓縮資料的 255 倍；LZMA 字典上限 256 MB，視窗與輸出緩衝區都隨實際解出的資料成長，一個 LZMA 區塊一次解完所有需要的範圍；物件表只讀 metadata 與 AudioClip／AssetBundle 物件，物件不得重疊、path id 不得重複、名稱上限 4096 bytes；type tree 的走訪有工作量預算）。這些是照兩輪獨立審查做出來的惡意檔案補的，每一項都有對應測試。
 - **不支援**：加密的 bundle（Unity 中國版的加密旗標）、serialized file 格式不是 22 的 bundle（Unity 2019 以前，或之後 Unity 改版本號時）、big-endian 目標、UnityWeb / UnityRaw 封裝、多聲道的 MP3 bank、tracker 格式（mod / xm…）、主機平台專用編碼（XMA、AT9、HEVAG 等）。遇到時載入回 `UnsupportedFormat`，不會當掉。
-- **LZMA bundle**（`BuildAssetBundleOptions.None` 的預設）沒有隨機存取：讀一個 clip 要解掉排在它前面的全部資料。36 MB 的測試 bundle 中，取一首歌 LZ4 是 1.8 ms，LZMA 是 330.6 ms。
+- **LZMA bundle**（`BuildAssetBundleOptions.None` 的預設）沒有隨機存取：讀一個 clip 要解掉排在它前面的全部資料。36 MB 的測試 bundle 中，取一首歌 LZ4 是 2.9 ms，LZMA 是 376.2 ms。
 - **Stream 模式不從磁碟串流**：整份壓縮資料留在 native 記憶體（120 秒 Vorbis 約 3.6 MB），不像 Unity 的 Streaming Load Type 只留約 0.2 MB。
 - **`UNAudioAssetBundles` 走 Unity 檔案系統的那條路**靠「bundle 內部檔名 = `CAB-` + bundle 名稱的 MD4」這個 `BuildPipeline.BuildAssetBundles` 的規則（實測 3 個 bundle 名稱都符合）；Scriptable Build Pipeline / Addressables 打的 bundle **沒有驗證**，不符合時 `CanReadNatively` 回 false。`UNAudioBundle.Open(path)` 不依賴這個規則。
 - **Android StreamingAssets**（`jar:file://…apk!/assets/…`）的原地讀取只用自製的 zip 檔在 Linux 測過，**沒有在真的 APK 上跑過**。

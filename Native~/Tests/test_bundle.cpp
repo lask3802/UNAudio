@@ -745,6 +745,30 @@ TEST(Bundle, HostileFilesAreRefusedAtOnce) {
         EXPECT_EQ(Open(SerializedFile(83, {}, {{1, 0, uint32_t(fat.size())}}, fat)), UNA_E_FORMAT);
     }
 
+    // 3b. Thousands of empty fields under every array element: each element consumes its one
+    //     byte, yet walking it costs the whole subtree. The walk has a budget per object.
+    {
+        const int fields = 8000, elements = 60000;
+        std::vector<Node> nodes = {{0, 0, -1}, {1, 1, -1}, {2, 0, 4}, {2, 0, -1}};
+        nodes.insert(nodes.end(), fields, Node{3, 0, 0});
+        nodes.push_back({3, 0, 1});
+        std::vector<uint8_t> data;
+        Put32(data, uint32_t(elements));
+        data.insert(data.end(), elements, 1);
+        const auto start = std::chrono::steady_clock::now();
+        EXPECT_EQ(Open(SerializedFile(83, nodes, {{1, 0, uint32_t(data.size())}}, data)), UNA_E_FORMAT);
+        EXPECT_LT(Seconds(start), 1.0);
+    }
+
+    // 3c. Two objects with the same path id: ids are unique, and a repeated one would have
+    //     every row copy the same asset path.
+    {
+        std::vector<uint8_t> two = clip;
+        two.insert(two.end(), clip.begin(), clip.end());
+        EXPECT_EQ(Open(SerializedFile(83, {}, {{7, 0, uint32_t(clip.size())}, {7, clip.size(), uint32_t(clip.size())}}, two)),
+                  UNA_E_FORMAT);
+    }
+
     // 4. 173-byte archives whose only block claims to unpack to 4 GB (LZ4, LZMA): the claim
     //    is checked against the bytes that could back it before anything is allocated.
     for (const char* file : {"bundles/hostile_lz4_block_4gb.bin", "bundles/hostile_lzma_block_4gb.bin"}) {
@@ -754,6 +778,47 @@ TEST(Bundle, HostileFilesAreRefusedAtOnce) {
         const auto start = std::chrono::steady_clock::now();
         EXPECT_NE(Open(bytes), UNA_OK);
         EXPECT_LT(Seconds(start), 0.5);
+    }
+}
+
+// LZMA archives built by Native~/Tools/gen_hostile_bundle_fixtures.py.
+TEST(Bundle, LzmaArchivesAreReadInOnePassAndGrowWithTheData) {
+    // 270 bytes: a valid archive whose clip claims 1.9 GB the stream does not hold. The table
+    // opens; reading the clip fails without the buffer ever being sized from the claim.
+    {
+        int rc = 0;
+        const std::vector<uint8_t> bytes = ReadFixture("bundles/hostile_lzma_clip_2gb.bin");
+        ASSERT_FALSE(bytes.empty());
+        const auto b = una::UnityBundle::Open(una::OpenMemorySource(bytes.data(), bytes.size(), false), rc);
+        ASSERT_TRUE(b) << rc;
+        ASSERT_EQ(b->Clips().size(), 1u);
+        EXPECT_EQ(b->Clips()[0].size, 1900000000u);
+        std::vector<uint8_t> bank(123);
+        const auto start = std::chrono::steady_clock::now();
+        EXPECT_NE(b->ReadClip(0, bank), UNA_OK);
+        EXPECT_LT(hostile::Seconds(start), 0.3);  // filling 1.9 GB alone takes longer
+        EXPECT_TRUE(bank.empty());
+        EXPECT_EQ(bank.capacity(), 0u);
+    }
+    // 200 clips 70 KB apart in a 14 MB serialized file: 200 separate reads of a block that
+    // can only be decoded from its start. One pass serves them all.
+    {
+        int rc = 0;
+        const std::vector<uint8_t> bytes = ReadFixture("bundles/lzma_spread_clips.bin");
+        ASSERT_FALSE(bytes.empty());
+        const auto start = std::chrono::steady_clock::now();
+        const auto b = una::UnityBundle::Open(una::OpenMemorySource(bytes.data(), bytes.size(), false), rc);
+        const double seconds = hostile::Seconds(start);
+        ASSERT_TRUE(b) << rc;
+        EXPECT_LT(seconds, 2.0) << "an LZMA block decoded once per run takes tens of seconds here";
+        ASSERT_EQ(b->Clips().size(), 200u);
+        for (int i : {0, 1, 57, 199}) {
+            EXPECT_EQ(b->Clips()[static_cast<size_t>(i)].name, "clip" + std::string(i < 10 ? "00" : i < 100 ? "0" : "") + std::to_string(i));
+            std::vector<uint8_t> bank;
+            ASSERT_EQ(b->ReadClip(i, bank), UNA_OK);
+            ASSERT_EQ(bank.size(), 16u);
+            EXPECT_EQ(bank[0] | (bank[1] << 8), i);  // each clip's 16 bytes start with its index
+        }
     }
 }
 

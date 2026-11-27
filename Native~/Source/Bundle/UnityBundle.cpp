@@ -15,6 +15,7 @@
 #include <mutex>
 #include <new>
 #include <unordered_map>
+#include <unordered_set>
 
 #if !defined(_WIN32)
 #  include <fcntl.h>
@@ -227,6 +228,12 @@ constexpr uint64_t kMaxLzmaRatio = 16384;             // beyond anything audio o
 constexpr size_t kMaxNameBytes = 4096;                // clip names, asset paths, resource paths
 constexpr size_t kReadChunkBytes = 4u << 20;          // buffers grow by this much as data really arrives
 
+// What walking one object's type tree may cost. A real AudioClip or AssetBundle object visits
+// a fraction of a node per byte; this is far above that and far below what a hostile tree asks.
+int64_t WalkBudget(size_t objectBytes, int nodeCount) {
+    return 16 * static_cast<int64_t>(objectBytes) + 64 * static_cast<int64_t>(nodeCount) + 4096;
+}
+
 // Bounds-checked cursor; a failed read returns zeros and sets fail.
 struct Cursor {
     const uint8_t* p = nullptr;
@@ -234,6 +241,7 @@ struct Cursor {
     size_t pos = 0;
     bool big = false;
     bool fail = false;
+    int64_t budget = INT64_MAX;  // type tree nodes a walk may still visit
 
     bool Need(size_t n) {
         if (fail || n > size - pos) {
@@ -381,7 +389,10 @@ struct Visitor {
 // Consumes the value node `i` describes. Returns the index after its subtree.
 int Walk(const TypeTree& t, const std::vector<Role>& roles, int i, Cursor& c, Visitor& v, int depth) {
     const int end = t.End(i);
-    if (c.fail || depth > 32) {
+    // Every visit is paid for, subtree included: a tree can hang thousands of empty fields
+    // under an array element, and the walk would cost elements times fields.
+    c.budget -= end - i;
+    if (c.fail || depth > 32 || c.budget < 0) {
         c.fail = true;
         return end;
     }
@@ -775,35 +786,122 @@ int UnityBundle::ReadRange(uint64_t offset, uint64_t size, uint8_t* dst) const {
     return UNA_OK;
 }
 
+namespace {
+
+// Decoded LZMA output appended to vectors: one for a single range, or one per range.
+struct AppendSink {
+    std::vector<uint8_t>* outs;
+    bool outOfMemory = false;
+};
+bool AppendWrite(void* user, size_t index, const uint8_t* data, size_t size) {
+    auto* s = static_cast<AppendSink*>(user);
+    try {
+        s->outs[index].insert(s->outs[index].end(), data, data + size);
+    } catch (const std::exception&) {
+        s->outOfMemory = true;
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+const UnityBundle::Block* UnityBundle::BlockAt(uint64_t offset) const {
+    auto it = std::upper_bound(blocks_.begin(), blocks_.end(), offset, [](uint64_t at, const Block& b) {
+        return at < b.unpackedOffset + b.unpackedSize;
+    });
+    return it == blocks_.end() ? nullptr : &*it;
+}
+
+// The buffer follows the data: it is extended block by block (chunk by chunk inside a raw or
+// LZMA block) as bytes are actually read or decoded, so what a file says about sizes costs
+// nothing until its compressed bytes back it up.
 int UnityBundle::ReadGrowing(uint64_t offset, uint64_t size, std::vector<uint8_t>& out) const {
     if (offset > unpackedTotal_ || size > unpackedTotal_ - offset) return UNA_E_FORMAT;
     if (size > kMaxClipBytes) return UNA_E_OUT_OF_MEMORY;
     const size_t base = out.size();
-    // An LZMA block has to be decoded in one pass, so its part of the buffer is sized up
-    // front: only once the compressed bytes behind it could plausibly hold that much.
-    bool onePass = false;
-    if (!bare_) {
-        auto it = std::upper_bound(blocks_.begin(), blocks_.end(), offset, [](uint64_t at, const Block& b) {
-            return at < b.unpackedOffset + b.unpackedSize;
-        });
-        for (; it != blocks_.end() && it->unpackedOffset < offset + size; ++it) {
-            if ((it->flags & 0x3Fu) != 1) continue;
-            onePass = true;
-            const uint64_t from = std::max(offset, it->unpackedOffset);
-            const uint64_t to = std::min<uint64_t>(offset + size, it->unpackedOffset + it->unpackedSize);
-            if (to - from > static_cast<uint64_t>(it->packedSize) * kMaxLzmaRatio) return UNA_E_FORMAT;
+    const uint64_t end = offset + size;
+    auto fail = [&](int rc) {
+        out.resize(base);
+        return rc;
+    };
+    auto readChunks = [&](uint64_t fileAt, uint64_t n) {  // straight from the source
+        for (uint64_t done = 0; done < n;) {
+            const size_t step = static_cast<size_t>(std::min<uint64_t>(n - done, kReadChunkBytes));
+            const size_t at = out.size();
+            out.resize(at + step);
+            if (!source_->Read(fileAt + done, out.data() + at, step)) return false;
+            done += step;
+        }
+        return true;
+    };
+    if (bare_) return readChunks(offset, size) ? UNA_OK : fail(UNA_E_IO);
+
+    std::vector<uint8_t> packed, unpacked;
+    for (const Block* b = BlockAt(offset); b != blocks_.data() + blocks_.size() && b->unpackedOffset < end; ++b) {
+        const uint64_t from = std::max(offset, b->unpackedOffset);
+        const uint64_t to = std::min<uint64_t>(end, b->unpackedOffset + b->unpackedSize);
+        const size_t n = static_cast<size_t>(to - from);
+        const uint64_t inBlock = from - b->unpackedOffset;
+        switch (b->flags & 0x3Fu) {
+            case 0:
+                if (!readChunks(b->packedOffset + inBlock, n)) return fail(UNA_E_IO);
+                break;
+            case 1: {
+                uint8_t props[5];
+                if (b->packedSize < 5 || !source_->Read(b->packedOffset, props, 5)) return fail(UNA_E_IO);
+                LzmaFileInput in{source_.get(), b->packedOffset + 5, b->packedOffset + b->packedSize};
+                const LzmaRange range{inBlock, n};
+                AppendSink sink{&out};
+                if (!LzmaDecodeRanges(props, ReadLzmaInput, &in, b->unpackedSize, &range, 1, AppendWrite, &sink))
+                    return fail(sink.outOfMemory ? UNA_E_OUT_OF_MEMORY : UNA_E_FORMAT);
+                break;
+            }
+            default: {  // LZ4 / LZ4HC, sizes bounded when the archive was opened
+                packed.resize(b->packedSize);
+                if (!source_->Read(b->packedOffset, packed.data(), packed.size())) return fail(UNA_E_IO);
+                if (n == b->unpackedSize) {  // the whole block is wanted: unpack it in place
+                    const size_t at = out.size();
+                    out.resize(at + n);
+                    if (!Lz4Decode(packed.data(), packed.size(), out.data() + at, n)) return fail(UNA_E_FORMAT);
+                    break;
+                }
+                unpacked.resize(b->unpackedSize);
+                if (!Lz4Decode(packed.data(), packed.size(), unpacked.data(), unpacked.size())) return fail(UNA_E_FORMAT);
+                out.insert(out.end(), unpacked.begin() + static_cast<std::ptrdiff_t>(inBlock),
+                           unpacked.begin() + static_cast<std::ptrdiff_t>(inBlock + n));
+                break;
+            }
         }
     }
-    const size_t step = onePass ? static_cast<size_t>(size) : kReadChunkBytes;
-    for (uint64_t done = 0; done < size;) {
-        const size_t n = static_cast<size_t>(std::min<uint64_t>(size - done, step));
-        out.resize(base + static_cast<size_t>(done) + n);  // grows as data really arrives
-        const int rc = ReadRange(offset + done, n, out.data() + base + static_cast<size_t>(done));
-        if (rc != UNA_OK) {
-            out.resize(base);
-            return rc;
+    return out.size() - base == size ? UNA_OK : fail(UNA_E_FORMAT);
+}
+
+// Several ranges, ascending and not overlapping. Ranges inside one LZMA block share a single
+// pass over it: that block has no random access, and decoding it again for every range would
+// make opening an LZMA bundle cost (ranges x everything stored before them).
+int UnityBundle::ReadRuns(const std::vector<Run>& runs, std::vector<std::vector<uint8_t>>& outs) const {
+    outs.assign(runs.size(), {});
+    for (size_t i = 0; i < runs.size();) {
+        const Block* b = bare_ ? nullptr : BlockAt(runs[i].offset);
+        const uint64_t blockEnd = b ? b->unpackedOffset + b->unpackedSize : 0;
+        if (!b || (b->flags & 0x3Fu) != 1 || runs[i].offset + runs[i].size > blockEnd) {
+            const int rc = ReadGrowing(runs[i].offset, runs[i].size, outs[i]);
+            if (rc != UNA_OK) return rc;
+            ++i;
+            continue;
         }
-        done += n;
+        std::vector<LzmaRange> ranges;
+        size_t j = i;
+        for (; j < runs.size() && runs[j].offset + runs[j].size <= blockEnd; ++j)
+            ranges.push_back({runs[j].offset - b->unpackedOffset, runs[j].size});
+        uint8_t props[5];
+        if (b->packedSize < 5 || !source_->Read(b->packedOffset, props, 5)) return UNA_E_IO;
+        LzmaFileInput in{source_.get(), b->packedOffset + 5, b->packedOffset + b->packedSize};
+        AppendSink sink{&outs[i]};
+        if (!LzmaDecodeRanges(props, ReadLzmaInput, &in, b->unpackedSize, ranges.data(), ranges.size(), AppendWrite, &sink))
+            return sink.outOfMemory ? UNA_E_OUT_OF_MEMORY : UNA_E_FORMAT;
+        i = j;
     }
     return UNA_OK;
 }
@@ -910,14 +1008,23 @@ int UnityBundle::ParseSerializedFile(uint64_t base, uint64_t size) {
     for (size_t i = 1; i < wanted.size(); ++i)
         if (wanted[i].start < wanted[i - 1].start + wanted[i - 1].size) return UNA_E_FORMAT;
 
-    ContainerFields container;
-    std::vector<Role> clipRoles, bundleRoles;
-    const Type* clipRolesFor = nullptr;
-    const Type* bundleRolesFor = nullptr;
-    const size_t firstClip = clips_.size();
-    std::vector<uint8_t> run;
+    // Path ids are unique in a real file; duplicates would let one long asset path be copied
+    // for every row that repeats its id.
+    {
+        std::unordered_set<int64_t> ids;
+        ids.reserve(wanted.size());
+        for (const Object& o : wanted)
+            if (!ids.insert(o.pathId).second) return UNA_E_FORMAT;
+    }
+
+    // Neighbouring objects are read together, so a block of the archive is unpacked once; an
+    // LZMA archive is one block, and all of its runs come out of a single pass.
+    struct Span {
+        size_t first, last;  // objects [first, last)
+    };
+    std::vector<Span> spans;
+    std::vector<Run> runs;
     for (size_t i = 0; i < wanted.size();) {
-        // Neighbouring objects are read together, so a block of the archive is unpacked once.
         size_t j = i + 1;
         uint64_t runEnd = wanted[i].start + wanted[i].size;
         while (j < wanted.size() && wanted[j].start - runEnd <= (64u << 10) &&
@@ -925,14 +1032,27 @@ int UnityBundle::ParseSerializedFile(uint64_t base, uint64_t size) {
             runEnd = wanted[j].start + wanted[j].size;
             ++j;
         }
-        run.clear();
-        const int rc = ReadGrowing(base + wanted[i].start, runEnd - wanted[i].start, run);
-        if (rc != UNA_OK) return rc;
-        for (size_t k = i; k < j; ++k) {
+        spans.push_back({i, j});
+        runs.push_back({base + wanted[i].start, runEnd - wanted[i].start});
+        i = j;
+    }
+    std::vector<std::vector<uint8_t>> data;
+    const int runsRc = ReadRuns(runs, data);
+    if (runsRc != UNA_OK) return runsRc;
+
+    ContainerFields container;
+    std::vector<Role> clipRoles, bundleRoles;
+    const Type* clipRolesFor = nullptr;
+    const Type* bundleRolesFor = nullptr;
+    const size_t firstClip = clips_.size();
+    for (size_t s = 0; s < spans.size(); ++s) {
+        const uint64_t runStart = wanted[spans[s].first].start;
+        for (size_t k = spans[s].first; k < spans[s].last; ++k) {
             const Object& o = wanted[k];
             Cursor oc;
-            oc.p = run.data() + (o.start - wanted[i].start);
+            oc.p = data[s].data() + (o.start - runStart);
             oc.size = o.size;
+            oc.budget = WalkBudget(o.size, o.type->tree.count);
             if (o.type->classId == kClassAssetBundle) {
                 // Asset paths: the AssetBundle object maps each one to the object it loads.
                 if (o.type->tree.count > 0) {
@@ -972,7 +1092,7 @@ int UnityBundle::ParseSerializedFile(uint64_t base, uint64_t size) {
                 }
             clips_.push_back(std::move(clip));
         }
-        i = j;
+        std::vector<uint8_t>().swap(data[s]);  // parsed: let it go
     }
 
     // Asset path of every clip the container names.

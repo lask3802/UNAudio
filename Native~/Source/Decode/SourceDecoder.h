@@ -59,9 +59,9 @@ enum class DecoderChoice {
 // and a decode-mode clip would no longer be sample-identical to the same clip streamed.
 constexpr bool kAutoDecoderIsPlatform = false;
 #elif defined(__ANDROID__)
-// MediaCodec in Waydroid (Android 13, x86_64): 708 ms for a 120 s stereo Vorbis clip against
-// 109 ms built-in, and a fixed cost per clip whatever its length (3.8 to 13 ms measured for a
-// 0.25 s effect, against 0.24 ms). Not measured on a phone.
+// MediaCodec in Waydroid (Android 13, x86_64): about 700 ms for a 120 s stereo Vorbis clip
+// against 110 ms built-in, and a fixed cost per clip whatever its length (3.8 to 13 ms measured
+// for a 0.25 s effect, against 0.24 ms). Not measured on a phone.
 constexpr bool kAutoDecoderIsPlatform = false;
 #else
 constexpr bool kAutoDecoderIsPlatform = false;  // no platform decoder

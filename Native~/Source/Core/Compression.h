@@ -22,6 +22,18 @@ using LzmaReadFn = size_t (*)(void* user, uint8_t* dst, size_t cap);
 bool LzmaDecode(const uint8_t props[5], LzmaReadFn read, void* user, uint64_t unpackedSize,
                 uint64_t keepFrom, uint8_t* out, size_t keepSize);
 
+/// One pass over a stream for several ranges of its output. `ranges` are ascending and do not
+/// overlap. Their bytes are handed to `write` in order, a chunk at a time, so the caller's
+/// buffers grow with data that really came out of the stream and never from a size the
+/// stream merely declares. `write` returns false to stop (the decode then fails).
+struct LzmaRange {
+    uint64_t from;
+    uint64_t size;
+};
+using LzmaWriteFn = bool (*)(void* user, size_t rangeIndex, const uint8_t* data, size_t size);
+bool LzmaDecodeRanges(const uint8_t props[5], LzmaReadFn read, void* readUser, uint64_t unpackedSize,
+                      const LzmaRange* ranges, size_t rangeCount, LzmaWriteFn write, void* writeUser);
+
 /// Convenience for an in-memory stream.
 bool LzmaDecode(const uint8_t props[5], const uint8_t* src, size_t srcSize, uint64_t unpackedSize,
                 uint64_t keepFrom, uint8_t* out, size_t keepSize);

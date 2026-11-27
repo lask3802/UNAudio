@@ -218,8 +218,8 @@ struct Decoder {
 
 } // namespace
 
-bool LzmaDecode(const uint8_t props[5], LzmaReadFn read, void* user, uint64_t unpackedSize,
-                uint64_t keepFrom, uint8_t* out, size_t keepSize) {
+bool LzmaDecodeRanges(const uint8_t props[5], LzmaReadFn read, void* user, uint64_t unpackedSize,
+                      const LzmaRange* ranges, size_t rangeCount, LzmaWriteFn write, void* writeUser) {
     unsigned d = props[0];
     if (d >= 9 * 5 * 5) return false;
     const unsigned lc = d % 9;
@@ -234,9 +234,16 @@ bool LzmaDecode(const uint8_t props[5], LzmaReadFn read, void* user, uint64_t un
     // Unity and xz presets stay far below this; a larger claim is damage, not data.
     if (dictSize > (256u << 20)) return false;
 
-    const uint64_t keepEnd = keepFrom + keepSize;
-    if (keepEnd < keepFrom || keepEnd > unpackedSize) return false;
-    if (keepSize == 0) return true;
+    // Ranges: ascending, not overlapping, inside the stream. Empty ones are skipped.
+    uint64_t keepEnd = 0;
+    for (size_t i = 0; i < rangeCount; ++i) {
+        if (ranges[i].from < keepEnd || ranges[i].size > unpackedSize || ranges[i].from > unpackedSize - ranges[i].size)
+            return false;
+        if (ranges[i].size > 0) keepEnd = ranges[i].from + ranges[i].size;
+    }
+    size_t ri = 0;
+    while (ri < rangeCount && ranges[ri].size == 0) ++ri;
+    if (ri == rangeCount) return true;
 
     // The window never needs to be larger than the data itself, and it is only grown as output
     // is really produced: the sizes a stream declares cost nothing until its bytes back them.
@@ -274,6 +281,9 @@ bool LzmaDecode(const uint8_t props[5], LzmaReadFn read, void* user, uint64_t un
         if (outOfMemory) return 0;  // the window stopped growing; the caller is about to fail
         return win[wpos >= dist ? wpos - dist : winSize - dist + wpos];
     };
+    uint8_t chunk[1 << 13];
+    size_t chunkLen = 0;
+    bool writeFailed = false;
     auto put = [&](uint8_t b) {
         win[wpos] = b;
         if (++wpos == winSize) {
@@ -288,12 +298,23 @@ bool LzmaDecode(const uint8_t props[5], LzmaReadFn read, void* user, uint64_t un
                 wpos = 0;  // keeps every index valid; the loop stops on the flag
             }
         }
-        if (total >= keepFrom && total < keepEnd) out[total - keepFrom] = b;
+        if (ri < rangeCount && total >= ranges[ri].from) {
+            chunk[chunkLen++] = b;
+            const bool last = total + 1 == ranges[ri].from + ranges[ri].size;
+            if (chunkLen == sizeof(chunk) || last) {
+                if (!writeFailed && !write(writeUser, ri, chunk, chunkLen)) writeFailed = true;
+                chunkLen = 0;
+            }
+            if (last) {
+                ++ri;
+                while (ri < rangeCount && ranges[ri].size == 0) ++ri;
+            }
+        }
         ++total;
     };
 
     while (total < keepEnd) {
-        if (in->overrun || rc.corrupted || outOfMemory) return false;
+        if (in->overrun || rc.corrupted || outOfMemory || writeFailed) return false;
         const unsigned posState = static_cast<unsigned>(total) & posMask;
         if (rc.Bit(&s.isMatch[(state << kNumPosBitsMax) + posState]) == 0) {
             const unsigned prev = total == 0 ? 0 : byteAt(1);
@@ -372,7 +393,27 @@ bool LzmaDecode(const uint8_t props[5], LzmaReadFn read, void* user, uint64_t un
         if (len > unpackedSize - total) return false;
         for (unsigned i = 0; i < len; ++i) put(byteAt(rep0 + 1));
     }
-    return !in->overrun && !rc.corrupted && !outOfMemory;
+    return !in->overrun && !rc.corrupted && !outOfMemory && !writeFailed;
+}
+
+namespace {
+struct FixedOut {
+    uint8_t* out;
+    size_t at;
+};
+bool WriteFixed(void* user, size_t, const uint8_t* data, size_t size) {
+    auto* f = static_cast<FixedOut*>(user);
+    std::memcpy(f->out + f->at, data, size);
+    f->at += size;
+    return true;
+}
+} // namespace
+
+bool LzmaDecode(const uint8_t props[5], LzmaReadFn read, void* user, uint64_t unpackedSize,
+                uint64_t keepFrom, uint8_t* out, size_t keepSize) {
+    const LzmaRange range{keepFrom, keepSize};
+    FixedOut fixed{out, 0};
+    return LzmaDecodeRanges(props, read, user, unpackedSize, &range, 1, WriteFixed, &fixed);
 }
 
 namespace {

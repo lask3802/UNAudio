@@ -83,6 +83,13 @@ private:
     int ReadRange(uint64_t offset, uint64_t size, uint8_t* dst) const;
     /// Appends that range to `out`, which grows only as data really arrives.
     int ReadGrowing(uint64_t offset, uint64_t size, std::vector<uint8_t>& out) const;
+    struct Run {
+        uint64_t offset = 0;
+        uint64_t size = 0;
+    };
+    /// Reads several ascending ranges, one buffer each; ranges in one LZMA block share a pass.
+    int ReadRuns(const std::vector<Run>& runs, std::vector<std::vector<uint8_t>>& outs) const;
+    const Block* BlockAt(uint64_t offset) const;
     int ParseSerializedFile(uint64_t base, uint64_t size);
 
     std::unique_ptr<ByteSource> source_;

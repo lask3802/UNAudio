@@ -141,7 +141,7 @@ Audio thread 不上鎖、不配置記憶體、不解碼；所有控制經由 loc
 # Windows（VS 2022/2026 開發者命令列）、Linux、macOS
 cmake -S Native~ -B build -DCMAKE_BUILD_TYPE=Release -DUNAUDIO_BUILD_TESTS=ON
 cmake --build build --config Release
-build/UNAudioTests              # 112 個 gtest，不需要音效卡
+build/UNAudioTests              # 113 個 gtest，不需要音效卡
 build/una_bench                 # mixer 吞吐量（64 / 256 voices）
 build/una_device_probe 3 0 1    # 實際裝置：播 3 秒、exclusive，印出延遲
 
@@ -158,7 +158,7 @@ cmake -S Native~ -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHI
 
 ## 測試
 
-- Native：`Native~/Tests`，112 個 gtest，涵蓋解碼（Vorbis 對照 libvorbis，MP3 / FLAC 對照 ffmpeg）、樣本精準 seek、SIMD 與純量結果一致、重取樣、時鐘 DLL、樣本精準排程、串流與串流錯誤、壓力測試與 review 找到的問題的回歸測試。其中原有的 93 個已在 Windows、Linux（Release、ASan + UBSan、TSan 皆全過，0 sanitizer 問題）、macOS（arm64 / x86_64）、iOS 模擬器與實機（iPhone 11）、Waydroid（x86_64 與 arm64 轉譯）與 Android 實機（Pixel 7a）全數通過。這一版新增的 19 個（AssetBundle 讀取、FSB5 解碼並對照 Unity 的 `AudioClip.GetData`、損毀檔案、平台解碼器對齊）目前在 Linux（Release、ASan + UBSan、TSan）、macOS arm64（M1）與 Waydroid x86_64 跑過，都是 112/112；Windows、iOS 與 Android 實機還沒跑過新增的部分。Linux 另有自動化回歸腳本 `Native~/Tests/test_linux_pipewire.sh`（涵蓋符號表、PipeWire probe、非獨佔低延遲、強制 ALSA、`dlopen` 失敗退回、以及斷線自動恢復）。
+- Native：`Native~/Tests`，113 個 gtest，涵蓋解碼（Vorbis 對照 libvorbis，MP3 / FLAC 對照 ffmpeg）、樣本精準 seek、SIMD 與純量結果一致、重取樣、時鐘 DLL、樣本精準排程、串流與串流錯誤、壓力測試與 review 找到的問題的回歸測試。其中原有的 93 個已在 Windows、Linux（Release、ASan + UBSan、TSan 皆全過，0 sanitizer 問題）、macOS（arm64 / x86_64）、iOS 模擬器與實機（iPhone 11）、Waydroid（x86_64 與 arm64 轉譯）與 Android 實機（Pixel 7a）全數通過。這一版新增的 20 個（AssetBundle 讀取、FSB5 解碼並對照 Unity 的 `AudioClip.GetData`、損毀檔案、平台解碼器對齊）目前在 Linux（Release、ASan + UBSan、TSan）、macOS arm64（M1）與 Waydroid x86_64 跑過，都是 113/113；Windows、iOS 與 Android 實機還沒跑過新增的部分。Linux 另有自動化回歸腳本 `Native~/Tests/test_linux_pipewire.sh`（涵蓋符號表、PipeWire probe、非獨佔低延遲、強制 ALSA、`dlopen` 失敗退回、以及斷線自動恢復）。
 - Unity：`Tests/Editor`，36 個 EditMode 測試（其中 4 個建一個含 Vorbis / ADPCM / PCM AudioClip 的 bundle，驗證兩條 native 讀取路徑、與 `AudioClip.GetData` 比對、並確認 Unity 沒有建立 AudioClip），包含「匯入 → 建 AssetBundle → 刪除原始資產 → 從 bundle 載入 → 解碼 → 樣本精準播放」的完整流程、bundle 裡的純 `.bytes` TextAsset、`LoadFile` 讀獨立檔案、MP3 / FLAC 匯入與播放、preload 與串流錯誤事件。已在 Windows、macOS、Linux Unity 6000.3 全部通過，並於 Linux Standalone Player、Android Pixel 7a、Waydroid、iOS 模擬器與 iOS 實機（iPhone 11）驗證 AssetBundle 直取壓縮音訊（不產生與音檔大小成比例的 managed `byte[]` 複製；Editor Mono 測試斷言單次 `Load(TextAsset)` 配置 `< 2048 B`）。基準素材產生腳本見 `Native~/Tests/gen_bench_fixtures.sh`，Unity 對照測試腳本見 `Samples~/FieldBench/UNAudioFieldBench.cs`。在專案的 `Packages/manifest.json` 加上 `"testables": ["com.lask3802.unaudio"]` 後用 Test Runner 執行。
 
 ## 文件

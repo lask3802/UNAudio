@@ -113,54 +113,56 @@ Waydroid（Android 13）上的同一個 bench（64 voices）：x86_64 原生為 
 
 | 素材 | 方式 | 主執行緒阻塞 | 到可以播放 | 到全部載完 | 載入後佔用 |
 |---|---|---|---|---|---|
-| 120 秒 Vorbis 歌曲 | Unity `LoadAsset<AudioClip>`（Decompress On Load） | 221.93 ms | 221.93 ms | 221.93 ms | 21.17 MB（44.1 kHz 16-bit） |
-| | `UNAudioBundle`（Decode） | 0.15 ms | 4.62 ms | 211.12 ms（背景） | 23.04 MB（48 kHz 16-bit） |
-| | `UNAudioAssetBundles`（Decode，同步讀） | 1.63 ms | 5.68 ms | 209.71 ms（背景） | 同上 |
-| 120 秒 Vorbis 歌曲 | Unity（Compressed In Memory） | 1.69 ms | 1.69 ms | 同左 | 3.61 MB |
-| | `UNAudioBundle`（Stream） | 0.15 ms | 4.60 ms | 同左 | 3.64 MB |
-| | `UNAudioAssetBundles`（Stream） | 1.54 ms | 5.01 ms | 同左 | 同上 |
-| 120 秒 Vorbis 歌曲 | Unity（Streaming） | 1.40 ms | 1.40 ms | 同左 | 0.20 MB（從磁碟邊讀邊播） |
-| 0.25 秒 Vorbis 音效 | Unity（Decompress On Load） | 1.05 ms | 1.05 ms | 同左 | 47.1 KB |
-| | `UNAudioBundle`（Decode） | 0.12 ms | 1.32 ms | 1.51 ms | 48.0 KB |
-| 0.25 秒 ADPCM 音效 | Unity（Decompress On Load） | 0.38 ms | 0.38 ms | 同左 | 47.3 KB |
-| | `UNAudioBundle`（Decode） | 0.12 ms | 0.56 ms | 0.65 ms | 48.2 KB |
-| 120 秒 PCM 歌曲（21 MB） | Unity（Decompress On Load） | 17.95 ms | 17.95 ms | 同左 | 21.17 MB |
-| | `UNAudioBundle`（Decode） | 0.15 ms | 6.08 ms | 91.28 ms（背景） | 23.04 MB |
-| | `UNAudioAssetBundles`（Decode，同步讀） | 12.89 ms | 13.36 ms | 99.95 ms（背景） | 同上 |
+| 120 秒 Vorbis 歌曲 | Unity `LoadAsset<AudioClip>`（Decompress On Load，44.1 kHz 16-bit） | 218.94 ms | 218.94 ms | 同左 | 21.17 MB |
+|  | `UNAudioBundle`（Decode，48 kHz 16-bit） | 0.30 ms | 5.19 ms | 209.94 ms（背景） | 23.04 MB |
+|  | `UNAudioAssetBundles`（Decode，同步讀） | 1.54 ms | 5.47 ms | 212.25 ms（背景） | 23.04 MB |
+| 同一首歌 | Unity（Compressed In Memory） | 1.43 ms | 1.43 ms | 同左 | 3.61 MB |
+|  | `UNAudioBundle`（Stream） | 0.25 ms | 3.87 ms | 3.87 ms | 3.64 MB |
+|  | `UNAudioAssetBundles`（Stream） | 1.21 ms | 4.15 ms | 4.15 ms | 3.64 MB |
+| 同一首歌 | Unity（Streaming，從磁碟邊讀邊播） | 1.27 ms | 1.27 ms | 同左 | 199.8 KB |
+| 0.25 秒 Vorbis 音效 | Unity（Decompress On Load） | 1.01 ms | 1.01 ms | 同左 | 47.1 KB |
+|  | `UNAudioBundle`（Decode） | 0.24 ms | 1.24 ms | 1.40 ms | 48.0 KB |
+| 0.25 秒 ADPCM 音效 | Unity（Decompress On Load） | 0.35 ms | 0.35 ms | 同左 | 47.3 KB |
+|  | `UNAudioBundle`（Decode） | 0.23 ms | 0.75 ms | 0.90 ms | 48.2 KB |
+| 120 秒 PCM 歌曲（21 MB） | Unity（Decompress On Load） | 13.84 ms | 13.84 ms | 同左 | 21.17 MB |
+|  | `UNAudioBundle`（Decode） | 0.27 ms | 10.60 ms | 93.58 ms（背景） | 23.04 MB |
+|  | `UNAudioAssetBundles`（Decode，同步讀） | 7.76 ms | 8.47 ms | 92.20 ms（背景） | 23.04 MB |
 
-怎麼讀這張表：Unity 的 Decompress On Load 把整首歌在主執行緒解完（222 ms）；UNAudio 的呼叫 0.15 ms 就返回，4.6 ms 後可以開始播，其餘在背景解。Compressed In Memory / Streaming 對 Unity 來說本來就很快，UNAudio 的價值在於之後的播放走它自己的低延遲輸出與時鐘。`UNAudioAssetBundles.LoadClip`（同步版）在呼叫裡用 `AsyncReadManager` 把壓縮資料讀完，21 MB 的 PCM 會佔住主執行緒 13 ms，大檔請用 `LoadClipAsync`。
+怎麼讀這張表：Unity 的 Decompress On Load 把整首歌在主執行緒解完（219 ms）；UNAudio 的呼叫 0.30 ms 就返回，5.2 ms 後可以開始播，其餘在背景解。Compressed In Memory / Streaming 對 Unity 來說本來就很快，UNAudio 的價值在於之後的播放走它自己的低延遲輸出與時鐘。`UNAudioAssetBundles.LoadClip`（同步版）在呼叫裡用 `AsyncReadManager` 把壓縮資料讀完，21 MB 的 PCM 會佔住主執行緒 8 ms，大檔請用 `LoadClipAsync`。
 
-**Managed 配置**：以 `GC.GetTotalMemory` 前後差量測（粒度約一個 4–8 KB 的配置區塊），`UNAudioBundle` 路徑量到 0，`UNAudioAssetBundles` 路徑量到 8192 bytes；這個數字不隨音檔大小變（0.25 秒音效與 21 MB 的歌相同），是字串與小物件。沒有任何和音檔大小成比例的 managed 配置。更細的逐次配置數字沒有量。
+**Managed 配置**：以 `GC.GetTotalMemory` 前後差量測（粒度約一個 4–8 KB 的配置區塊），`UNAudioBundle` 路徑量到 0 bytes，`UNAudioAssetBundles` 路徑量到 8192 bytes；這個數字不隨音檔大小變（21 MB 的歌分別是 0 與 8192 bytes），是字串與小物件。沒有任何和音檔大小成比例的 managed 配置。更細的逐次配置數字沒有量。
 
-**各階段時間**（native 探測工具 `una_bundle_probe decode`，同一個 bundle，取最小值）：
+**各階段時間**（native 探測工具 `una_bundle_probe decode`，同一個 bundle，取最小值，不含重取樣）：
 
 | 素材（120 秒，44.1 kHz 立體聲） | 環境 | 讀出 bank | 重排容器 | 開解碼器 | 解碼 | 即時倍率 |
 |---|---|---|---|---|---|---|
-| Vorbis 3.6 MB | Linux x64（Ryzen 9 5950X） | 1.8 ms | 3.1 ms | 0.38 ms | 118.3 ms | 1014× |
-| | macOS arm64（M1） | 0.27 ms | 2.2 ms | 0.35 ms | 101.7 ms | 1180× |
-| | Waydroid x86_64 | 2.1 ms | 3.3 ms | 0.41 ms | 109.0 ms | 1101× |
-| MP3 3.4 MB | Linux x64 | 1.9 ms | 1.2 ms | 0.06 ms | 83.1 ms | 1444× |
-| | macOS arm64（M1） | 0.45 ms | 0.11 ms | 0.13 ms | 61.7 ms | 1946× |
-| ADPCM 6.0 MB | Linux x64 | 3.5 ms | 無 | 0 | 30.5 ms | 3929× |
-| PCM 21.2 MB | Linux x64 | 3.9 ms | 無 | 0 | 5.9 ms | 20335× |
+| Vorbis 3.6 MB | Linux x64（Ryzen 9 5950X） | 2.89 ms | 1.88 ms | 0.38 ms | 122.4 ms | 980× |
+|  | macOS arm64（M1） | 0.44 ms | 2.27 ms | 0.36 ms | 102.1 ms | 1175× |
+|  | Waydroid x86_64 | 2.86 ms | 3.27 ms | 0.41 ms | 104.9 ms | 1144× |
+|  | Linux x64，LZMA bundle | 376.19 ms | 2.88 ms | 0.39 ms | 122.1 ms | 983× |
+| MP3 3.4 MB | Linux x64 | 3.24 ms | 0.34 ms | 0.05 ms | 85.9 ms | 1397× |
+|  | macOS arm64（M1） | 0.51 ms | 0.11 ms | 0.16 ms | 61.6 ms | 1947× |
+|  | Waydroid x86_64 | 3.28 ms | 0.71 ms | 0.04 ms | 74.8 ms | 1605× |
+| ADPCM 6.0 MB | Linux x64 | 8.22 ms | 無 | 0.00 ms | 30.9 ms | 3878× |
+| PCM 21.2 MB | Linux x64 | 16.76 ms | 0.00 ms | 0.00 ms | 6.3 ms | 19168× |
 
-第一次遇到某一組 Vorbis setup 時還要解開內嵌的 setup 表（約 6 ms，Linux 上量到的首次與之後的差距），之後同一組設定不再付這個成本。上表不含重取樣。行動裝置的實機數字**沒有量**（本輪沒有接上 Pixel 7a，iPhone 11 需要簽章）。
+LZMA bundle 沒有隨機存取，讀這首歌要先解掉排在前面的所有資料（376.2 ms 對 LZ4 的 2.9 ms）。第一次遇到某一組 Vorbis setup 時還要解開內嵌的 setup 表（Linux 上量到首次比之後多約 6 ms），之後同一組設定不再付這個成本。行動裝置的實機數字**沒有量**（本輪沒有接上 Pixel 7a，iPhone 11 需要簽章）。
 
 **走完整引擎流程**（`una_bundle_probe engine`，Null 裝置 256 frames @ 48 kHz，7 次取中位數；「第一個 frame 進混音」是 READY 後立刻 Play，到收到 `VOICE_STARTED` 的時間，受 5.3 ms 的 callback 週期量化，實機還要加輸出裝置自己的延遲）：
 
 | 素材 | 模式 | 環境 | 開 bundle | 到 READY | 第一個 frame 進混音 | 全部解完 | 記憶體（穩定／峰值） |
 |---|---|---|---|---|---|---|---|
-| 120 秒 Vorbis | Decode 16-bit | Linux x64 | 0.21 ms | 4.9 ms | 8.7 ms | 209.7 ms | 23.0 / 26.7 MB |
-| | Stream | Linux x64 | 0.19 ms | 7.4 ms | 8.6 ms | — | 3.64 / 7.22 MB |
-| | Decode 16-bit | Waydroid | 0.28 ms | 8.3 ms | 8.7 ms | 198.6 ms | 23.0 / 26.7 MB |
-| | Stream | Waydroid | 0.30 ms | 8.2 ms | 14.0 ms | — | 3.64 / 7.25 MB |
-| | Decode 16-bit | macOS M1 | 0.25 ms | 5.1 ms | 6.1 ms | 179.6 ms | 23.0 / 26.7 MB |
-| | Stream | macOS M1 | 0.86 ms | 13.2 ms | 16.9 ms | — | 3.64 / 7.22 MB |
-| 0.25 秒 Vorbis 音效 | Decode 16-bit | Linux x64 | 0.12 ms | 1.3 ms | 3.3 ms | 1.5 ms | 48 / 62 KB |
-| 120 秒 PCM | Decode 16-bit | Linux x64 | 0.18 ms | 5.6 ms | 8.6 ms | 89.1 ms | 23.0 / 44.2 MB |
-| 120 秒 Vorbis，LZMA bundle | Stream | Linux x64 | 0.37 ms | 342.2 ms | 344.7 ms | — | 3.64 / 7.22 MB |
+| 120 秒 Vorbis | Decode 16-bit | Linux x64 | 0.41 ms | 7.2 ms | 8.6 ms | 234.9 ms | 23.04 / 26.68 MB |
+|  | Stream | Linux x64 | 0.47 ms | 10.4 ms | 14.0 ms | 不適用 | 3.64 / 7.25 MB |
+|  | Decode 16-bit | Waydroid | 0.70 ms | 10.2 ms | 14.0 ms | 193.8 ms | 23.04 / 26.68 MB |
+|  | Stream | Waydroid | 0.69 ms | 9.4 ms | 14.0 ms | 不適用 | 3.64 / 7.25 MB |
+|  | Decode 16-bit | macOS M1 | 0.47 ms | 5.6 ms | 6.3 ms | 180.2 ms | 23.04 / 26.68 MB |
+|  | Stream | macOS M1 | 1.52 ms | 14.5 ms | 19.7 ms | 不適用 | 3.64 / 7.22 MB |
+| 0.25 秒 Vorbis 音效 | Decode 16-bit | Linux x64 | 0.37 ms | 1.6 ms | 3.3 ms | 1.8 ms | 48 / 62 KB |
+| 120 秒 PCM | Decode 16-bit | Linux x64 | 0.34 ms | 15.0 ms | 19.3 ms | 100.7 ms | 23.04 / 44.21 MB |
+| 120 秒 Vorbis，LZMA bundle | Stream | Linux x64 | 0.20 ms | 395.1 ms | 398.0 ms | 不適用 | 3.64 / 7.25 MB |
 
-峰值的來源：Decode 模式是 PCM 加上還沒釋放的壓縮串流；Stream 模式是重排容器當下 bank 與新串流並存的那幾毫秒；PCM 的 Decode 是 21 MB 的 bank 加 23 MB 的 PCM，解完才放掉 bank。macOS 上 Stream 模式到 READY 比 Decode 模式慢，兩次執行結果一致（13.2 / 13.5 ms），原因沒有查。
+峰值的來源：Decode 模式是 PCM 加上還沒釋放的壓縮串流；Stream 模式是重排容器當下 bank 與新串流並存的那幾毫秒；PCM 的 Decode 是 21 MB 的 bank 加 23 MB 的 PCM，解完才放掉 bank。macOS 上 Stream 模式到 READY（14.5 ms）比 Decode 模式（5.6 ms）慢，重複執行結果一致，原因沒有查。
 
 ## 建議
 
