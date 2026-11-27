@@ -4,8 +4,8 @@ The figures quoted in `README.md`, `CHANGELOG.md` and `Documentation/` for the A
 AudioClip reader come from the files under `logs/`. Every log starts with the commit it was
 measured on, the date, the machine and the command. All of them were taken on commit
 `d1705df5678be0b78e0290a70e3005a3dda7f7c0`
-(clean working tree, builds made with `--clean-first`); the commit that added this directory
-changes documentation and logs only.
+(clean working tree, builds made with `--clean-first`). That commit holds the code and the
+scripts; the commit that added the logs changes documentation and logs only.
 
 Nothing here is a device measurement: Linux desktop, a Mac mini (M1) and Waydroid (an Android
 13 x86_64 container on the same desktop). No phone was attached, and nothing was run on
@@ -50,7 +50,7 @@ under `Native~/Tests/fixtures/bundles` are the small set, and the LZMA ones are 
 | LZ4 against LZMA read time; first-use cost of the Vorbis setup table (`first_use=1` row minus the best-of-7 row, `convert_ms`) | `*/native_bench.txt` |
 | built-in against platform decoders: AudioToolbox 2.5x slower, MediaCodec 4.8x (MP3) and 5.5x (Vorbis) on 120 s clips, 55x on a 0.25 s effect | `decode_ms` of the `decoder=AudioToolbox` / `MediaCodec` rows over the `built-in` rows of the same clip in `macos_m1/` and `waydroid/native_bench.txt` |
 | PCM and ADPCM equal to Unity sample for sample, Vorbis within 5.3e-5, all at lag 0 | `linux/accuracy_vs_unity.txt`, the `summary` lines |
-| UNAudio's MP3 decode within 3.6e-7 of ffmpeg (the repository's MP3 test files) | `linux/tests_release.log`, lines `max |ours - ffmpeg|` |
+| UNAudio's MP3 decode within 3.6e-7 of ffmpeg (the repository's MP3 test files) | `linux/tests_release.log`, the lines `max abs(ours - ffmpeg)` is printed on (the log writes it with vertical bars) |
 | Unity's MP3 output lower above 16 kHz | `linux/mp3_bands.txt` (one 48 kHz mono clip) |
 | 238 Vorbis variants decode, minimum correlation 0.667, Unity's stored sample rates | `linux/vorbis_variants.txt` |
 | the three Load Types store the same audio data; 8 header bytes differ | `linux/loadtype_banks.txt` |
