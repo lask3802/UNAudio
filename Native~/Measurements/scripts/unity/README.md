@@ -49,8 +49,11 @@ copy is deflated and can only be read through Unity, the second can be read in p
 Reading a result:
 
 - The first line, `build`, is what the player was built from: the commit given as
-  `-gateCommit` and the SHA-256 of each native library that went in. The scripts' own header
-  only says where and when they ran.
+  `-gateCommit` and the SHA-256 of each native library that went into the Unity project. The
+  scripts' own header only says where and when they ran. Unity's Android build strips the
+  library it puts into the APK, so the file in the APK is smaller and has another SHA-256 (the
+  arm64 one: 8.6 MB given, 0.8 MB in the APK): to check that a device ran this build, compare
+  the GNU build ID (`readelf -n`), which stripping keeps.
 - The last line is `gate=done`, or `gate=aborted ...` when an exception stopped the player.
   The player deletes an earlier result when it starts and writes its file whole before it logs
   that line; the scripts remove the app before they install it (reinstalling keeps an app's

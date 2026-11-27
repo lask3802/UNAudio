@@ -20,7 +20,7 @@ the field. The others:
 
 The commits after `1462fd4` change documentation and these logs;
 `git diff 1462fd4 HEAD -- Native~/Source Native~/ThirdParty Native~/Tests Native~/Tools Native~/Measurements/scripts Runtime Tests`
-is empty.
+shows one file, `Native~/Measurements/scripts/unity/README.md` (a note on reading a result).
 
 Nothing here is a device measurement: Linux desktop (x86-64, and 32-bit x86 code for one check),
 a Mac mini (M1, the only arm64 machine) and Waydroid (an Android 13 x86_64 container on the same
@@ -124,6 +124,13 @@ Not in any log here:
   open takes (every entry is sorted); that is reasoning, with one unlogged measurement behind
   it (a codebook of 600000 entries, the most the budget lets through, took 40 ms to refuse
   without the limits; one of 65536 entries takes 4 ms).
+- That the library inside the gate APK is the one named in the player's `build` line: Unity
+  strips it, so sizes and SHA-256 differ (`android_build/apk_jar_probe.txt` shows the size in
+  the APK); the GNU build IDs of the two were compared by hand and are equal for arm64-v8a and
+  x86_64.
+- The "3.4 GB" that the 480 KB archive of the Performance Guide unpacks to: it is what its
+  generator was asked for (1.5 GB + 1.9 GB, `Native~/Tools/gen_hostile_bundle_fixtures.py`);
+  the log shows that the archive is refused, not how large it would become.
 - That decoder threads have 512 KB of stack on Apple platforms: that is the documented default
   for secondary threads there, not something measured here; the test decodes on a thread
   given that size.
