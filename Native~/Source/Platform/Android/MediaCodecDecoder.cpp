@@ -8,6 +8,7 @@
 // silence. Both were checked against the built-in decoders (see PlatformCompatibility.md).
 // Seeking restarts the codec and decodes forward: this decoder is for whole-clip decodes.
 
+#include "../../Decode/Fsb.h"
 #include "../../Decode/SourceDecoder.h"
 
 #include <media/NdkMediaCodec.h>
@@ -95,6 +96,13 @@ public:
             if (packets_[2].size < 7 || std::memcmp(packets_[2].data, "\x05vorbis", 7) != 0) return false;
             fmt_.channels = id.data[11];
             fmt_.sampleRate = static_cast<int>(LE32(id.data + 12));
+            // The codec hands the channels over in stream order (checked against the built-in
+            // decoder with a 6-channel clip): Vorbis order, unless the stream was rebuilt from an
+            // FSB5 bank, which the vendor string of the comment header says.
+            const Packet& comment = packets_[1];
+            const size_t vendorBytes = sizeof(kFsbVorbisVendor) - 1;
+            vorbisOrder_ = !(comment.size >= 11 + vendorBytes && LE32(comment.data + 7) == vendorBytes &&
+                             std::memcmp(comment.data + 11, kFsbVorbisVendor, vendorBytes) == 0);
             fmt_.totalFrames = frames;
             mime_ = "audio/vorbis";
             firstAudio_ = 3;
@@ -120,6 +128,7 @@ public:
     }
 
     SourceFormat Format() const override { return fmt_; }
+    bool VorbisChannelOrder() const override { return vorbisOrder_; }
 
     int Read(float* const* planar, int frames) override {
         const int ch = fmt_.channels;
@@ -295,6 +304,7 @@ private:
     AMediaCodec* codec_ = nullptr;
     const char* mime_ = nullptr;
     bool vorbis_ = false;
+    bool vorbisOrder_ = false;
     std::vector<Packet> packets_;
     std::deque<std::vector<uint8_t>> spill_;
     size_t firstAudio_ = 0;

@@ -596,6 +596,179 @@ TEST(Bundle, DamagedArchivesNeverCrash) {
     }
 }
 
+// Files built to cost far more than their size: each has to be refused at once. The damage
+// tests above flip bytes at random and would never construct these.
+namespace hostile {
+
+void Put16(std::vector<uint8_t>& v, uint32_t x) { v.push_back(uint8_t(x)); v.push_back(uint8_t(x >> 8)); }
+void Put32(std::vector<uint8_t>& v, uint32_t x) { for (int i = 0; i < 4; ++i) v.push_back(uint8_t(x >> (8 * i))); }
+void Put64(std::vector<uint8_t>& v, uint64_t x) { for (int i = 0; i < 8; ++i) v.push_back(uint8_t(x >> (8 * i))); }
+void PutBE32(std::vector<uint8_t>& v, uint32_t x) { for (int i = 3; i >= 0; --i) v.push_back(uint8_t(x >> (8 * i))); }
+void PutBE64(std::vector<uint8_t>& v, uint64_t x) { for (int i = 7; i >= 0; --i) v.push_back(uint8_t(x >> (8 * i))); }
+void PutString(std::vector<uint8_t>& v, const std::string& s) {
+    Put32(v, uint32_t(s.size()));
+    v.insert(v.end(), s.begin(), s.end());
+    while (v.size() % 4) v.push_back(0);
+}
+
+struct Node { int level; int flags; int byteSize; };
+struct Row { int64_t pathId; uint64_t start; uint32_t size; };
+
+// A serialized file, format 22, with one type of class `classId` (with a type tree when
+// `nodes` is not empty) and the given object table over `data`.
+std::vector<uint8_t> SerializedFile(int classId, const std::vector<Node>& nodes, const std::vector<Row>& rows,
+                                    const std::vector<uint8_t>& data) {
+    std::vector<uint8_t> meta;
+    const char version[] = "6000.3.21f1";
+    meta.insert(meta.end(), version, version + sizeof(version));
+    Put32(meta, 19);                       // target platform
+    meta.push_back(nodes.empty() ? 0 : 1); // type trees
+    Put32(meta, 1);                        // types
+    Put32(meta, uint32_t(classId));
+    meta.push_back(0);
+    Put16(meta, 0xFFFF);
+    meta.insert(meta.end(), 16, 0);        // type hash
+    if (!nodes.empty()) {
+        Put32(meta, uint32_t(nodes.size()));
+        Put32(meta, 2);                    // string buffer: "x"
+        for (const Node& n : nodes) {
+            Put16(meta, 1);
+            meta.push_back(uint8_t(n.level));
+            meta.push_back(uint8_t(n.flags));
+            Put32(meta, 0);
+            Put32(meta, 0);
+            Put32(meta, uint32_t(n.byteSize));
+            Put32(meta, 0);
+            Put32(meta, 0);
+            Put64(meta, 0);
+        }
+        meta.push_back('x');
+        meta.push_back(0);
+        Put32(meta, 0);                    // type dependencies
+    }
+    Put32(meta, uint32_t(rows.size()));
+    for (const Row& r : rows) {
+        while (meta.size() % 4) meta.push_back(0);
+        Put64(meta, uint64_t(r.pathId));
+        Put64(meta, r.start);
+        Put32(meta, r.size);
+        Put32(meta, 0);
+    }
+    const uint64_t dataOffset = (48 + meta.size() + 15) & ~uint64_t{15};
+    std::vector<uint8_t> file(8, 0);
+    PutBE32(file, 22);
+    file.insert(file.end(), 4, 0);
+    file.insert(file.end(), 4, 0);         // little endian
+    PutBE32(file, uint32_t(meta.size()));
+    PutBE64(file, dataOffset + data.size());
+    PutBE64(file, dataOffset);
+    PutBE64(file, 0);
+    file.insert(file.end(), meta.begin(), meta.end());
+    file.resize(size_t(dataOffset), 0);
+    file.insert(file.end(), data.begin(), data.end());
+    return file;
+}
+
+// An AudioClip in the layout written without type trees.
+std::vector<uint8_t> ClipObject(const std::string& name) {
+    std::vector<uint8_t> o;
+    PutString(o, name);
+    Put32(o, 1); Put32(o, 2); Put32(o, 44100); Put32(o, 16); Put32(o, 0x3F800000);  // load type, channels, rate, bits, 1.0 s
+    o.insert(o.end(), 4, 0);               // tracker, ambisonic, padding
+    Put32(o, 0);                           // subsound
+    o.insert(o.end(), 4, 0);               // preload, background, legacy 3D, padding
+    PutString(o, "archive:/CAB-x/CAB-x.resource");
+    Put64(o, 0);
+    Put64(o, 1000);
+    Put32(o, 1);                           // Vorbis
+    return o;
+}
+
+int Open(const std::vector<uint8_t>& bytes, size_t* clips = nullptr) {
+    int rc = 0;
+    const auto b = una::UnityBundle::Open(una::OpenMemorySource(bytes.data(), bytes.size(), false), rc);
+    if (clips) *clips = b ? b->Clips().size() : 0;
+    return rc;
+}
+
+double Seconds(std::chrono::steady_clock::time_point since) {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - since).count();
+}
+
+} // namespace hostile
+
+TEST(Bundle, HostileFilesAreRefusedAtOnce) {
+    using namespace hostile;
+    // The builder itself is sound: one honest clip opens.
+    const std::vector<uint8_t> clip = ClipObject("honest");
+    size_t clips = 0;
+    ASSERT_EQ(Open(SerializedFile(83, {}, {{1, 0, uint32_t(clip.size())}}, clip), &clips), UNA_OK);
+    EXPECT_EQ(clips, 1u);
+
+    // 1. Array elements that consume no input: an outer array of N arrays of 2N empty
+    //    elements is 2 N^2 steps for 4 N bytes unless progress is demanded.
+    {
+        const int n = 16000;  // 64 KB of object, half a billion steps without the progress rule
+        std::vector<uint8_t> data;
+        Put32(data, uint32_t(n));
+        for (int i = 0; i < n; ++i) Put32(data, uint32_t(2 * n));
+        const std::vector<Node> nodes = {{0, 0, -1}, {1, 1, -1}, {2, 0, 4}, {2, 0, -1}, {3, 1, -1}, {4, 0, 4}, {4, 0, -1}, {5, 0, 0}};
+        const auto start = std::chrono::steady_clock::now();
+        EXPECT_EQ(Open(SerializedFile(83, nodes, {{1, 0, uint32_t(data.size())}}, data)), UNA_E_FORMAT);
+        EXPECT_LT(Seconds(start), 1.0);
+    }
+
+    // 2. Twenty thousand table rows over the same object, whose name is 2 KB: every row
+    //    would be parsed into its own copy. Objects never overlap in a real file.
+    {
+        const std::vector<uint8_t> big = ClipObject(std::string(2000, 'n'));
+        std::vector<Row> rows;
+        for (int i = 0; i < 20000; ++i) rows.push_back({i + 1, 0, uint32_t(big.size())});
+        const auto start = std::chrono::steady_clock::now();
+        EXPECT_EQ(Open(SerializedFile(83, {}, rows, big)), UNA_E_FORMAT);
+        EXPECT_LT(Seconds(start), 1.0);
+        // Side by side they are fine.
+        std::vector<uint8_t> two = big;
+        two.insert(two.end(), big.begin(), big.end());
+        EXPECT_EQ(Open(SerializedFile(83, {}, {{1, 0, uint32_t(big.size())}, {2, big.size(), uint32_t(big.size())}}, two), &clips),
+                  UNA_OK);
+        EXPECT_EQ(clips, 2u);
+    }
+
+    // 3. Names longer than any asset path, and an object larger than any AudioClip.
+    EXPECT_EQ(Open(SerializedFile(83, {}, {{1, 0, 0}}, {})), UNA_E_FORMAT);
+    {
+        const std::vector<uint8_t> longName = ClipObject(std::string(5000, 'n'));
+        EXPECT_EQ(Open(SerializedFile(83, {}, {{1, 0, uint32_t(longName.size())}}, longName)), UNA_E_FORMAT);
+        std::vector<uint8_t> fat = clip;
+        fat.resize(100000, 0);
+        EXPECT_EQ(Open(SerializedFile(83, {}, {{1, 0, uint32_t(fat.size())}}, fat)), UNA_E_FORMAT);
+    }
+
+    // 4. 173-byte archives whose only block claims to unpack to 4 GB (LZ4, LZMA): the claim
+    //    is checked against the bytes that could back it before anything is allocated.
+    for (const char* file : {"bundles/hostile_lz4_block_4gb.bin", "bundles/hostile_lzma_block_4gb.bin"}) {
+        SCOPED_TRACE(file);
+        const std::vector<uint8_t> bytes = ReadFixture(file);
+        ASSERT_EQ(bytes.size(), 173u);
+        const auto start = std::chrono::steady_clock::now();
+        EXPECT_NE(Open(bytes), UNA_OK);
+        EXPECT_LT(Seconds(start), 0.5);
+    }
+}
+
+// An LZMA stream may declare a huge dictionary and output; memory follows what it produces.
+TEST(Compression, LzmaMemoryFollowsTheOutputNotTheHeader) {
+    uint8_t out[16];
+    const uint8_t stream[] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    const uint8_t hugeDict[5] = {0x5D, 0xFF, 0xFF, 0xFF, 0xFF};   // 4 GB dictionary: refused
+    EXPECT_FALSE(una::LzmaDecode(hugeDict, stream, sizeof(stream), uint64_t{1} << 40, 0, out, sizeof(out)));
+    const uint8_t bigDict[5] = {0x5D, 0x00, 0x00, 0x00, 0x08};    // 128 MB dictionary, 1 TB declared
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_FALSE(una::LzmaDecode(bigDict, stream, sizeof(stream), uint64_t{1} << 40, 0, out, sizeof(out)));
+    EXPECT_LT(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), 0.5);
+}
+
 TEST(Fsb, DamagedBanksNeverCrash) {
     const auto desktop = OpenFixture("bundles/linux_lz4.bundle");
     const auto mobile = OpenFixture("bundles/android_lz4.bundle");

@@ -64,7 +64,8 @@ Coroutine 版本：`yield return clip.WaitUntilReady();`
 ## 5. 從 AssetBundle / bytes / 檔案載入
 
 ```csharp
-await UNAudioAssetBundles.LoadClipAsync(bundle, "explosion");   // UNAudioAsset 或 .bytes TextAsset
+await UNAudioAssetBundles.LoadClipAsync(bundle, "explosion");   // 一般的 AudioClip、UNAudioAsset 或 .bytes TextAsset
+UNAudioBundle.Open(bundlePath).LoadClip("explosion");            // 只給 bundle 檔案路徑：Unity 不用開它
 await UNAudioAssetBundles.PreloadAsync(bundle);                  // bundle 裡所有 UNAudioAsset 的共用 clip
 UNAudioClip.Load(textAsset);                                     // 任何含 OGG/WAV/MP3/FLAC 的 TextAsset
 UNAudioClip.Load(nativeArray);                                   // 例如 UnityWebRequest 下載的資料
@@ -72,7 +73,9 @@ UNAudioClip.Load(bytes);                                         // managed byte
 UNAudioClip.LoadFile(path);                                      // native worker 讀檔
 ```
 
-`LoadFile` 只接受一般檔案系統路徑；Android 的 StreamingAssets 在 APK 裡，請改用 TextAsset 或先讀成 bytes。
+`LoadFile` 只接受一般檔案系統路徑；Android 的 StreamingAssets 在 APK 裡，請改用 TextAsset 或先讀成 bytes。`UNAudioBundle.Open` 則可以直接吃 `Application.streamingAssetsPath` 給的 `jar:file://…apk!/assets/…` 路徑（APK 以不壓縮方式存放該檔時，Unity 的建置預設如此）。
+
+**AudioClip 不用改匯入設定**：bundle 裡的 AudioClip 不論是 PCM / ADPCM / Vorbis / MP3、哪一種 Load Type，前兩行都能載入。要整首解成 PCM 還是保留壓縮資料邊播邊解，由 `UNAudioLoadOptions.mode`（Decode / Stream）決定，和 Unity 的 Load Type 無關。ADPCM 與 MP3 的 clip 長度會比原始檔多出不滿一個 block 的尾巴（64 / 1152 frames 的整數倍），這是 Unity 編碼時補的，`AudioClip.samples` 也是同一個數字。
 
 **Borrow（零複製）**：`new UNAudioLoadOptions { borrow = true }` 讓 native 直接讀你的記憶體。TextAsset 的參照由 clip 保管，但 `AssetBundle.Unload(true)` 仍會銷毀它，所以要等 `clip.IsSourceReleased` 才能卸載（Editor 與 Development build 會在偵測到借用中的 `TextAsset` 被提前銷毀時印出錯誤）。不確定時用預設的複製模式：只有 native 端一次 memcpy，不產生與音檔大小成比例的 managed `byte[]` 複製（僅固定 `< 2 KB` 的 C# 包裝物件配置），且呼叫返回後即可立刻卸載 bundle。
 

@@ -11,13 +11,28 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <mutex>
 #include <new>
+#include <unordered_map>
 
 #if !defined(_WIN32)
 #  include <fcntl.h>
 #  include <sys/stat.h>
 #  include <unistd.h>
+#endif
+
+// 64-bit file offsets also where off_t is 32 bits (armeabi-v7a).
+#if defined(__ANDROID__) || defined(__linux__)
+#  define UNA_PREAD ::pread64
+#  define UNA_FSTAT ::fstat64
+using UnaOff = off64_t;
+using UnaStat = struct stat64;
+#elif !defined(_WIN32)
+#  define UNA_PREAD ::pread
+#  define UNA_FSTAT ::fstat
+using UnaOff = off_t;
+using UnaStat = struct stat;
 #endif
 
 namespace una {
@@ -55,7 +70,7 @@ public:
         auto* p = static_cast<uint8_t*>(dst);
         uint64_t at = base_ + offset;
         while (size > 0) {  // pread carries its own offset: no lock, no shared file position
-            const ssize_t n = ::pread(fd_, p, size, static_cast<off_t>(at));
+            const ssize_t n = UNA_PREAD(fd_, p, size, static_cast<UnaOff>(at));
             if (n <= 0) return false;
             p += n;
             at += static_cast<uint64_t>(n);
@@ -153,7 +168,7 @@ std::unique_ptr<ByteSource> OpenFileSource(const char* utf8Path, uint64_t offset
             const std::unique_ptr<ByteSource> zip = OpenFileSource(zipPath.c_str(), 0, 0);
             if (!zip || !FindStoredZipEntry(*zip, entry, at, size)) return nullptr;
         }
-        if (offset > size || length > size - offset) return nullptr;
+        if (offset >= size || length > size - offset) return nullptr;
         return OpenFileSource(zipPath.c_str(), at + offset, length ? length : size - offset);
     }
 #if defined(_WIN32)
@@ -172,8 +187,8 @@ std::unique_ptr<ByteSource> OpenFileSource(const char* utf8Path, uint64_t offset
 #else
     const int fd = ::open(utf8Path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return nullptr;
-    struct stat st {};
-    const uint64_t fileSize = ::fstat(fd, &st) == 0 && st.st_size > 0 ? static_cast<uint64_t>(st.st_size) : 0;
+    UnaStat st {};
+    const uint64_t fileSize = UNA_FSTAT(fd, &st) == 0 && st.st_size > 0 ? static_cast<uint64_t>(st.st_size) : 0;
     if (offset > fileSize || length > fileSize - offset) {
         ::close(fd);
         return nullptr;
@@ -189,7 +204,7 @@ std::unique_ptr<ByteSource> OpenMemorySource(const uint8_t* data, size_t size, b
     try {
         if (copy) return std::make_unique<MemorySource>(std::vector<uint8_t>(data, data + size));
         return std::make_unique<MemorySource>(data, size);
-    } catch (const std::bad_alloc&) {
+    } catch (const std::exception&) {  // bad_alloc, or length_error on a 32-bit target
         return nullptr;
     }
 }
@@ -198,9 +213,19 @@ std::unique_ptr<ByteSource> OpenMemorySource(const uint8_t* data, size_t size, b
 
 namespace {
 
-constexpr uint64_t kMaxDirectoryBytes = 64u << 20;    // block table + node list
-constexpr uint64_t kMaxSerializedBytes = 512u << 20;  // object table + objects of one file
+// Limits on what a file may claim. Sizes in an archive are promises about data that is still
+// compressed: none of them is believed further than the compressed bytes behind it could
+// plausibly go, so a small damaged or hostile file cannot ask for gigabytes.
+constexpr uint64_t kMaxDirectoryBytes = 16u << 20;    // block table + node list
+constexpr uint64_t kMaxMetadataBytes = 64u << 20;     // type trees + object table of one serialized file
+constexpr uint64_t kMaxClipObjectBytes = 64u << 10;   // one serialized AudioClip (about 200 bytes in practice)
+constexpr uint64_t kMaxBundleObjectBytes = 64u << 20; // the AssetBundle object: its asset table
 constexpr uint64_t kMaxClipBytes = 0x7FFFFFFFu;       // the decoders index clips with int
+constexpr uint32_t kMaxLz4BlockBytes = 64u << 20;     // Unity writes 128 KB chunks
+constexpr uint64_t kMaxLz4Ratio = 255;                // what the LZ4 format can reach
+constexpr uint64_t kMaxLzmaRatio = 16384;             // beyond anything audio or object data compresses to
+constexpr size_t kMaxNameBytes = 4096;                // clip names, asset paths, resource paths
+constexpr size_t kReadChunkBytes = 4u << 20;          // buffers grow by this much as data really arrives
 
 // Bounds-checked cursor; a failed read returns zeros and sets fail.
 struct Cursor {
@@ -257,9 +282,10 @@ struct Cursor {
         pos += n + 1;
         return s;
     }
-    /// Unity string: length, bytes, padding to 4.
-    std::string Str() {
+    /// Unity string: length, bytes, padding to 4. Longer than `limit` is a failure.
+    std::string Str(size_t limit) {
         const uint32_t n = U32();
+        if (n > limit) fail = true;
         if (!Need(n)) return {};
         std::string s(reinterpret_cast<const char*>(p + pos), n);
         pos += n;
@@ -381,7 +407,13 @@ int Walk(const TypeTree& t, const std::vector<Role>& roles, int i, Cursor& c, Vi
                 c.fail = true;
                 return end;
             }
-            for (uint32_t k = 0; k < count && !c.fail; ++k) Walk(t, roles, elem, c, v, depth + 1);
+            for (uint32_t k = 0; k < count && !c.fail; ++k) {
+                // An element that consumes nothing would let a count of millions loop for free,
+                // and nested ones multiply.
+                const size_t before = c.pos;
+                Walk(t, roles, elem, c, v, depth + 1);
+                if (c.pos == before) c.fail = true;
+            }
         }
     } else if (i + 1 == end) {
         const int32_t n = t.ByteSize(i);
@@ -451,8 +483,13 @@ struct ClipFields : Visitor {
     BundleClip clip;
     std::string source;
     unsigned seen = 0;
+    bool tooLong = false;
     void Value(Role role, const uint8_t* p, size_t n) override {
         seen |= 1u << role;
+        if ((role == kClipName || role == kClipSource) && n > kMaxNameBytes) {
+            tooLong = true;
+            return;
+        }
         switch (role) {
             case kClipName: clip.name.assign(reinterpret_cast<const char*>(p), n); break;
             case kClipSource: source.assign(reinterpret_cast<const char*>(p), n); break;
@@ -469,7 +506,7 @@ struct ClipFields : Visitor {
     }
     bool Complete() const {
         const unsigned need = (1u << kClipName) | (1u << kClipSource) | (1u << kClipOffset) | (1u << kClipSize);
-        return (seen & need) == need;
+        return (seen & need) == need && !tooLong;
     }
 };
 
@@ -482,8 +519,10 @@ struct ContainerFields : Visitor {
     std::vector<ContainerEntry> entries;
     std::string key;
     uint32_t fileId = 0;
+    bool tooLong = false;
     void Value(Role role, const uint8_t* p, size_t n) override {
-        if (role == kBundleKey) key.assign(reinterpret_cast<const char*>(p), n);
+        if (role == kBundleKey && n > kMaxNameBytes) tooLong = true;
+        else if (role == kBundleKey) key.assign(reinterpret_cast<const char*>(p), n);
         else if (role == kBundleFileId && n == 4) fileId = LE32(p);
         else if (role == kBundlePathId && n == 8 && fileId == 0)  // 0 = an object of this file
             entries.push_back({key, static_cast<int64_t>(LE64(p))});
@@ -493,7 +532,7 @@ struct ContainerFields : Visitor {
 // Layouts used when the bundle was built with DisableWriteTypeTree. They have not changed
 // between Unity 5.0 and 6000.x; a mismatch shows as a read past the object and fails.
 bool ReadClipFixed(Cursor c, ClipFields& out) {
-    out.clip.name = c.Str();
+    out.clip.name = c.Str(kMaxNameBytes);
     out.clip.loadType = static_cast<int>(c.U32());
     out.clip.channels = static_cast<int>(c.U32());
     out.clip.frequency = static_cast<int>(c.U32());
@@ -505,7 +544,7 @@ bool ReadClipFixed(Cursor c, ClipFields& out) {
     c.Skip(4);   // m_SubsoundIndex
     c.Skip(3);   // m_PreloadAudioData, m_LoadInBackground, m_Legacy3D
     c.Align(4);
-    out.source = c.Str();
+    out.source = c.Str(kMaxNameBytes);
     out.clip.offset = c.U64();
     out.clip.size = c.U64();
     out.clip.compressionFormat = static_cast<int>(c.U32());
@@ -513,14 +552,14 @@ bool ReadClipFixed(Cursor c, ClipFields& out) {
 }
 
 bool ReadContainerFixed(Cursor c, ContainerFields& out) {
-    c.Str();  // m_Name
+    c.Str(kMaxNameBytes);  // m_Name
     const uint32_t preload = c.U32();
     if (preload > (c.size - c.pos) / 12) return false;
     c.Skip(static_cast<size_t>(preload) * 12);
     const uint32_t count = c.U32();
     if (count > (c.size - c.pos) / 24) return false;  // 4 (empty string) + 20
     for (uint32_t i = 0; i < count && !c.fail; ++i) {
-        std::string key = c.Str();
+        std::string key = c.Str(kMaxNameBytes);
         c.Skip(8);  // preloadIndex, preloadSize
         const uint32_t fileId = c.U32();
         const int64_t pathId = static_cast<int64_t>(c.U64());
@@ -555,7 +594,7 @@ std::shared_ptr<UnityBundle> UnityBundle::Open(std::unique_ptr<ByteSource> sourc
         b = std::shared_ptr<UnityBundle>(new UnityBundle());
         b->source_ = std::move(source);
         error = b->OpenArchive();
-    } catch (const std::bad_alloc&) {
+    } catch (const std::exception&) {  // bad_alloc, or length_error on a 32-bit target
         error = UNA_E_OUT_OF_MEMORY;
     }
     return error == UNA_OK ? b : nullptr;
@@ -570,10 +609,9 @@ int UnityBundle::OpenArchive() {
     if (std::memcmp(head, "UnityFS", 8) != 0) {
         // Not an archive: accept a bare serialized file (the object table of a bundle whose
         // resource data is read some other way). Its clips report no data.
-        if (fileSize > kMaxSerializedBytes) return UNA_E_FORMAT;
-        std::vector<uint8_t> all(static_cast<size_t>(fileSize));
-        if (!source_->Read(0, all.data(), all.size())) return UNA_E_IO;
-        return ParseSerializedFile(all.data(), all.size());
+        bare_ = true;
+        unpackedTotal_ = fileSize;
+        return ParseSerializedFile(0, fileSize);
     }
 
     Cursor c;
@@ -593,9 +631,13 @@ int UnityBundle::OpenArchive() {
     uint64_t pos = c.pos;
     if (version >= 7) pos = (pos + 15) & ~static_cast<uint64_t>(15);
 
+    const uint32_t infoPacking = flags & 0x3Fu;
     if (packedInfo == 0 || unpackedInfo < 20 || packedInfo > fileSize || unpackedInfo > kMaxDirectoryBytes ||
         packedInfo > kMaxDirectoryBytes)
         return UNA_E_FORMAT;
+    if ((infoPacking == 2 || infoPacking == 3) && unpackedInfo > static_cast<uint64_t>(packedInfo) * kMaxLz4Ratio + 64)
+        return UNA_E_FORMAT;
+    if (infoPacking == 1 && unpackedInfo > static_cast<uint64_t>(packedInfo) * kMaxLzmaRatio) return UNA_E_FORMAT;
     uint64_t infoAt = pos;
     if (flags & 0x80u) infoAt = fileSize - packedInfo;  // directory at the end of the file
     else pos += packedInfo;
@@ -603,20 +645,22 @@ int UnityBundle::OpenArchive() {
     const uint64_t dataStart = pos;
     if (dataStart > fileSize) return UNA_E_FORMAT;
 
-    std::vector<uint8_t> packed(packedInfo), info(unpackedInfo);
+    std::vector<uint8_t> packed(packedInfo), info;
     if (!source_->Read(infoAt, packed.data(), packed.size())) return UNA_E_IO;
-    switch (flags & 0x3Fu) {
+    switch (infoPacking) {
         case 0:
             if (packedInfo != unpackedInfo) return UNA_E_FORMAT;
-            info = packed;
+            info.swap(packed);
             break;
         case 1:
+            info.resize(unpackedInfo);
             if (packedInfo < 5 || !LzmaDecode(packed.data(), packed.data() + 5, packed.size() - 5, info.size(), 0,
                                               info.data(), info.size()))
                 return UNA_E_FORMAT;
             break;
         case 2:
         case 3:
+            info.resize(unpackedInfo);
             if (!Lz4Decode(packed.data(), packed.size(), info.data(), info.size())) return UNA_E_FORMAT;
             break;
         default: return UNA_E_FORMAT;
@@ -640,7 +684,21 @@ int UnityBundle::OpenArchive() {
         b.packedOffset = packedAt;
         unpackedAt += b.unpackedSize;
         packedAt += b.packedSize;
-        if (packedAt > fileSize) return UNA_E_FORMAT;
+        if (d.fail || packedAt > fileSize) return UNA_E_FORMAT;
+        if (b.flags & 0x100u) return UNA_E_FORMAT;  // encrypted block
+        switch (b.flags & 0x3Fu) {
+            case 0:
+                if (b.packedSize != b.unpackedSize) return UNA_E_FORMAT;
+                break;
+            case 1: break;  // LZMA: decoded through a window, never unpacked whole
+            case 2:
+            case 3:  // LZ4 blocks are unpacked whole: bound them by what the format can expand to
+                if (b.unpackedSize > kMaxLz4BlockBytes ||
+                    b.unpackedSize > static_cast<uint64_t>(b.packedSize) * kMaxLz4Ratio + 64)
+                    return UNA_E_FORMAT;
+                break;
+            default: return UNA_E_FORMAT;
+        }
         blocks_.push_back(b);
     }
     unpackedTotal_ = unpackedAt;
@@ -653,19 +711,16 @@ int UnityBundle::OpenArchive() {
         n.size = d.U64();
         n.flags = d.U32();
         n.path = d.CStr();
-        if (d.fail || n.offset > unpackedTotal_ || n.size > unpackedTotal_ - n.offset) return UNA_E_FORMAT;
+        if (d.fail || n.offset > unpackedTotal_ || n.size > unpackedTotal_ - n.offset || n.path.size() > kMaxNameBytes)
+            return UNA_E_FORMAT;
         nodes_.push_back(std::move(n));
     }
 
     // Node flag 4 marks a serialized file; resource nodes (.resource, .resS) carry raw data.
     bool any = false;
-    for (const Node& n : nodes_) {
-        if (!(n.flags & 4u)) continue;
-        if (n.size > kMaxSerializedBytes) return UNA_E_FORMAT;
-        std::vector<uint8_t> file(static_cast<size_t>(n.size));
-        const int rc = ReadRange(n.offset, n.size, file.data());
-        if (rc != UNA_OK) return rc;
-        const int parsed = ParseSerializedFile(file.data(), file.size());
+    for (size_t i = 0; i < nodes_.size(); ++i) {
+        if (!(nodes_[i].flags & 4u)) continue;
+        const int parsed = ParseSerializedFile(nodes_[i].offset, nodes_[i].size);
         if (parsed != UNA_OK) return parsed;
         any = true;
     }
@@ -674,6 +729,8 @@ int UnityBundle::OpenArchive() {
 
 int UnityBundle::ReadRange(uint64_t offset, uint64_t size, uint8_t* dst) const {
     if (offset > unpackedTotal_ || size > unpackedTotal_ - offset) return UNA_E_FORMAT;
+    if (size == 0) return UNA_OK;
+    if (bare_) return source_->Read(offset, dst, static_cast<size_t>(size)) ? UNA_OK : UNA_E_IO;
     const uint64_t end = offset + size;
     // First block that ends after `offset`.
     auto it = std::upper_bound(blocks_.begin(), blocks_.end(), offset, [](uint64_t at, const Block& b) {
@@ -687,10 +744,8 @@ int UnityBundle::ReadRange(uint64_t offset, uint64_t size, uint8_t* dst) const {
         const size_t n = static_cast<size_t>(to - from);
         uint8_t* out = dst + (from - offset);
         const uint64_t inBlock = from - b.unpackedOffset;
-        if (b.flags & 0x100u) return UNA_E_FORMAT;  // encrypted block
         switch (b.flags & 0x3Fu) {
             case 0:
-                if (b.packedSize != b.unpackedSize) return UNA_E_FORMAT;
                 if (!source_->Read(b.packedOffset + inBlock, out, n)) return UNA_E_IO;
                 break;
             case 1: {
@@ -703,8 +758,7 @@ int UnityBundle::ReadRange(uint64_t offset, uint64_t size, uint8_t* dst) const {
                 if (!LzmaDecode(props, ReadLzmaInput, &in, b.unpackedSize, inBlock, out, n)) return UNA_E_FORMAT;
                 break;
             }
-            case 2:
-            case 3: {
+            default: {  // LZ4 / LZ4HC, sizes bounded when the archive was opened
                 packed.resize(b.packedSize);
                 if (!source_->Read(b.packedOffset, packed.data(), packed.size())) return UNA_E_IO;
                 if (n == b.unpackedSize) {
@@ -716,31 +770,78 @@ int UnityBundle::ReadRange(uint64_t offset, uint64_t size, uint8_t* dst) const {
                 }
                 break;
             }
-            default: return UNA_E_FORMAT;
         }
+    }
+    return UNA_OK;
+}
+
+int UnityBundle::ReadGrowing(uint64_t offset, uint64_t size, std::vector<uint8_t>& out) const {
+    if (offset > unpackedTotal_ || size > unpackedTotal_ - offset) return UNA_E_FORMAT;
+    if (size > kMaxClipBytes) return UNA_E_OUT_OF_MEMORY;
+    const size_t base = out.size();
+    // An LZMA block has to be decoded in one pass, so its part of the buffer is sized up
+    // front: only once the compressed bytes behind it could plausibly hold that much.
+    bool onePass = false;
+    if (!bare_) {
+        auto it = std::upper_bound(blocks_.begin(), blocks_.end(), offset, [](uint64_t at, const Block& b) {
+            return at < b.unpackedOffset + b.unpackedSize;
+        });
+        for (; it != blocks_.end() && it->unpackedOffset < offset + size; ++it) {
+            if ((it->flags & 0x3Fu) != 1) continue;
+            onePass = true;
+            const uint64_t from = std::max(offset, it->unpackedOffset);
+            const uint64_t to = std::min<uint64_t>(offset + size, it->unpackedOffset + it->unpackedSize);
+            if (to - from > static_cast<uint64_t>(it->packedSize) * kMaxLzmaRatio) return UNA_E_FORMAT;
+        }
+    }
+    const size_t step = onePass ? static_cast<size_t>(size) : kReadChunkBytes;
+    for (uint64_t done = 0; done < size;) {
+        const size_t n = static_cast<size_t>(std::min<uint64_t>(size - done, step));
+        out.resize(base + static_cast<size_t>(done) + n);  // grows as data really arrives
+        const int rc = ReadRange(offset + done, n, out.data() + base + static_cast<size_t>(done));
+        if (rc != UNA_OK) {
+            out.resize(base);
+            return rc;
+        }
+        done += n;
     }
     return UNA_OK;
 }
 
 // ── Serialized file ────────────────────────────────────────────────
 
-int UnityBundle::ParseSerializedFile(const uint8_t* data, size_t size) {
-    Cursor c;
-    c.p = data;
-    c.size = size;
-    c.big = true;
-    c.Skip(8);
-    const uint32_t version = c.U32();
-    c.Skip(4);
-    const uint8_t bigEndian = c.U8();
-    c.Skip(3);
+// `base`: where the file starts in the unpacked archive. Only the metadata (type trees and
+// the object table) and the AudioClip and AssetBundle objects are read, never the whole file.
+int UnityBundle::ParseSerializedFile(uint64_t base, uint64_t size) {
+    uint8_t head[48];
+    if (size < sizeof(head)) return UNA_E_FORMAT;
+    const int headRc = ReadRange(base, sizeof(head), head);
+    if (headRc != UNA_OK) return headRc;
+    Cursor h;
+    h.p = head;
+    h.size = sizeof(head);
+    h.big = true;
+    h.Skip(8);
+    const uint32_t version = h.U32();
+    h.Skip(4);
+    const uint8_t bigEndian = h.U8();
+    h.Skip(3);
     // Format 22 (Unity 2020.1 to 6000.x): 64-bit sizes and offsets follow.
-    if (c.fail || version != 22 || bigEndian != 0) return UNA_E_FORMAT;
-    c.U32();  // metadata size
-    c.U64();  // file size
-    const uint64_t dataOffset = c.U64();
-    c.U64();
-    c.big = false;
+    if (version != 22 || bigEndian != 0) return UNA_E_FORMAT;
+    const uint32_t metadataSize = h.U32();
+    h.U64();  // file size
+    const uint64_t dataOffset = h.U64();
+    if (metadataSize == 0 || metadataSize > kMaxMetadataBytes || metadataSize > size - sizeof(head) || dataOffset > size)
+        return UNA_E_FORMAT;
+
+    std::vector<uint8_t> meta;
+    const int metaRc = ReadGrowing(base + sizeof(head), metadataSize, meta);
+    if (metaRc != UNA_OK) return metaRc;
+    // Offsets below are relative to the metadata; it starts at a multiple of 4, so alignment
+    // inside it is the file's alignment.
+    Cursor c;
+    c.p = meta.data();
+    c.size = meta.size();
     c.CStr();  // unity version
     c.U32();   // target platform
     const bool hasTypeTree = c.U8() != 0;
@@ -763,7 +864,8 @@ int UnityBundle::ParseSerializedFile(const uint8_t* data, size_t size) {
             const uint32_t stringBytes = c.U32();
             if (c.fail || nodeCount > (c.size - c.pos) / kTypeNodeBytes) return UNA_E_FORMAT;
             const size_t nodeBytes = static_cast<size_t>(nodeCount) * kTypeNodeBytes;
-            if (!c.Need(nodeBytes + stringBytes)) return UNA_E_FORMAT;
+            // Checked one after the other: their sum can wrap a 32-bit size_t.
+            if (stringBytes > c.size - c.pos - nodeBytes) return UNA_E_FORMAT;
             t.tree.nodes = c.p + c.pos;
             t.tree.count = static_cast<int>(nodeCount);
             t.tree.strings = reinterpret_cast<const char*>(c.p + c.pos + nodeBytes);
@@ -785,7 +887,7 @@ int UnityBundle::ParseSerializedFile(const uint8_t* data, size_t size) {
         uint32_t size;
         const Type* type;
     };
-    std::vector<Object> clips, bundles;
+    std::vector<Object> wanted;
     for (uint32_t i = 0; i < objectCount; ++i) {
         c.Align(4);
         Object o{};
@@ -795,64 +897,91 @@ int UnityBundle::ParseSerializedFile(const uint8_t* data, size_t size) {
         const uint32_t typeIndex = c.U32();
         if (c.fail || typeIndex >= types.size()) return UNA_E_FORMAT;
         o.type = &types[typeIndex];
-        if (o.type->classId != kClassAudioClip && o.type->classId != kClassAssetBundle) continue;
-        if (start > size || dataOffset > size - start || o.size > size - start - dataOffset) return UNA_E_FORMAT;
+        const bool clip = o.type->classId == kClassAudioClip;
+        if (!clip && o.type->classId != kClassAssetBundle) continue;
+        if (start > size - dataOffset || o.size > size - dataOffset - start) return UNA_E_FORMAT;
+        if (o.size > (clip ? kMaxClipObjectBytes : kMaxBundleObjectBytes)) return UNA_E_FORMAT;
         o.start = dataOffset + start;
-        (o.type->classId == kClassAudioClip ? clips : bundles).push_back(o);
+        wanted.push_back(o);
     }
+    // Objects never share bytes. Refusing overlap keeps everything parsed below within the
+    // size of the file, however many rows the table has.
+    std::sort(wanted.begin(), wanted.end(), [](const Object& a, const Object& b) { return a.start < b.start; });
+    for (size_t i = 1; i < wanted.size(); ++i)
+        if (wanted[i].start < wanted[i - 1].start + wanted[i - 1].size) return UNA_E_FORMAT;
 
-    auto cursorFor = [&](const Object& o) {
-        Cursor oc;
-        oc.p = data + o.start;
-        oc.size = o.size;
-        return oc;
-    };
-
-    // Asset paths: the AssetBundle object maps each one to the object it loads.
     ContainerFields container;
-    for (const Object& o : bundles) {
-        Cursor oc = cursorFor(o);
-        if (o.type->tree.count > 0) {
-            const std::vector<Role> roles = BundleRoles(o.type->tree);
-            Walk(o.type->tree, roles, 0, oc, container, 0);
-            if (oc.fail) return UNA_E_FORMAT;
-        } else if (!ReadContainerFixed(oc, container)) {
-            return UNA_E_FORMAT;
+    std::vector<Role> clipRoles, bundleRoles;
+    const Type* clipRolesFor = nullptr;
+    const Type* bundleRolesFor = nullptr;
+    const size_t firstClip = clips_.size();
+    std::vector<uint8_t> run;
+    for (size_t i = 0; i < wanted.size();) {
+        // Neighbouring objects are read together, so a block of the archive is unpacked once.
+        size_t j = i + 1;
+        uint64_t runEnd = wanted[i].start + wanted[i].size;
+        while (j < wanted.size() && wanted[j].start - runEnd <= (64u << 10) &&
+               wanted[j].start + wanted[j].size - wanted[i].start <= (8u << 20)) {
+            runEnd = wanted[j].start + wanted[j].size;
+            ++j;
         }
+        run.clear();
+        const int rc = ReadGrowing(base + wanted[i].start, runEnd - wanted[i].start, run);
+        if (rc != UNA_OK) return rc;
+        for (size_t k = i; k < j; ++k) {
+            const Object& o = wanted[k];
+            Cursor oc;
+            oc.p = run.data() + (o.start - wanted[i].start);
+            oc.size = o.size;
+            if (o.type->classId == kClassAssetBundle) {
+                // Asset paths: the AssetBundle object maps each one to the object it loads.
+                if (o.type->tree.count > 0) {
+                    if (bundleRolesFor != o.type) {
+                        bundleRoles = BundleRoles(o.type->tree);
+                        bundleRolesFor = o.type;
+                    }
+                    Walk(o.type->tree, bundleRoles, 0, oc, container, 0);
+                    if (oc.fail) return UNA_E_FORMAT;
+                } else if (!ReadContainerFixed(oc, container)) {
+                    return UNA_E_FORMAT;
+                }
+                if (container.tooLong) return UNA_E_FORMAT;
+                continue;
+            }
+            ClipFields f;
+            if (o.type->tree.count > 0) {
+                if (clipRolesFor != o.type) {
+                    clipRoles = ClipRoles(o.type->tree);
+                    clipRolesFor = o.type;
+                }
+                Walk(o.type->tree, clipRoles, 0, oc, f, 0);
+                if (oc.fail || !f.Complete()) return UNA_E_FORMAT;
+            } else if (!ReadClipFixed(oc, f)) {
+                return UNA_E_FORMAT;
+            }
+            BundleClip clip = std::move(f.clip);
+            clip.pathId = o.pathId;
+            clip.resource = std::move(f.source);
+            // m_Source is "archive:/CAB-<hash>/CAB-<hash>.resource": the node of that name.
+            const std::string resource = BaseName(clip.resource);
+            for (size_t n = 0; n < nodes_.size(); ++n)
+                if (nodes_[n].path == resource) {
+                    if (clip.offset <= nodes_[n].size && clip.size <= nodes_[n].size - clip.offset && clip.size > 0)
+                        clip.node = static_cast<int>(n);
+                    break;
+                }
+            clips_.push_back(std::move(clip));
+        }
+        i = j;
     }
 
-    std::vector<Role> clipRoles;
-    const Type* rolesFor = nullptr;
-    for (const Object& o : clips) {
-        ClipFields f;
-        Cursor oc = cursorFor(o);
-        if (o.type->tree.count > 0) {
-            if (rolesFor != o.type) {
-                clipRoles = ClipRoles(o.type->tree);
-                rolesFor = o.type;
-            }
-            Walk(o.type->tree, clipRoles, 0, oc, f, 0);
-            if (oc.fail || !f.Complete()) return UNA_E_FORMAT;
-        } else if (!ReadClipFixed(oc, f)) {
-            return UNA_E_FORMAT;
-        }
-        BundleClip clip = std::move(f.clip);
-        clip.pathId = o.pathId;
-        for (const ContainerEntry& e : container.entries)
-            if (e.pathId == o.pathId) {
-                clip.path = e.path;
-                break;
-            }
-        // m_Source is "archive:/CAB-<hash>/CAB-<hash>.resource": the node of that name.
-        clip.resource = f.source;
-        const std::string resource = BaseName(f.source);
-        for (size_t n = 0; n < nodes_.size(); ++n)
-            if (nodes_[n].path == resource) {
-                if (clip.offset <= nodes_[n].size && clip.size <= nodes_[n].size - clip.offset && clip.size > 0)
-                    clip.node = static_cast<int>(n);
-                break;
-            }
-        clips_.push_back(std::move(clip));
+    // Asset path of every clip the container names.
+    std::unordered_map<int64_t, const std::string*> paths;
+    paths.reserve(container.entries.size());
+    for (const ContainerEntry& e : container.entries) paths.emplace(e.pathId, &e.path);
+    for (size_t i = firstClip; i < clips_.size(); ++i) {
+        const auto found = paths.find(clips_[i].pathId);
+        if (found != paths.end()) clips_[i].path = *found->second;
     }
     return UNA_OK;
 }
@@ -882,13 +1011,15 @@ int UnityBundle::ReadClip(int index, std::vector<uint8_t>& out) const {
     if (index < 0 || static_cast<size_t>(index) >= clips_.size()) return UNA_E_INVALID_ARG;
     const BundleClip& c = clips_[static_cast<size_t>(index)];
     if (c.node < 0) return UNA_E_IO;  // the data lives outside this archive
-    if (c.size > kMaxClipBytes) return UNA_E_OUT_OF_MEMORY;
+    int rc;
     try {
-        out.resize(static_cast<size_t>(c.size));
-        return ReadRange(nodes_[static_cast<size_t>(c.node)].offset + c.offset, c.size, out.data());
-    } catch (const std::bad_alloc&) {
-        return UNA_E_OUT_OF_MEMORY;
+        out.clear();
+        rc = ReadGrowing(nodes_[static_cast<size_t>(c.node)].offset + c.offset, c.size, out);
+    } catch (const std::exception&) {
+        rc = UNA_E_OUT_OF_MEMORY;
     }
+    if (rc != UNA_OK) std::vector<uint8_t>().swap(out);  // nothing half-read is left behind
+    return rc;
 }
 
 // ── Handles ────────────────────────────────────────────────────────

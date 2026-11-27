@@ -4,10 +4,13 @@ using UnityEngine;
 namespace UNAudio.Samples
 {
     /// <summary>
-    /// Loads compressed audio out of an AssetBundle. The bundle may contain UNAudioAssets
-    /// (imported .ogg/.wav/.mp3/.flac) or plain TextAssets (.bytes files holding that data).
-    /// The encoded bytes go from the bundle's native memory to the native decoder:
-    /// no managed byte[] is ever created.
+    /// Loads compressed audio out of an AssetBundle. The bundle may contain ordinary AudioClips
+    /// (any import settings: PCM, ADPCM, Vorbis, MP3; any Load Type), UNAudioAssets (imported
+    /// .ogg/.wav/.mp3/.flac) or plain TextAssets (.bytes files holding that data). The encoded
+    /// bytes go from the bundle to native memory and the native decoder: no managed byte[] is
+    /// ever created, and for AudioClips Unity never creates the AudioClip object.
+    /// <para>When only the bundle file is at hand, <c>UNAudioBundle.Open(path).LoadClip(name)</c>
+    /// does the same without Unity loading the bundle at all.</para>
     /// </summary>
     public class AssetBundleLoadingExample : MonoBehaviour
     {
@@ -32,8 +35,8 @@ namespace UNAudio.Samples
             m_Clips = new UNAudioClip[assetNames.Length];
             for (int i = 0; i < assetNames.Length; i++)
             {
-                // Copy mode (default): the clip keeps its own copy, so the bundle can be
-                // unloaded as soon as loading has started.
+                // The clip holds its own copy of the compressed data in native memory, so the
+                // bundle can be unloaded as soon as this returns.
                 m_Clips[i] = await UNAudioAssetBundles.LoadClipAsync(m_Bundle, assetNames[i]);
                 Debug.Log($"{m_Clips[i].Name}: {m_Clips[i].Length:F2} s, {m_Clips[i].Info.MemoryBytes / 1024} KiB PCM");
             }

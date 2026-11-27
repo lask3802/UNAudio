@@ -64,31 +64,43 @@ UNA_API int32_t una_clip_load_file(const char* utf8_path, const una_clip_params*
 // ── Bundles ──
 
 static int32_t RegisterOpened(std::unique_ptr<una::ByteSource> source, una_bundle* out) {
-    int error = UNA_OK;
-    std::shared_ptr<una::UnityBundle> bundle = una::UnityBundle::Open(std::move(source), error);
-    if (!bundle) return error;
-    const uint32_t handle = una::RegisterBundle(std::move(bundle));
-    if (!handle) return UNA_E_OUT_OF_MEMORY;
-    *out = handle;
-    return UNA_OK;
+    try {
+        int error = UNA_OK;
+        std::shared_ptr<una::UnityBundle> bundle = una::UnityBundle::Open(std::move(source), error);
+        if (!bundle) return error;
+        const uint32_t handle = una::RegisterBundle(std::move(bundle));
+        if (!handle) return UNA_E_OUT_OF_MEMORY;
+        *out = handle;
+        return UNA_OK;
+    } catch (...) {
+        return UNA_E_OUT_OF_MEMORY;  // nothing C++ crosses the C boundary
+    }
 }
 
 UNA_API int32_t una_bundle_open_file(const char* utf8_path, int64_t offset, int64_t length, una_bundle* out_bundle) {
-    if (!out_bundle) return UNA_E_INVALID_ARG;
-    *out_bundle = 0;
-    if (!utf8_path || !*utf8_path || offset < 0 || length < 0) return UNA_E_INVALID_ARG;
-    auto source = una::OpenFileSource(utf8_path, static_cast<uint64_t>(offset), static_cast<uint64_t>(length));
-    if (!source) return UNA_E_IO;
-    return RegisterOpened(std::move(source), out_bundle);
+    try {
+        if (!out_bundle) return UNA_E_INVALID_ARG;
+        *out_bundle = 0;
+        if (!utf8_path || !*utf8_path || offset < 0 || length < 0) return UNA_E_INVALID_ARG;
+        auto source = una::OpenFileSource(utf8_path, static_cast<uint64_t>(offset), static_cast<uint64_t>(length));
+        if (!source) return UNA_E_IO;
+        return RegisterOpened(std::move(source), out_bundle);
+    } catch (...) {
+        return UNA_E_OUT_OF_MEMORY;  // nothing C++ crosses the C boundary
+    }
 }
 
 UNA_API int32_t una_bundle_open_memory(const void* data, int64_t size, int32_t copy, una_bundle* out_bundle) {
-    if (!out_bundle) return UNA_E_INVALID_ARG;
-    *out_bundle = 0;
-    if (!data || size <= 0) return UNA_E_INVALID_ARG;
-    auto source = una::OpenMemorySource(static_cast<const uint8_t*>(data), static_cast<size_t>(size), copy != 0);
-    if (!source) return UNA_E_OUT_OF_MEMORY;
-    return RegisterOpened(std::move(source), out_bundle);
+    try {
+        if (!out_bundle) return UNA_E_INVALID_ARG;
+        *out_bundle = 0;
+        if (!data || size <= 0) return UNA_E_INVALID_ARG;
+        auto source = una::OpenMemorySource(static_cast<const uint8_t*>(data), static_cast<size_t>(size), copy != 0);
+        if (!source) return UNA_E_OUT_OF_MEMORY;
+        return RegisterOpened(std::move(source), out_bundle);
+    } catch (...) {
+        return UNA_E_OUT_OF_MEMORY;  // nothing C++ crosses the C boundary
+    }
 }
 
 UNA_API int32_t una_bundle_close(una_bundle bundle) {
@@ -138,21 +150,29 @@ UNA_API int32_t una_bundle_get_clip_name(una_bundle bundle, int32_t index, int32
 }
 
 UNA_API int32_t una_bundle_find_clip(una_bundle bundle, const char* utf8_name) {
-    const auto b = una::LookupBundle(bundle);
-    if (!b) return UNA_E_INVALID_HANDLE;
-    const int index = b->Find(utf8_name);
-    return index >= 0 ? index : UNA_E_INVALID_ARG;
+    try {
+        const auto b = una::LookupBundle(bundle);
+        if (!b) return UNA_E_INVALID_HANDLE;
+        const int index = b->Find(utf8_name);
+        return index >= 0 ? index : UNA_E_INVALID_ARG;
+    } catch (...) {
+        return UNA_E_OUT_OF_MEMORY;  // nothing C++ crosses the C boundary
+    }
 }
 
 UNA_API int32_t una_clip_load_bundle(una_bundle bundle, int32_t index, const una_clip_params* params,
                                      una_clip* out_clip) {
-    if (!out_clip) return UNA_E_INVALID_ARG;
-    *out_clip = 0;
-    auto b = una::LookupBundle(bundle);
-    if (!b) return UNA_E_INVALID_HANDLE;
-    if (index < 0 || static_cast<size_t>(index) >= b->Clips().size()) return UNA_E_INVALID_ARG;
-    if (b->Clips()[static_cast<size_t>(index)].node < 0) return UNA_E_IO;
-    return GlobalEngine()->ClipLoad(nullptr, 0, nullptr, params, out_clip, std::move(b), index);
+    try {
+        if (!out_clip) return UNA_E_INVALID_ARG;
+        *out_clip = 0;
+        auto b = una::LookupBundle(bundle);
+        if (!b) return UNA_E_INVALID_HANDLE;
+        if (index < 0 || static_cast<size_t>(index) >= b->Clips().size()) return UNA_E_INVALID_ARG;
+        if (b->Clips()[static_cast<size_t>(index)].node < 0) return UNA_E_IO;
+        return GlobalEngine()->ClipLoad(nullptr, 0, nullptr, params, out_clip, std::move(b), index);
+    } catch (...) {
+        return UNA_E_OUT_OF_MEMORY;  // nothing C++ crosses the C boundary
+    }
 }
 
 UNA_API int32_t una_clip_release(una_clip clip) { return GlobalEngine()->ClipRelease(clip); }

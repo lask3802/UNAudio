@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <exception>
 #include <mutex>
 #include <new>
 
@@ -150,7 +151,7 @@ bool UnpackSetupTable(std::vector<uint8_t>& blob, uint32_t& count) {
     const uint32_t unpacked = U32(p + 5);
     try {
         blob.resize(unpacked);
-    } catch (const std::bad_alloc&) {
+    } catch (const std::exception&) {
         return false;
     }
     if (blob.size() < 4 || !LzmaDecode(p, p + 9, n - 9, unpacked, 0, blob.data(), blob.size()) ||
@@ -165,6 +166,7 @@ bool UnpackSetupTable(std::vector<uint8_t>& blob, uint32_t& count) {
 // the parsed ones are kept (a few KB each) and the table itself is not.
 struct SetupModes {
     uint32_t id = 0;
+    int channels = 0;  // the setup's mappings name channels: flags read for one count are not reused for another
     std::vector<uint8_t> header;
     int modeCount = 0;
     uint8_t blockFlags[64] = {};
@@ -286,13 +288,14 @@ bool LoadSetupModes(const FsbInfo& info, SetupModes& m) {
     {
         std::lock_guard<std::mutex> lock(cacheMutex);
         for (const SetupModes& c : cache)
-            if (c.id == info.vorbisSetupId) {
+            if (c.id == info.vorbisSetupId && c.channels == info.channels) {
                 m = c;
                 return true;
             }
     }
     m = SetupModes{};
     m.id = info.vorbisSetupId;
+    m.channels = info.channels;
     if (!FsbVorbisSetup(info.vorbisSetupId, m.header)) return false;
 
     // The mode table sits at the end of the setup header behind every codebook, floor and
@@ -375,7 +378,7 @@ int BuildOggVorbis(const FsbInfo& info, std::vector<uint8_t>& out) {
             }
         }
         if (granule <= 0) return UNA_E_FORMAT;
-    } catch (const std::bad_alloc&) {
+    } catch (const std::exception&) {
         return UNA_E_OUT_OF_MEMORY;
     }
     return 1;
@@ -556,7 +559,7 @@ bool FsbVorbisSetup(uint32_t setupId, std::vector<uint8_t>& out) {
             if (off + len > blob.size()) return false;
             try {
                 out.assign(b + off, b + off + len);
-            } catch (const std::bad_alloc&) {
+            } catch (const std::exception&) {
                 return false;
             }
             return true;
@@ -570,23 +573,24 @@ bool FsbVorbisSetup(uint32_t setupId, std::vector<uint8_t>& out) {
 int ConvertFsb5(const uint8_t* data, size_t size, std::vector<uint8_t>& out) {
     FsbInfo info;
     if (!ParseFsb5(data, size, info)) return UNA_E_FORMAT;
-    switch (static_cast<FsbCodec>(info.codec)) {
-        case FsbCodec::Pcm16:
-        case FsbCodec::ImaAdpcm:
-            return 0;
-        case FsbCodec::Vorbis:
-            return BuildOggVorbis(info, out);
-        case FsbCodec::Mpeg:
-            // Multichannel MPEG banks interleave several stereo streams; Unity does not
-            // write them for clips of one or two channels.
-            if (info.channels > 2) return UNA_E_FORMAT;
-            try {
+    // Runs on a decode worker: an allocation failure is a failed load, never an exception there.
+    try {
+        switch (static_cast<FsbCodec>(info.codec)) {
+            case FsbCodec::Pcm16:
+            case FsbCodec::ImaAdpcm:
+                return 0;
+            case FsbCodec::Vorbis:
+                return BuildOggVorbis(info, out);
+            case FsbCodec::Mpeg:
+                // Multichannel MPEG banks interleave several stereo streams; Unity does not
+                // write them for clips of one or two channels.
+                if (info.channels > 2) return UNA_E_FORMAT;
                 return StripMpegFramePadding(info.data, info.dataSize, out) ? 1 : UNA_E_FORMAT;
-            } catch (const std::bad_alloc&) {
-                return UNA_E_OUT_OF_MEMORY;
-            }
-        default:
-            return UNA_E_FORMAT;
+            default:
+                return UNA_E_FORMAT;
+        }
+    } catch (const std::exception&) {
+        return UNA_E_OUT_OF_MEMORY;
     }
 }
 

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <exception>
 #include <memory>
 #include <new>
 #include <vector>
@@ -230,23 +231,27 @@ bool LzmaDecode(const uint8_t props[5], LzmaReadFn read, void* user, uint64_t un
     uint32_t dictSize = static_cast<uint32_t>(props[1]) | (static_cast<uint32_t>(props[2]) << 8) |
                         (static_cast<uint32_t>(props[3]) << 16) | (static_cast<uint32_t>(props[4]) << 24);
     if (dictSize < 4096) dictSize = 4096;
+    // Unity and xz presets stay far below this; a larger claim is damage, not data.
+    if (dictSize > (256u << 20)) return false;
 
     const uint64_t keepEnd = keepFrom + keepSize;
     if (keepEnd < keepFrom || keepEnd > unpackedSize) return false;
     if (keepSize == 0) return true;
 
-    // The window never needs to be larger than the data itself.
+    // The window never needs to be larger than the data itself, and it is only grown as output
+    // is really produced: the sizes a stream declares cost nothing until its bytes back them.
     const size_t winSize = static_cast<size_t>(std::min<uint64_t>(dictSize, unpackedSize));
+    size_t winCap = std::min<size_t>(winSize, size_t{1} << 16);
     std::vector<uint8_t> win;
     std::vector<uint16_t> lit;
     std::unique_ptr<Decoder> dec;
     std::unique_ptr<Input> in;
     try {
-        win.resize(winSize);
+        win.resize(winCap);
         lit.assign(static_cast<size_t>(0x300) << (lc + lp), kProbInit);
         dec = std::make_unique<Decoder>();
         in = std::make_unique<Input>();
-    } catch (const std::bad_alloc&) {
+    } catch (const std::exception&) {
         return false;
     }
     in->read = read;
@@ -262,18 +267,33 @@ bool LzmaDecode(const uint8_t props[5], LzmaReadFn read, void* user, uint64_t un
     const unsigned posMask = (1u << pb) - 1;
     const unsigned lpMask = (1u << lp) - 1;
 
+    // Before the first wrap wpos equals total, and a distance never exceeds total, so the
+    // wrapped index is only taken once the window has reached its full size.
+    bool outOfMemory = false;
     auto byteAt = [&](uint32_t dist) -> uint8_t {  // dist is 1-based
+        if (outOfMemory) return 0;  // the window stopped growing; the caller is about to fail
         return win[wpos >= dist ? wpos - dist : winSize - dist + wpos];
     };
     auto put = [&](uint8_t b) {
         win[wpos] = b;
-        if (++wpos == winSize) wpos = 0;
+        if (++wpos == winSize) {
+            wpos = 0;
+        } else if (wpos == winCap) {
+            winCap = std::min(winSize, winCap * 2);
+            try {
+                win.resize(winCap);
+            } catch (const std::exception&) {
+                outOfMemory = true;
+                winCap = wpos;
+                wpos = 0;  // keeps every index valid; the loop stops on the flag
+            }
+        }
         if (total >= keepFrom && total < keepEnd) out[total - keepFrom] = b;
         ++total;
     };
 
     while (total < keepEnd) {
-        if (in->overrun || rc.corrupted) return false;
+        if (in->overrun || rc.corrupted || outOfMemory) return false;
         const unsigned posState = static_cast<unsigned>(total) & posMask;
         if (rc.Bit(&s.isMatch[(state << kNumPosBitsMax) + posState]) == 0) {
             const unsigned prev = total == 0 ? 0 : byteAt(1);
@@ -352,7 +372,7 @@ bool LzmaDecode(const uint8_t props[5], LzmaReadFn read, void* user, uint64_t un
         if (len > unpackedSize - total) return false;
         for (unsigned i = 0; i < len; ++i) put(byteAt(rep0 + 1));
     }
-    return !in->overrun && !rc.corrupted;
+    return !in->overrun && !rc.corrupted && !outOfMemory;
 }
 
 namespace {

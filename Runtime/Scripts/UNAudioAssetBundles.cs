@@ -146,6 +146,11 @@ namespace UNAudio
         // Unity mounts a loaded bundle as archive:/CAB-<md4 of the bundle name>/, with the object
         // table in a file of the same name and the audio data in "<that>.resource". The table is
         // parsed once per bundle by the native reader and kept until the bundle is unloaded.
+        // The object table is read whole into a native buffer; a serialized file larger than this
+        // (objects with a lot of inline data) is left to Unity's own loading.
+        const long kMaxTableBytes = 256L << 20;
+        const long kMaxBankBytes = int.MaxValue;
+
         static readonly Dictionary<AssetBundle, uint> s_Tables = new Dictionary<AssetBundle, uint>();
         static readonly List<AssetBundle> s_Gone = new List<AssetBundle>();
 
@@ -181,7 +186,7 @@ namespace UNAudio
             if (TryGetTable(bundle, out uint table)) return table;
             string path = TablePath(bundle);
             long size = FileSize(path);
-            if (size > 0)
+            if (size > 0 && size <= kMaxTableBytes)
             {
                 var read = new VfsRead(path, 0, size);
                 read.Complete();
@@ -196,7 +201,7 @@ namespace UNAudio
             if (TryGetTable(bundle, out uint table)) return table;
             string path = TablePath(bundle);
             long size = FileSize(path);
-            if (size > 0)
+            if (size > 0 && size <= kMaxTableBytes)
             {
                 var read = new VfsRead(path, 0, size);
                 try
@@ -210,7 +215,19 @@ namespace UNAudio
                 }
                 table = OpenTable(read);
             }
-            if (bundle != null) s_Tables[bundle] = table;
+            // While the read was in flight the bundle may have been unloaded, or another load
+            // of the same bundle may have mounted it first: either way this table is surplus.
+            if (bundle == null)
+            {
+                if (table != 0) UNAudioNative.una_bundle_close(table);
+                return 0;
+            }
+            if (TryGetTable(bundle, out uint existing))
+            {
+                if (table != 0 && table != existing) UNAudioNative.una_bundle_close(table);
+                return existing;
+            }
+            s_Tables[bundle] = table;
             return table;
         }
 
@@ -241,6 +258,10 @@ namespace UNAudio
             string name = UNAudioBundle.ClipString(table, index, 0);
             if (string.IsNullOrEmpty(resource) || info.data_bytes <= 0)
                 throw new UNAudioException(UNAudioResult.UnsupportedFormat, $"AudioClip '{name}' has no data in the bundle");
+            // The table's numbers are only believed as far as the resource file backs them.
+            long resourceSize = FileSize(resource);
+            if (info.data_offset < 0 || info.data_bytes > kMaxBankBytes || info.data_offset > resourceSize - info.data_bytes)
+                throw new UNAudioException(UNAudioResult.UnsupportedFormat, $"AudioClip '{name}' points outside '{resource}'");
             return new ClipRead(new VfsRead(resource, info.data_offset, info.data_bytes), name);
         }
 
@@ -256,6 +277,7 @@ namespace UNAudio
             {
                 Size = size;
                 Buffer = (IntPtr)UnsafeUtility.Malloc(size, 16, Allocator.Persistent);
+                if (Buffer == IntPtr.Zero) throw new UNAudioException(UNAudioResult.OutOfMemory, $"Reading '{path}'");
                 var command = (ReadCommand*)UnsafeUtility.Malloc(sizeof(ReadCommand), 8, Allocator.Persistent);
                 command->Offset = offset;
                 command->Size = size;

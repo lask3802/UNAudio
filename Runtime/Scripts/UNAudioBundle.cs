@@ -73,7 +73,15 @@ namespace UNAudio
         public string Name => m_Name;
 
         /// <summary>False once disposed, or once the engine was shut down (which closes every bundle).</summary>
-        public bool IsOpen => m_Handle != 0 && UNAudioNative.una_bundle_clip_count(m_Handle) >= 0;
+        public bool IsOpen
+        {
+            get
+            {
+                bool open = m_Handle != 0 && UNAudioNative.una_bundle_clip_count(m_Handle) >= 0;
+                GC.KeepAlive(this);
+                return open;
+            }
+        }
 
         /// <summary>Number of AudioClips in the bundle.</summary>
         public int ClipCount
@@ -81,6 +89,7 @@ namespace UNAudio
             get
             {
                 int n = UNAudioNative.una_bundle_clip_count(m_Handle);
+                GC.KeepAlive(this);  // the finalizer closes the handle: not while a call is using it
                 UNAudioException.ThrowIfFailed(n, $"Bundle '{m_Name}'");
                 return n;
             }
@@ -90,7 +99,9 @@ namespace UNAudio
         {
             una_bundle_clip_info i;
             UNAudioException.ThrowIfFailed(UNAudioNative.una_bundle_get_clip_info(m_Handle, index, &i), $"Bundle '{m_Name}' clip {index}");
-            return new UNAudioBundleClipInfo(ClipString(m_Handle, index, 0), ClipString(m_Handle, index, 1), i);
+            var info = new UNAudioBundleClipInfo(ClipString(m_Handle, index, 0), ClipString(m_Handle, index, 1), i);
+            GC.KeepAlive(this);
+            return info;
         }
 
         /// <summary>
@@ -100,6 +111,7 @@ namespace UNAudio
         public int FindClip(string name)
         {
             int index = Find(m_Handle, name);
+            GC.KeepAlive(this);
             if (index == (int)UNAudioResult.InvalidHandle) throw new UNAudioException(UNAudioResult.InvalidHandle, $"Bundle '{m_Name}' is closed");
             return index < 0 ? -1 : index;
         }
@@ -114,11 +126,15 @@ namespace UNAudio
         {
             int index = FindClip(name);
             if (index < 0) throw new UNAudioException(UNAudioResult.InvalidArgument, $"No AudioClip '{name}' in bundle '{m_Name}'");
-            return UNAudioClip.LoadFromBundle(m_Handle, index, options, ClipString(m_Handle, index, 0));
+            return LoadClip(index, options);
         }
 
-        public UNAudioClip LoadClip(int index, UNAudioLoadOptions options = default) =>
-            UNAudioClip.LoadFromBundle(m_Handle, index, options, ClipString(m_Handle, index, 0));
+        public UNAudioClip LoadClip(int index, UNAudioLoadOptions options = default)
+        {
+            var clip = UNAudioClip.LoadFromBundle(m_Handle, index, options, ClipString(m_Handle, index, 0));
+            GC.KeepAlive(this);
+            return clip;
+        }
 
         /// <summary>Loads a clip and completes when it is playable.</summary>
         public async Task<UNAudioClip> LoadClipAsync(string name, UNAudioLoadOptions options = default)

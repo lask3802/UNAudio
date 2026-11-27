@@ -7,6 +7,8 @@ Native~/build*.meta
 *.so
 *.dylib
 *.bundle
+# Unity AssetBundles used as native test fixtures
+!Native~/Tests/fixtures/bundles/*.bundle
 *.framework
 *.a
 *.lib

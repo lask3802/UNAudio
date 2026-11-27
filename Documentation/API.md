@@ -30,6 +30,8 @@
 
 `deviceType`（Default / Null / Manual）、`sampleRate`、`bufferFrames`、`exclusive`、`maxVoices`、`maxClips`、`decodeThreads`。0 代表交給引擎決定。
 
+`decoder`（`UNAudioDecoder`）決定 Decode 模式整首解碼時用哪個解碼器：`Auto`（預設）與 `Software` 都是內建解碼器，每個平台輸出相同的 sample；`Platform` 在作業系統有對應解碼器時改用它（iOS / macOS 的 AudioToolbox 解 MP3、Android 的 MediaCodec 解 Vorbis 與 MP3），其餘格式仍是內建。Stream 模式一律用內建解碼器。`Auto` 為什麼是內建，見 [平台相容性](PlatformCompatibility.md) 的實測。
+
 ## UNAudioClip（class, IDisposable）
 
 | 成員 | 說明 |
@@ -107,12 +109,29 @@
 
 `PreloadAudioData`（importer 的 **Preload Audio Data** 選項，預設關閉）對應 AudioClip 的同名設定：資產在執行中的遊戲裡被載入（場景參照、Resources、AssetBundle）後的下一幀，共用的 `Clip` 就開始 native 解碼，而不是等到第一次使用。preload **不會自己初始化引擎**（否則會搶在你的 `Initialize(config)` 之前用 `DefaultConfig` 初始化），所以它從引擎初始化後的第一幀開始，每次重新初始化後也會重跑。想在載入畫面就開始解碼，就在啟動流程呼叫 `UNAudioEngine.Initialize(config)` 或 `EnsureInitialized()`。資產卸載時 clip 一起釋放。
 
+## UNAudioBundle（class, IDisposable）
+
+由 native 直接讀的 AssetBundle 檔：Unity 不必開這個 bundle。裡面的 AudioClip 不論匯入設定都能載入。
+
+| 成員 | 說明 |
+|---|---|
+| `static UNAudioBundle Open(path, offset = 0, length = 0)` | 開檔並讀目錄與物件表（不讀音訊）。`offset` / `length` 指向包在大檔案裡的 bundle；Android 的 `jar:file://…apk!/assets/…`（StreamingAssets）在 APK 以不壓縮方式存放時可以原地開啟 |
+| `static UNAudioBundle Open(NativeArray<byte>)` / `Open(byte[])` | 記憶體中的 bundle（會複製一份） |
+| `int ClipCount`、`UNAudioBundleClipInfo GetClipInfo(index)` | bundle 裡的 AudioClip：名稱、資產路徑、聲道、取樣率、長度、Unity 的壓縮格式與 Load Type、壓縮資料大小 |
+| `int FindClip(name)`、`bool Contains(name)` | 和 `AssetBundle.LoadAsset` 一樣接受資產路徑、檔名（有無副檔名）或 clip 名稱，不分大小寫；找不到回 -1 |
+| `UNAudioClip LoadClip(name 或 index, options)` | 立刻返回；讀檔、解壓 bundle 區塊、解碼都在 native worker |
+| `Task<UNAudioClip> LoadClipAsync(name, options)` | 等到 clip 可以播放 |
+| `Dispose()` | 關檔。載入中的 clip 會讀完；已載入的 clip 不受影響。引擎 `Shutdown` 也會關閉所有 bundle |
+
+支援未壓縮、LZ4、LZMA 的 UnityFS bundle（serialized file 格式 22，也就是 Unity 2020.1 到 6000.x；有沒有 type tree 都可以）。不支援加密的 bundle。
+
 ## UNAudioAssetBundles（static）
 
 | 成員 | 說明 |
 |---|---|
-| `Task<UNAudioClip> LoadClipAsync(AssetBundle, name, options)` | 非同步載入資產（UNAudioAsset 或 TextAsset）並等到 clip 可以播放 |
-| `UNAudioClip LoadClip(...)` | 同步載入資產、背景解碼 |
+| `Task<UNAudioClip> LoadClipAsync(AssetBundle, name, options)` | 非同步載入並等到 clip 可以播放。資產是 **AudioClip** 時走 native 路徑：用 `AsyncReadManager` 把 bundle 的物件表與該 clip 的壓縮資料讀進 native buffer，引擎原地讀取，Unity 不建立 AudioClip；資產是 UNAudioAsset 或 TextAsset 時和以前一樣 |
+| `UNAudioClip LoadClip(...)` | 同步版本：壓縮資料在呼叫中讀完（和 `AssetBundle.LoadAsset` 一樣會佔住主執行緒，大檔請用 Async），解碼在背景 |
+| `UNAudioBundleClipInfo[] GetAudioClips(AssetBundle)`、`bool CanReadNatively(AssetBundle)` | native 讀到的 AudioClip 清單；bundle 的內部檔名不是 `CAB-<bundle 名稱的 MD4>`（`BuildPipeline.BuildAssetBundles` 的規則）或格式不支援時為 false，此時 AudioClip 資產無法由這個類別載入 |
 | `Task<UNAudioAsset[]> PreloadAsync(AssetBundle)` | 載入 bundle 裡所有 UNAudioAsset 並啟動它們的共用 clip，全部可以播放時完成；之後 `asset.Play()` 直接使用。某個 clip 失敗時 task fault，其他的仍保持載入 |
 
 ## UNAudioPlayer（MonoBehaviour）
@@ -127,7 +146,7 @@
 
 ## 原生 C API
 
-`Native~/Include/unaudio.h`，前綴 `una_`，`UNA_API_VERSION 3`（v3 新增 `una_stats.device_xruns` 與 `UNA_EVENT_DEVICE_LOST = 21`）。所有 struct 都有 `struct_size` 欄位做 ABI 檢查；Linux 與 Android 透過 linker version script（`Native~/Source/Engine/unaudio.map`）嚴格只匯出 36 個 `una_*` 動態符號。C# 層是它的薄包裝，其他引擎或工具也可以直接使用。
+`Native~/Include/unaudio.h`，前綴 `una_`，`UNA_API_VERSION 4`（v3 新增 `una_stats.device_xruns` 與 `UNA_EVENT_DEVICE_LOST = 21`；v4 新增 `una_bundle_open_file` / `una_bundle_open_memory` / `una_bundle_close` / `una_bundle_clip_count` / `una_bundle_get_clip_info` / `una_bundle_get_clip_name` / `una_bundle_find_clip` / `una_clip_load_bundle` 與 `una_config.decoder`，`una_clip_load_memory` 與 `una_probe` 也接受 FSB5）。所有 struct 都有 `struct_size` 欄位做 ABI 檢查；Linux 與 Android 透過 linker version script（`Native~/Source/Engine/unaudio.map`）嚴格只匯出 44 個 `una_*` 動態符號。C# 層是它的薄包裝，其他引擎或工具也可以直接使用。
 
 帶時間的命令超過 8192 筆待執行時，API 回 `UNA_E_QUEUE_FULL`，不會被提早套用。串流 clip 搭配 `UNA_CLIP_FLAG_BORROW` 時，借用的記憶體要保留到 `UNA_EVENT_CLIP_FREED`。
 

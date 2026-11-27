@@ -79,10 +79,14 @@ private:
     };
 
     int OpenArchive();
+    /// Copies [offset, offset + size) of the unpacked archive to `dst`.
     int ReadRange(uint64_t offset, uint64_t size, uint8_t* dst) const;
-    int ParseSerializedFile(const uint8_t* data, size_t size);
+    /// Appends that range to `out`, which grows only as data really arrives.
+    int ReadGrowing(uint64_t offset, uint64_t size, std::vector<uint8_t>& out) const;
+    int ParseSerializedFile(uint64_t base, uint64_t size);
 
     std::unique_ptr<ByteSource> source_;
+    bool bare_ = false;              // the source is a serialized file, not an archive
     std::vector<Block> blocks_;
     std::vector<Node> nodes_;
     uint64_t unpackedTotal_ = 0;
