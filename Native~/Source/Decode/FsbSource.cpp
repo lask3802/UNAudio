@@ -173,82 +173,90 @@ struct SetupModes {
 
 // ── Ogg framing ────────────────────────────────────────────────────
 
-uint32_t OggCrc(const uint8_t* data, size_t size) {
-    static uint32_t table[256];
+// Ogg's CRC-32 (polynomial 0x04C11DB7, not reflected), eight bytes at a time: the whole
+// stream goes through it once, and that is most of what rewriting a bank costs.
+uint32_t OggCrc(const uint8_t* p, size_t n) {
+    static uint32_t table[8][256];
     static const bool init = [] {
         for (uint32_t i = 0; i < 256; ++i) {
             uint32_t r = i << 24;
             for (int k = 0; k < 8; ++k) r = (r & 0x80000000u) ? (r << 1) ^ 0x04C11DB7u : r << 1;
-            table[i] = r;
+            table[0][i] = r;
         }
+        for (uint32_t i = 0; i < 256; ++i)
+            for (int t = 1; t < 8; ++t) table[t][i] = (table[t - 1][i] << 8) ^ table[0][table[t - 1][i] >> 24];
         return true;
     }();
     (void)init;
     uint32_t crc = 0;
-    for (size_t i = 0; i < size; ++i) crc = (crc << 8) ^ table[((crc >> 24) ^ data[i]) & 0xFFu];
+    while (n >= 8) {
+        const uint32_t hi = crc ^ ((static_cast<uint32_t>(p[0]) << 24) | (static_cast<uint32_t>(p[1]) << 16) |
+                                   (static_cast<uint32_t>(p[2]) << 8) | p[3]);
+        crc = table[7][hi >> 24] ^ table[6][(hi >> 16) & 0xFFu] ^ table[5][(hi >> 8) & 0xFFu] ^ table[4][hi & 0xFFu] ^
+              table[3][p[4]] ^ table[2][p[5]] ^ table[1][p[6]] ^ table[0][p[7]];
+        p += 8;
+        n -= 8;
+    }
+    for (; n > 0; --n, ++p) crc = (crc << 8) ^ table[0][((crc >> 24) ^ *p) & 0xFFu];
     return crc;
 }
 
-class OggWriter {
-public:
-    explicit OggWriter(std::vector<uint8_t>& out) : out_(out) {}
-
-    /// Appends a packet. `granule` is the stream position after it.
-    void Packet(const uint8_t* p, size_t n, int64_t granule) {
-        size_t left = n;
-        for (;;) {
-            if (nseg_ == 255) Flush(false);
-            const size_t seg = std::min<size_t>(left, 255);
-            lacing_[nseg_++] = static_cast<uint8_t>(seg);
-            body_.insert(body_.end(), p, p + seg);
-            p += seg;
-            left -= seg;
-            if (seg < 255) break;  // a packet ends with a lacing value below 255 (0 if needed)
-        }
-        granule_ = granule;        // a packet finished on this page
-        open_ = false;
-    }
-
-    /// Ends the current page. Pages hold whole packets unless a packet has to span.
-    void Flush(bool eos) {
-        if (nseg_ == 0) return;
-        const size_t at = out_.size();
-        const bool spans = lacing_[nseg_ - 1] == 255;  // last packet continues on the next page
-        uint8_t flags = 0;
-        if (open_) flags |= 0x01;                      // continues a packet from the previous page
-        if (seq_ == 0) flags |= 0x02;
-        if (eos) flags |= 0x04;
-        static const char magic[4] = {'O', 'g', 'g', 'S'};
-        out_.insert(out_.end(), magic, magic + 4);
-        out_.push_back(0);
-        out_.push_back(flags);
-        const uint64_t g = static_cast<uint64_t>(granule_);  // -1: no packet finishes here
-        for (int i = 0; i < 8; ++i) out_.push_back(static_cast<uint8_t>(g >> (8 * i)));
-        Put32(out_, 0x554E4131u);  // serial
-        Put32(out_, seq_++);
-        Put32(out_, 0);            // CRC, patched below
-        out_.push_back(static_cast<uint8_t>(nseg_));
-        out_.insert(out_.end(), lacing_, lacing_ + nseg_);
-        out_.insert(out_.end(), body_.begin(), body_.end());
-        const uint32_t crc = OggCrc(out_.data() + at, out_.size() - at);
-        for (int i = 0; i < 4; ++i) out_[at + 22 + i] = static_cast<uint8_t>(crc >> (8 * i));
-        nseg_ = 0;
-        body_.clear();
-        granule_ = -1;
-        open_ = spans;
-    }
-
-    size_t PageBytes() const { return body_.size(); }
-
-private:
-    std::vector<uint8_t>& out_;
-    std::vector<uint8_t> body_;
-    uint8_t lacing_[255];
-    int nseg_ = 0;
-    uint32_t seq_ = 0;
-    int64_t granule_ = -1;
-    bool open_ = false;
+struct Pkt {
+    const uint8_t* p;
+    size_t n;
 };
+
+constexpr size_t kMaxPagePacket = 255 * 255 - 1;  // a packet has to fit one page's 255 segments
+
+size_t Segments(size_t packetBytes) { return packetBytes / 255 + 1; }
+
+// Appends one page holding whole packets. `granule`: stream position after the last of them.
+void WriteOggPage(std::vector<uint8_t>& out, const Pkt* packets, size_t count, int64_t granule, uint32_t sequence,
+                  uint8_t flags) {
+    size_t segments = 0, body = 0;
+    for (size_t i = 0; i < count; ++i) {
+        segments += Segments(packets[i].n);
+        body += packets[i].n;
+    }
+    const size_t at = out.size();
+    const size_t total = 27 + segments + body;
+    out.resize(at + total);
+    uint8_t* h = out.data() + at;
+    std::memcpy(h, "OggS", 4);
+    h[4] = 0;
+    h[5] = flags;
+    const uint64_t g = static_cast<uint64_t>(granule);
+    for (int i = 0; i < 8; ++i) h[6 + i] = static_cast<uint8_t>(g >> (8 * i));
+    const uint32_t serial = 0x554E4131u;
+    for (int i = 0; i < 4; ++i) {
+        h[14 + i] = static_cast<uint8_t>(serial >> (8 * i));
+        h[18 + i] = static_cast<uint8_t>(sequence >> (8 * i));
+        h[22 + i] = 0;  // CRC, computed over the page with this field zero
+    }
+    h[26] = static_cast<uint8_t>(segments);
+    uint8_t* lace = h + 27;
+    uint8_t* b = lace + segments;
+    for (size_t i = 0; i < count; ++i) {
+        size_t n = packets[i].n;
+        for (; n >= 255; n -= 255) *lace++ = 255;
+        *lace++ = static_cast<uint8_t>(n);  // below 255 ends the packet (0 after a multiple of 255)
+        std::memcpy(b, packets[i].p, packets[i].n);
+        b += packets[i].n;
+    }
+    const uint32_t crc = OggCrc(h, total);
+    for (int i = 0; i < 4; ++i) h[22 + i] = static_cast<uint8_t>(crc >> (8 * i));
+}
+
+// The three Vorbis headers as an Ogg stream: identification alone on the first page, then
+// comment and setup. Returns the next page sequence number.
+uint32_t WriteOggHeaders(std::vector<uint8_t>& out, const std::vector<uint8_t>& id, const std::vector<uint8_t>& comment,
+                         const std::vector<uint8_t>& setup, bool endOfStream) {
+    const Pkt first = {id.data(), id.size()};
+    WriteOggPage(out, &first, 1, 0, 0, 0x02);
+    const Pkt rest[2] = {{comment.data(), comment.size()}, {setup.data(), setup.size()}};
+    WriteOggPage(out, rest, 2, 0, 1, endOfStream ? 0x04 : 0x00);
+    return 2;
+}
 
 void VorbisIdHeader(const FsbInfo& info, std::vector<uint8_t>& h) {
     static const uint8_t magic[7] = {1, 'v', 'o', 'r', 'b', 'i', 's'};
@@ -290,15 +298,11 @@ bool LoadSetupModes(const FsbInfo& info, SetupModes& m) {
     // The mode table sits at the end of the setup header behind every codebook, floor and
     // residue; rather than parse all that twice, let the Vorbis decoder read a header-only
     // stream and report the modes.
+    if (m.header.size() > kMaxPagePacket - 256) return false;
     std::vector<uint8_t> ogg, id, comment;
     VorbisIdHeader(info, id);
     VorbisCommentHeader(comment);
-    OggWriter w(ogg);
-    w.Packet(id.data(), id.size(), 0);
-    w.Flush(false);
-    w.Packet(comment.data(), comment.size(), 0);
-    w.Packet(m.header.data(), m.header.size(), 0);
-    w.Flush(true);
+    WriteOggHeaders(ogg, id, comment, m.header, true);
     if (!VorbisReadModes(ogg.data(), ogg.size(), m.modeCount, m.blockFlags, m.blockSize0, m.blockSize1))
         return false;
 
@@ -316,36 +320,43 @@ int BuildOggVorbis(const FsbInfo& info, std::vector<uint8_t>& out) {
     for (int v = modes.modeCount - 1; v > 0; v >>= 1) ++modeBits;
 
     // Packets: [u16 size][bytes]...; a zero or 0xFFFF size ends the stream.
-    struct Pkt { const uint8_t* p; size_t n; };
-    std::vector<Pkt> packets;
     try {
-        size_t pos = 0;
+        std::vector<Pkt> packets;
+        packets.reserve(info.dataSize / 96 + 16);
+        size_t pos = 0, bytes = 0, segments = 0;
         while (info.dataSize - pos >= 2) {
             const size_t n = U16(info.data + pos);
             pos += 2;
             if (n == 0 || n == 0xFFFF || n > info.dataSize - pos) break;
+            if (n > kMaxPagePacket) return UNA_E_FORMAT;  // no Vorbis packet of these block sizes is that large
             packets.push_back({info.data + pos, n});
+            bytes += n;
+            segments += Segments(n);
             pos += n;
         }
         if (packets.empty()) return UNA_E_FORMAT;
 
         out.clear();
-        out.reserve(info.dataSize + modes.header.size() + info.dataSize / 32 + 512);
+        // Exact up to the page headers: about one 27-byte header per 4 KB of packets.
+        out.reserve(bytes + segments + modes.header.size() + (bytes / 4096 + packets.size() / 200 + 4) * 27 + 256);
         std::vector<uint8_t> id, comment;
         VorbisIdHeader(info, id);
         VorbisCommentHeader(comment);
-        OggWriter w(out);
-        w.Packet(id.data(), id.size(), 0);
-        w.Flush(false);
-        w.Packet(comment.data(), comment.size(), 0);
-        w.Packet(modes.header.data(), modes.header.size(), 0);
-        w.Flush(false);
+        uint32_t sequence = WriteOggHeaders(out, id, comment, modes.header, false);
 
         // Each packet after the first completes (previous + current block size) / 4 frames.
+        // Pages take whole packets up to about 4 KB; the bank's frame count is the clip
+        // length, so the last page carries it and the decoder trims the encoder's padding.
         int64_t granule = 0;
         int prevBlock = 0;
+        size_t first = 0, pageBytes = 0, pageSegments = 0;
         for (size_t i = 0; i < packets.size(); ++i) {
             const Pkt& k = packets[i];
+            if (pageSegments + Segments(k.n) > 255) {  // this packet starts the next page
+                WriteOggPage(out, &packets[first], i - first, std::min(granule, info.frames), sequence++, 0);
+                first = i;
+                pageBytes = pageSegments = 0;
+            }
             if ((k.p[0] & 1u) == 0) {  // audio packet
                 const unsigned mode = (static_cast<unsigned>(k.p[0]) >> 1) & ((1u << modeBits) - 1u);
                 if (mode >= static_cast<unsigned>(modes.modeCount)) return UNA_E_FORMAT;
@@ -353,12 +364,15 @@ int BuildOggVorbis(const FsbInfo& info, std::vector<uint8_t>& out) {
                 if (prevBlock) granule += (prevBlock + block) / 4;
                 prevBlock = block;
             }
+            pageBytes += k.n;
+            pageSegments += Segments(k.n);
             const bool last = i + 1 == packets.size();
-            // The bank's frame count is the clip length: the final page carries it so the
-            // decoder trims the encoder's tail padding.
-            w.Packet(k.p, k.n, std::min(granule, info.frames));
-            if (last) w.Flush(true);
-            else if (w.PageBytes() >= 4096) w.Flush(false);
+            if (last || pageBytes >= 4096) {
+                WriteOggPage(out, &packets[first], i + 1 - first, std::min(granule, info.frames), sequence++,
+                             last ? 0x04 : 0x00);
+                first = i + 1;
+                pageBytes = pageSegments = 0;
+            }
         }
         if (granule <= 0) return UNA_E_FORMAT;
     } catch (const std::bad_alloc&) {

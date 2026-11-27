@@ -149,17 +149,26 @@ bool DecodeService::Step(Clip* clip) {
             // Unity AudioClip data. Vorbis and MPEG banks are rewritten once, here, into the
             // standard stream the decoders read, so stream voices share it instead of each
             // rebuilding their own; PCM and ADPCM banks decode in place.
+            // While it is rewritten the bank and the new stream exist side by side; count the new
+            // one (about the bank's size) from the start so the memory statistics show that peak.
+            const int64_t estimate = static_cast<int64_t>(clip->srcSize);
+            auto account = [&](int64_t delta) {
+                engine_->AddClipMemory(delta);
+                clip->memoryBytes.fetch_add(delta, std::memory_order_relaxed);
+            };
+            account(estimate);
             std::vector<uint8_t> standard;
             const int rc = ConvertFsb5(clip->src, clip->srcSize, standard);
+            if (rc <= 0) account(-estimate);
             if (rc < 0) return fail(rc);
             if (rc > 0) {
-                const int64_t before = static_cast<int64_t>(clip->owned.size());
+                const int64_t bank = static_cast<int64_t>(clip->owned.size());  // 0 for a borrowed bank
                 clip->owned.swap(standard);
                 clip->src = clip->owned.data();
                 clip->srcSize = clip->owned.size();
-                const int64_t delta = static_cast<int64_t>(clip->srcSize) - before;
-                engine_->AddClipMemory(delta);
-                clip->memoryBytes.fetch_add(delta, std::memory_order_relaxed);
+                account(static_cast<int64_t>(clip->srcSize) - estimate);
+                std::vector<uint8_t>().swap(standard);  // the bank goes now, not at the end of the decode
+                account(-bank);
                 if (clip->borrowed) {
                     // The caller's bank is not referenced any more.
                     clip->borrowed = false;

@@ -4,12 +4,16 @@
 //   una_bundle_probe extract <bundle> <dir> <prefix> write every clip's FSB5 bank to <dir>/<prefix>__<name>.fsb
 //   una_bundle_probe fsb <file.fsb> [out.f32]       decode one FSB5 bank (interleaved float32)
 //   una_bundle_probe file <audio file> [out.f32|-] [software|platform] [repeat]   decode an .mp3/.ogg/.wav/.flac
+//   una_bundle_probe engine <bundle> <clip> <decode16|decode32|stream> [software|platform] [repeat]
+//                                                   the whole path through the C API on the Null device:
+//                                                   open bundle, load, ready, first mixed frame, loaded, memory
 //   una_bundle_probe decode <bundle> <clip> [out.f32] [software|platform] [repeat]
 //                                                   read + convert + decode one clip, with timings
 
 #include "Bundle/UnityBundle.h"
 #include "Decode/Fsb.h"
 #include "Decode/SourceDecoder.h"
+#include "unaudio.h"
 
 #include <algorithm>
 #include <chrono>
@@ -17,6 +21,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -158,6 +163,112 @@ int CmdFile(int argc, char** argv) {
     return 0;
 }
 
+// Resident set size in KiB (Linux and Android), 0 elsewhere.
+long RssKb() {
+    long pages = 0, resident = 0;
+    if (FILE* f = std::fopen("/proc/self/statm", "r")) {
+        if (std::fscanf(f, "%ld %ld", &pages, &resident) != 2) resident = 0;
+        std::fclose(f);
+    }
+    return resident * 4;
+}
+
+double Median(std::vector<double> v) {
+    if (v.empty()) return 0.0;
+    std::sort(v.begin(), v.end());
+    return v[v.size() / 2];
+}
+
+int CmdEngine(int argc, char** argv) {
+    if (argc < 5) return 2;
+    const char* path = argv[2];
+    const char* clipName = argv[3];
+    const std::string mode = argv[4];
+    const bool platform = argc >= 6 && std::strcmp(argv[5], "platform") == 0;
+    const int repeat = argc >= 7 ? std::atoi(argv[6]) : 5;
+    std::vector<double> openMs, readyMs, firstMixMs, loadedMs;
+    long long clipBytes = 0, peakBytes = 0, starved = 0, frames = 0;
+    int storedRate = 0, channels = 0;
+    long rssBefore = 0, rssPeak = 0, rssAfter = 0;
+    for (int r = 0; r < repeat; ++r) {
+        una_config cfg{};
+        cfg.struct_size = sizeof(cfg);
+        cfg.device_type = UNA_DEVICE_NULL;  // real-time paced, no sound
+        cfg.sample_rate = 48000;
+        cfg.buffer_frames = 256;
+        cfg.decoder = platform ? UNA_DECODER_PLATFORM : UNA_DECODER_SOFTWARE;
+        if (una_init(&cfg) != UNA_OK) { std::fprintf(stderr, "init failed\n"); return 1; }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the device thread settle
+        rssBefore = RssKb();
+        const double t0 = NowMs();
+        una_bundle bundle = 0;
+        if (una_bundle_open_file(path, 0, 0, &bundle) != UNA_OK) { std::fprintf(stderr, "open failed\n"); return 1; }
+        const double tOpen = NowMs();
+        una_clip_params p{};
+        p.struct_size = sizeof(p);
+        p.mode = mode == "stream" ? UNA_LOAD_STREAM : UNA_LOAD_DECODE;
+        p.sample_format = mode == "decode32" ? UNA_SAMPLE_FLOAT32 : UNA_SAMPLE_INT16;
+        una_clip clip = 0;
+        const int index = una_bundle_find_clip(bundle, clipName);
+        if (index < 0 || una_clip_load_bundle(bundle, index, &p, &clip) != UNA_OK) { std::fprintf(stderr, "load failed\n"); return 1; }
+        double tReady = 0, tFirst = 0, tLoaded = 0;
+        una_voice voice = 0;
+        long long peak = 0;
+        long rss = rssBefore;
+        while (NowMs() - t0 < 60000.0 && (tLoaded == 0 || tFirst == 0)) {
+            una_update();
+            una_clip_info info{};
+            una_clip_get_info(clip, &info);
+            const double now = NowMs();
+            if (info.state == UNA_CLIP_FAILED) { std::fprintf(stderr, "clip failed: %d\n", info.error); return 1; }
+            if (tReady == 0 && info.state >= UNA_CLIP_READY) {
+                tReady = now;
+                una_play_params play{};
+                play.struct_size = sizeof(play);
+                play.volume = 1.0f;
+                play.pitch = 1.0f;
+                una_voice_play(clip, &play, &voice);  // as soon as it can be played
+            }
+            if (tLoaded == 0 && info.state == UNA_CLIP_LOADED) {
+                tLoaded = now;
+                clipBytes = info.memory_bytes;
+                frames = info.total_frames;
+                storedRate = info.stored_rate;
+                channels = info.channels;
+            }
+            una_event events[32];
+            const int n = una_poll_events(events, 32);
+            for (int i = 0; i < n; ++i)
+                if (events[i].type == UNA_EVENT_VOICE_STARTED && tFirst == 0) tFirst = now;
+            una_stats stats{};
+            una_get_stats(&stats);
+            peak = std::max<long long>(peak, stats.clip_memory_bytes);
+            rss = std::max(rss, RssKb());
+            std::this_thread::sleep_for(std::chrono::microseconds(50));
+        }
+        if (mode == "stream") std::this_thread::sleep_for(std::chrono::milliseconds(500));  // let it play
+        una_stats stats{};
+        una_get_stats(&stats);
+        starved += stats.starved_frames;
+        peakBytes = std::max(peakBytes, peak);
+        rssPeak = rss;
+        rssAfter = RssKb();
+        openMs.push_back(tOpen - t0);
+        readyMs.push_back(tReady - t0);
+        firstMixMs.push_back(tFirst - t0);
+        loadedMs.push_back(tLoaded - t0);
+        una_clip_release(clip);
+        una_bundle_close(bundle);
+        una_shutdown();
+    }
+    std::printf("clip=%s mode=%s decoder=%s runs=%d open_ms=%.3f ready_ms=%.3f first_mix_ms=%.3f loaded_ms=%.3f "
+                "frames=%lld rate=%d ch=%d clip_bytes=%lld peak_clip_bytes=%lld starved=%lld rss_kb_before=%ld rss_kb_peak=%ld rss_kb_after=%ld\n",
+                clipName, mode.c_str(), platform ? "platform" : "software", repeat, Median(openMs), Median(readyMs),
+                Median(firstMixMs), Median(loadedMs), frames, storedRate, channels, clipBytes, peakBytes, starved, rssBefore,
+                rssPeak, rssAfter);
+    return 0;
+}
+
 // One clip, the way the engine's load worker does it: read the bank out of the archive,
 // rewrite it to a standard stream if it needs one, decode everything.
 int CmdDecode(int argc, char** argv) {
@@ -220,12 +331,14 @@ int CmdDecode(int argc, char** argv) {
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::strcmp(argv[1], "engine") == 0) return CmdEngine(argc, argv);
     if (argc >= 2 && std::strcmp(argv[1], "decode") == 0) return CmdDecode(argc, argv);
     if (argc >= 2 && std::strcmp(argv[1], "file") == 0) return CmdFile(argc, argv);
     if (argc >= 2 && std::strcmp(argv[1], "fsb") == 0) return CmdFsb(argc, argv);
     if (argc >= 2 && std::strcmp(argv[1], "list") == 0) return CmdList(argc, argv);
     if (argc >= 2 && std::strcmp(argv[1], "extract") == 0) return CmdExtract(argc, argv);
     std::fprintf(stderr, "usage: una_bundle_probe list <bundle> | extract <bundle> <dir> <prefix> | fsb <file.fsb> [out.f32] |\n"
-                         "       decode <bundle> <clip> [out.f32|-] [software|platform] [repeat]\n");
+                         "       decode <bundle> <clip> [out.f32|-] [software|platform] [repeat] | file <audio file> [out.f32|-] [software|platform] [repeat] |\n"
+                         "       engine <bundle> <clip> <decode16|decode32|stream> [software|platform] [repeat]\n");
     return 2;
 }
