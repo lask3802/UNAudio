@@ -207,6 +207,85 @@ TEST(Bundle, OpensFromMemoryAndFromAnOffsetInsideAFile) {
     EXPECT_EQ(rc, UNA_E_IO);
 }
 
+// The object table alone (the "CAB-<hash>" file of a bundle Unity has mounted): clips are
+// listed with where their data is, for a caller that reads the resource file through Unity.
+TEST(Bundle, ListsClipsOfABareSerializedFile) {
+    const std::vector<uint8_t> cab = ReadFixture("bundles/linux_cab.serialized");
+    ASSERT_FALSE(cab.empty());
+    una_bundle table = 0;
+    ASSERT_EQ(una_bundle_open_memory(cab.data(), static_cast<int64_t>(cab.size()), 1, &table), UNA_OK);
+    una_bundle archive = 0;
+    ASSERT_EQ(una_bundle_open_file(FixturePath("bundles/linux_lz4.bundle").c_str(), 0, 0, &archive), UNA_OK);
+    ASSERT_EQ(una_bundle_clip_count(table), 9);
+    for (int i = 0; i < 9; ++i) {
+        una_bundle_clip_info a{}, b{};
+        ASSERT_EQ(una_bundle_get_clip_info(table, i, &a), UNA_OK);
+        ASSERT_EQ(una_bundle_get_clip_info(archive, i, &b), UNA_OK);
+        EXPECT_EQ(a.available, 0);
+        EXPECT_EQ(b.available, 1);
+        EXPECT_EQ(a.data_offset, b.data_offset);
+        EXPECT_EQ(a.data_bytes, b.data_bytes);
+        EXPECT_EQ(a.path_id, b.path_id);
+        char resource[128];
+        ASSERT_GT(una_bundle_get_clip_name(table, i, 2, resource, sizeof(resource)), 0);
+        EXPECT_EQ(std::strncmp(resource, "archive:/CAB-", 13), 0) << resource;
+        EXPECT_NE(std::strstr(resource, ".resource"), nullptr) << resource;
+    }
+    EXPECT_EQ(una_bundle_find_clip(table, "m22m_adpcm"), una_bundle_find_clip(archive, "m22m_adpcm"));
+    una_clip clip = 0;
+    EXPECT_EQ(una_clip_load_bundle(table, 0, nullptr, &clip), UNA_E_IO);  // no data in here
+    EXPECT_EQ(una_bundle_close(table), UNA_OK);
+    EXPECT_EQ(una_bundle_close(archive), UNA_OK);
+}
+
+// Android keeps StreamingAssets inside the APK, uncompressed: "jar:file://<apk>!/<entry>".
+TEST(Bundle, OpensAStoredEntryOfAZipInPlace) {
+    const std::vector<uint8_t> raw = ReadFixture("bundles/linux_lz4.bundle");
+    ASSERT_FALSE(raw.empty());
+    auto u16 = [](std::vector<uint8_t>& v, uint32_t x) { v.push_back(uint8_t(x)); v.push_back(uint8_t(x >> 8)); };
+    auto u32 = [](std::vector<uint8_t>& v, uint32_t x) { for (int i = 0; i < 4; ++i) v.push_back(uint8_t(x >> (8 * i))); };
+    struct Entry { std::string name; std::vector<uint8_t> data; uint32_t method; uint32_t at = 0; };
+    std::vector<Entry> entries = {{"assets/readme.txt", {'h', 'i'}, 0}, {"assets/bundles/mini", raw, 0},
+                                  {"assets/deflated", {1, 2, 3}, 8}};
+    std::vector<uint8_t> zip;
+    for (Entry& e : entries) {
+        e.at = static_cast<uint32_t>(zip.size());
+        u32(zip, 0x04034b50); u16(zip, 20); u16(zip, 0); u16(zip, e.method); u16(zip, 0); u16(zip, 0);
+        u32(zip, 0); u32(zip, uint32_t(e.data.size())); u32(zip, uint32_t(e.data.size()));
+        u16(zip, uint32_t(e.name.size())); u16(zip, 3);
+        zip.insert(zip.end(), e.name.begin(), e.name.end());
+        zip.insert(zip.end(), 3, 0);  // an extra field, as zipalign leaves
+        zip.insert(zip.end(), e.data.begin(), e.data.end());
+    }
+    const uint32_t dirAt = static_cast<uint32_t>(zip.size());
+    for (const Entry& e : entries) {
+        u32(zip, 0x02014b50); u16(zip, 20); u16(zip, 20); u16(zip, 0); u16(zip, e.method); u16(zip, 0); u16(zip, 0);
+        u32(zip, 0); u32(zip, uint32_t(e.data.size())); u32(zip, uint32_t(e.data.size()));
+        u16(zip, uint32_t(e.name.size())); u16(zip, 0); u16(zip, 0); u16(zip, 0); u16(zip, 0); u32(zip, 0); u32(zip, e.at);
+        zip.insert(zip.end(), e.name.begin(), e.name.end());
+    }
+    const uint32_t dirSize = static_cast<uint32_t>(zip.size()) - dirAt;
+    u32(zip, 0x06054b50); u16(zip, 0); u16(zip, 0); u16(zip, 3); u16(zip, 3); u32(zip, dirSize); u32(zip, dirAt); u16(zip, 0);
+
+    const std::string apk = ::testing::TempDir() + "/una_bundle_test.apk";
+    FILE* f = std::fopen(apk.c_str(), "wb");
+    ASSERT_TRUE(f);
+    std::fwrite(zip.data(), 1, zip.size(), f);
+    std::fclose(f);
+
+    int rc = 0;
+    const auto direct = OpenFixture("bundles/linux_lz4.bundle");
+    const auto inApk = una::UnityBundle::Open(una::OpenFileSource(("jar:file://" + apk + "!/assets/bundles/mini").c_str(), 0, 0), rc);
+    ASSERT_TRUE(inApk) << rc;
+    ASSERT_TRUE(direct);
+    EXPECT_EQ(inApk->Clips().size(), 9u);
+    EXPECT_EQ(Bank(*inApk, "m44s_adpcm"), Bank(*direct, "m44s_adpcm"));
+    EXPECT_FALSE(una::OpenFileSource(("jar:file://" + apk + "!/assets/missing").c_str(), 0, 0));
+    EXPECT_FALSE(una::OpenFileSource(("jar:file://" + apk + "!/assets/deflated").c_str(), 0, 0));  // compressed entry
+    EXPECT_FALSE(una::OpenFileSource(("jar:file://" + apk).c_str(), 0, 0));
+    std::remove(apk.c_str());
+}
+
 TEST(Fsb, DecodesWhatUnityDecodes) {
     const auto desktop = OpenFixture("bundles/linux_lz4.bundle");
     const auto mobile = OpenFixture("bundles/android_lz4.bundle");

@@ -137,6 +137,22 @@ namespace UNAudio.Native
         public long device_xruns;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct una_bundle_clip_info
+    {
+        public int channels;
+        public int sample_rate;
+        public int bits_per_sample;
+        public int unity_load_type;
+        public int unity_compression_format;
+        public int available;
+        public long data_offset;
+        public long data_bytes;
+        public long path_id;
+        public double length_seconds;
+        public int reserved0, reserved1, reserved2, reserved3;
+    }
+
     internal static unsafe class UNAudioNative
     {
 #if (UNITY_IOS || UNITY_TVOS || UNITY_VISIONOS) && !UNITY_EDITOR
@@ -145,7 +161,7 @@ namespace UNAudio.Native
 #else
         private const string Lib = "UNAudio";
 #endif
-        public const int ApiVersion = 3;
+        public const int ApiVersion = 4;
 
         public const int CLIP_FLAG_BORROW = 0x1;
         public const int CLIP_FLAG_NO_RESAMPLE = 0x2;
@@ -173,6 +189,15 @@ namespace UNAudio.Native
         [DllImport(Lib)] public static extern int una_clip_get_info(uint clip, una_clip_info* info);
         [DllImport(Lib)] public static extern int una_clip_set_priority(uint clip, int priority);
         [DllImport(Lib)] public static extern int una_probe(void* data, long size, una_clip_info* info);
+
+        [DllImport(Lib)] public static extern int una_bundle_open_file(byte* utf8Path, long offset, long length, uint* bundle);
+        [DllImport(Lib)] public static extern int una_bundle_open_memory(void* data, long size, int copy, uint* bundle);
+        [DllImport(Lib)] public static extern int una_bundle_close(uint bundle);
+        [DllImport(Lib)] public static extern int una_bundle_clip_count(uint bundle);
+        [DllImport(Lib)] public static extern int una_bundle_get_clip_info(uint bundle, int index, una_bundle_clip_info* info);
+        [DllImport(Lib)] public static extern int una_bundle_get_clip_name(uint bundle, int index, int which, byte* buffer, int capacity);
+        [DllImport(Lib)] public static extern int una_bundle_find_clip(uint bundle, byte* utf8Name);
+        [DllImport(Lib)] public static extern int una_clip_load_bundle(uint bundle, int index, una_clip_params* p, uint* clip);
 
         [DllImport(Lib)] public static extern int una_voice_play(uint clip, una_play_params* p, uint* voice);
         [DllImport(Lib)] public static extern int una_voice_stop(uint voice, long atDspFrame, float fadeSeconds);

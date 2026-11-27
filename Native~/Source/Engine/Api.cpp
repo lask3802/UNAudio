@@ -113,6 +113,7 @@ UNA_API int32_t una_bundle_get_clip_info(una_bundle bundle, int32_t index, una_b
     out->unity_load_type = c.loadType;
     out->unity_compression_format = c.compressionFormat;
     out->available = c.node >= 0 ? 1 : 0;
+    out->data_offset = static_cast<int64_t>(c.offset);
     out->data_bytes = static_cast<int64_t>(c.size);
     out->path_id = c.pathId;
     out->length_seconds = c.lengthSeconds;
@@ -123,11 +124,11 @@ UNA_API int32_t una_bundle_get_clip_name(una_bundle bundle, int32_t index, int32
                                          int32_t capacity) {
     const auto b = una::LookupBundle(bundle);
     if (!b) return UNA_E_INVALID_HANDLE;
-    if (index < 0 || static_cast<size_t>(index) >= b->Clips().size() || (which != 0 && which != 1) ||
+    if (index < 0 || static_cast<size_t>(index) >= b->Clips().size() || which < 0 || which > 2 ||
         capacity < 0 || (capacity > 0 && !buffer))
         return UNA_E_INVALID_ARG;
     const una::BundleClip& c = b->Clips()[static_cast<size_t>(index)];
-    const std::string& s = which == 0 ? c.name : c.path;
+    const std::string& s = which == 0 ? c.name : (which == 1 ? c.path : c.resource);
     if (capacity > 0) {
         const size_t n = s.size() < static_cast<size_t>(capacity) - 1 ? s.size() : static_cast<size_t>(capacity) - 1;
         std::memcpy(buffer, s.data(), n);

@@ -240,8 +240,9 @@ typedef struct una_bundle_clip_info {
     int32_t bits_per_sample;
     int32_t unity_load_type;          /* 0 Decompress On Load, 1 Compressed In Memory, 2 Streaming */
     int32_t unity_compression_format; /* 0 PCM, 1 Vorbis, 2 ADPCM, 3 MP3 (AudioCompressionFormat) */
-    int32_t available;                /* 1 when the clip's data is inside this bundle */
-    int64_t data_bytes;               /* size of the stored (compressed) data */
+    int32_t available;                /* 1 when una_clip_load_bundle can read the data from here */
+    int64_t data_offset;              /* of the FSB5 bank inside its resource file */
+    int64_t data_bytes;               /* size of the stored (compressed) bank */
     int64_t path_id;
     double  length_seconds;
     int32_t reserved[4];
@@ -249,12 +250,18 @@ typedef struct una_bundle_clip_info {
 
 /* Opens a bundle file (UTF-8 path) and reads its directory and object table
  * on the calling thread. `offset` / `length` select a bundle embedded in a
- * larger file (stored uncompressed in an APK, appended to another file);
- * pass 0, 0 for a plain file. */
+ * larger file; pass 0, 0 for a plain file. A "jar:file://<apk>!/<entry>"
+ * path (Android StreamingAssets) opens that entry in place when the APK
+ * stores it uncompressed, as Unity builds do. */
 UNA_API int32_t  una_bundle_open_file(const char* utf8_path, int64_t offset, int64_t length,
                                       una_bundle* out_bundle);
 /* Same for a bundle held in memory. With copy = 0 the memory must stay valid
- * until una_bundle_close and until every clip loading from it is READY. */
+ * until una_bundle_close and until every clip loading from it is READY.
+ * The memory may also be just the serialized file of a bundle (the
+ * "CAB-<hash>" file Unity mounts): its clips are listed with available = 0,
+ * and the caller reads data_offset / data_bytes of the resource file itself
+ * (name 2 below) and hands the bank to una_clip_load_memory. That is how the
+ * C# layer loads clips out of an AssetBundle Unity has already opened. */
 UNA_API int32_t  una_bundle_open_memory(const void* data, int64_t size, int32_t copy,
                                         una_bundle* out_bundle);
 /* Loads that already started keep the bundle open until they have read their data. */
@@ -263,7 +270,8 @@ UNA_API int32_t  una_bundle_close(una_bundle bundle);
 UNA_API int32_t  una_bundle_clip_count(una_bundle bundle);
 UNA_API int32_t  una_bundle_get_clip_info(una_bundle bundle, int32_t index, una_bundle_clip_info* out);
 /* Copies a NUL-terminated UTF-8 string into `buffer` (truncated to fit) and
- * returns its full length. which: 0 = clip name, 1 = asset path in the bundle. */
+ * returns its full length. which: 0 = clip name, 1 = asset path in the bundle,
+ * 2 = Unity path of the resource file holding the data. */
 UNA_API int32_t  una_bundle_get_clip_name(una_bundle bundle, int32_t index, int32_t which,
                                           char* buffer, int32_t capacity);
 /* Index of the clip called `utf8_name`: an asset path, a file name with or

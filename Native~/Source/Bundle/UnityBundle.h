@@ -26,8 +26,10 @@ public:
     virtual bool Read(uint64_t offset, void* dst, size_t size) = 0;
 };
 
-/// A file, or the `length` bytes at `offset` inside one (a bundle stored uncompressed in
-/// an APK or appended to another file). length 0 = to the end of the file.
+/// A file, or the `length` bytes at `offset` inside one (a bundle appended to or packed in
+/// another file). length 0 = to the end of the file. A "jar:file://<zip>!/<entry>" path, as
+/// Android gives for StreamingAssets, opens that entry in place if the zip stores it
+/// uncompressed.
 std::unique_ptr<ByteSource> OpenFileSource(const char* utf8Path, uint64_t offset, uint64_t length);
 /// Memory: copied, or borrowed (it must then outlive every user of the source).
 std::unique_ptr<ByteSource> OpenMemorySource(const uint8_t* data, size_t size, bool copy);
@@ -35,6 +37,7 @@ std::unique_ptr<ByteSource> OpenMemorySource(const uint8_t* data, size_t size, b
 struct BundleClip {
     std::string name;            // AudioClip.name
     std::string path;            // asset path as the bundle stores it (lower case), may be empty
+    std::string resource;        // Unity path of the file holding the data ("archive:/CAB-.../CAB-....resource")
     int64_t pathId = 0;
     int loadType = 0;            // Unity AudioClipLoadType
     int compressionFormat = 0;   // Unity AudioCompressionFormat

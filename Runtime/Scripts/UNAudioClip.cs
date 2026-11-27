@@ -52,7 +52,8 @@ namespace UNAudio
     }
 
     /// <summary>
-    /// Audio data owned by the native engine (Ogg Vorbis, WAV, MP3 or FLAC). Loading returns at once
+    /// Audio data owned by the native engine (Ogg Vorbis, WAV, MP3, FLAC, or a Unity AudioClip read out
+    /// of an AssetBundle: see <see cref="UNAudioBundle"/>). Loading returns at once
     /// and decodes on native worker threads; the clip becomes playable at
     /// <see cref="UNAudioClipState.Ready"/> (first slice decoded) while the rest decodes.
     /// Any number of voices can play one clip. Call <see cref="Dispose"/> when done; voices
@@ -67,6 +68,7 @@ namespace UNAudio
 
         object m_Source;          // keeps borrowed memory alive (TextAsset)
         GCHandle m_Pin;           // pinned byte[] for borrowed managed memory
+        IntPtr m_OwnedBuffer;     // native buffer (Allocator.Persistent) the engine reads; freed with the source
         bool m_Released;
         bool m_SourceReleased;
         bool m_Dead;
@@ -168,6 +170,41 @@ namespace UNAudio
             UNAudioException.ThrowIfFailed(UNAudioNative.una_clip_load_memory(data, size, &p, &handle), $"Load '{name}'");
             var clip = Register(new UNAudioClip(handle, name));
             if (!options.borrow) clip.m_SourceReleased = true;
+            return clip;
+        }
+
+        /// <summary>Clip <paramref name="index"/> of a native bundle: read and unpacked on a native worker thread.</summary>
+        internal static UNAudioClip LoadFromBundle(uint bundle, int index, UNAudioLoadOptions options, string name)
+        {
+            UNAudioEngine.ThrowIfNotMainThread("UNAudioBundle.LoadClip");
+            UNAudioEngine.EnsureInitialized();
+            options.borrow = false;
+            var p = options.ToNative();
+            uint handle;
+            UNAudioException.ThrowIfFailed(UNAudioNative.una_clip_load_bundle(bundle, index, &p, &handle), $"Load '{name}'");
+            var clip = Register(new UNAudioClip(handle, name));
+            clip.m_SourceReleased = true;  // the engine reads the bundle into its own buffer
+            return clip;
+        }
+
+        /// <summary>
+        /// Loads from a native buffer (UnsafeUtility.Malloc, Allocator.Persistent) and takes it over:
+        /// the engine reads it in place and it is freed once the engine is done with it.
+        /// </summary>
+        internal static UNAudioClip LoadOwnedBuffer(IntPtr buffer, long size, UNAudioLoadOptions options, string name)
+        {
+            options.borrow = true;
+            UNAudioClip clip;
+            try
+            {
+                clip = LoadPointer((void*)buffer, size, options, name);
+            }
+            catch
+            {
+                UnsafeUtility.Free((void*)buffer, Allocator.Persistent);
+                throw;
+            }
+            clip.m_OwnedBuffer = buffer;
             return clip;
         }
 
@@ -352,6 +389,11 @@ namespace UNAudio
             m_SourceReleased = true;
             m_Source = null;
             if (m_Pin.IsAllocated) m_Pin.Free();
+            if (m_OwnedBuffer != IntPtr.Zero)
+            {
+                UnsafeUtility.Free((void*)m_OwnedBuffer, Allocator.Persistent);
+                m_OwnedBuffer = IntPtr.Zero;
+            }
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD

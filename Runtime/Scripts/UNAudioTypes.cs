@@ -171,6 +171,53 @@ namespace UNAudio
         }
     }
 
+    /// <summary>How Unity compressed an AudioClip (the values of <c>UnityEngine.AudioCompressionFormat</c>).</summary>
+    public enum UNAudioUnityFormat
+    {
+        PCM = 0,
+        Vorbis = 1,
+        ADPCM = 2,
+        MP3 = 3,
+    }
+
+    /// <summary>The Load Type an AudioClip was imported with (the values of <c>UnityEngine.AudioClipLoadType</c>).</summary>
+    public enum UNAudioUnityLoadType
+    {
+        DecompressOnLoad = 0,
+        CompressedInMemory = 1,
+        Streaming = 2,
+    }
+
+    /// <summary>An AudioClip found in an AssetBundle by <see cref="UNAudioBundle"/>.</summary>
+    public readonly struct UNAudioBundleClipInfo
+    {
+        /// <summary>AudioClip.name.</summary>
+        public readonly string Name;
+        /// <summary>Asset path as the bundle stores it (lower case), e.g. <c>assets/audio/song.ogg</c>.</summary>
+        public readonly string Path;
+        public readonly int Channels;
+        public readonly int SampleRate;
+        public readonly double Length;
+        /// <summary>Import setting. UNAudio decodes every one of them; it does not change how a clip is loaded here.</summary>
+        public readonly UNAudioUnityFormat Format;
+        /// <summary>Import setting, for information: UNAudio loads by <see cref="UNAudioLoadOptions"/>, not by this.</summary>
+        public readonly UNAudioUnityLoadType LoadType;
+        /// <summary>Size of the compressed data in the bundle.</summary>
+        public readonly long DataBytes;
+
+        internal UNAudioBundleClipInfo(string name, string path, in UNAudio.Native.una_bundle_clip_info i)
+        {
+            Name = name;
+            Path = path;
+            Channels = i.channels;
+            SampleRate = i.sample_rate;
+            Length = i.length_seconds;
+            Format = (UNAudioUnityFormat)i.unity_compression_format;
+            LoadType = (UNAudioUnityLoadType)i.unity_load_type;
+            DataBytes = i.data_bytes;
+        }
+    }
+
     public sealed class UNAudioException : Exception
     {
         public UNAudioResult Result { get; }

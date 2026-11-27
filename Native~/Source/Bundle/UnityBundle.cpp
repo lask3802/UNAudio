@@ -89,8 +89,73 @@ private:
 
 } // namespace
 
+namespace {
+
+uint32_t ZipU16(const uint8_t* p) { return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8); }
+uint32_t ZipU32(const uint8_t* p) { return ZipU16(p) | (ZipU16(p + 2) << 16); }
+
+// Where a stored (uncompressed) entry's bytes are inside a zip file: that is how an Android
+// build keeps StreamingAssets in the APK, so a bundle there can be read in place.
+bool FindStoredZipEntry(ByteSource& zip, const std::string& entry, uint64_t& offset, uint64_t& length) {
+    const uint64_t size = zip.Size();
+    if (size < 22) return false;
+    // End of central directory: 22 bytes plus a comment of up to 65535, at the end of the file.
+    const size_t tailSize = static_cast<size_t>(std::min<uint64_t>(size, 22 + 65535));
+    std::vector<uint8_t> tail(tailSize);
+    if (!zip.Read(size - tailSize, tail.data(), tailSize)) return false;
+    size_t eocd = tailSize - 22;
+    for (;; --eocd) {
+        if (ZipU32(tail.data() + eocd) == 0x06054b50u) break;
+        if (eocd == 0) return false;
+    }
+    const uint32_t entries = ZipU16(tail.data() + eocd + 10);
+    const uint64_t dirSize = ZipU32(tail.data() + eocd + 12);
+    const uint64_t dirOffset = ZipU32(tail.data() + eocd + 16);
+    // 0xFFFFFFFF marks a zip64 archive (over 4 GB), which an APK is not.
+    if (dirOffset == 0xFFFFFFFFu || dirOffset > size || dirSize > size - dirOffset || dirSize > (256u << 20)) return false;
+    std::vector<uint8_t> dir(static_cast<size_t>(dirSize));
+    if (!zip.Read(dirOffset, dir.data(), dir.size())) return false;
+    size_t p = 0;
+    for (uint32_t i = 0; i < entries; ++i) {
+        if (dir.size() - p < 46 || ZipU32(dir.data() + p) != 0x02014b50u) return false;
+        const uint32_t method = ZipU16(dir.data() + p + 10);
+        const uint64_t packed = ZipU32(dir.data() + p + 20);
+        const size_t nameLen = ZipU16(dir.data() + p + 28);
+        const size_t skip = nameLen + ZipU16(dir.data() + p + 30) + ZipU16(dir.data() + p + 32);
+        const uint64_t local = ZipU32(dir.data() + p + 42);
+        if (dir.size() - p - 46 < skip) return false;
+        if (nameLen == entry.size() && std::memcmp(dir.data() + p + 46, entry.data(), nameLen) == 0) {
+            uint8_t header[30];
+            if (method != 0 || !zip.Read(local, header, sizeof(header)) || ZipU32(header) != 0x04034b50u) return false;
+            offset = local + 30 + ZipU16(header + 26) + ZipU16(header + 28);
+            length = packed;
+            return length > 0 && offset <= size && length <= size - offset;
+        }
+        p += 46 + skip;
+    }
+    return false;
+}
+
+} // namespace
+
 std::unique_ptr<ByteSource> OpenFileSource(const char* utf8Path, uint64_t offset, uint64_t length) {
     if (!utf8Path || !*utf8Path) return nullptr;
+    // "jar:file:///data/app/.../base.apk!/assets/bundle": Application.streamingAssetsPath on Android.
+    static const char kJar[] = "jar:file://";
+    if (std::strncmp(utf8Path, kJar, sizeof(kJar) - 1) == 0) {
+        const std::string rest(utf8Path + sizeof(kJar) - 1);
+        const size_t bang = rest.find("!/");
+        if (bang == std::string::npos) return nullptr;
+        const std::string zipPath = rest.substr(0, bang);
+        const std::string entry = rest.substr(bang + 2);
+        uint64_t at = 0, size = 0;
+        {
+            const std::unique_ptr<ByteSource> zip = OpenFileSource(zipPath.c_str(), 0, 0);
+            if (!zip || !FindStoredZipEntry(*zip, entry, at, size)) return nullptr;
+        }
+        if (offset > size || length > size - offset) return nullptr;
+        return OpenFileSource(zipPath.c_str(), at + offset, length ? length : size - offset);
+    }
 #if defined(_WIN32)
     FILE* f = OpenFileUtf8(utf8Path);
     if (!f) return nullptr;
@@ -779,6 +844,7 @@ int UnityBundle::ParseSerializedFile(const uint8_t* data, size_t size) {
                 break;
             }
         // m_Source is "archive:/CAB-<hash>/CAB-<hash>.resource": the node of that name.
+        clip.resource = f.source;
         const std::string resource = BaseName(f.source);
         for (size_t n = 0; n < nodes_.size(); ++n)
             if (nodes_[n].path == resource) {
