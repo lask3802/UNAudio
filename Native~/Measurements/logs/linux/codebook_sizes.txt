@@ -1,0 +1,9 @@
+# commit=fb6201c904914af3d829430d2892058c6b817acd
+# date=2026-11-27T17:09:02Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=codebook_sizes.sh <repo> <build> <scratch> <the "sweep" bundle of the Linux target (238 Vorbis variants) and the "main" bundle of the Android target>
+# measured with the source, tests and scripts exactly as committed (git diff --quiet fb6201c -- Native~/Source Native~/ThirdParty Native~/Tests Native~/Measurements/scripts Runtime); documentation files were being edited at the time
+# this commit differs from 39fb1cd, where the other logs were taken, by one comment in stb_vorbis.c and these scripts
+streams=250 codebooks=8917 largest_codebook_entries=6561 most_entries_in_one_stream=13411 most_codebooks_in_one_stream=44
+limits_in_stb_vorbis: 65536 entries per codebook, 262144 per stream

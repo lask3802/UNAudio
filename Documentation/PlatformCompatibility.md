@@ -1,6 +1,6 @@
 # 平台相容性
 
-驗證程度分四級：**實機**（在真實硬體上播放並量測）、**模擬器 / 測試**（建置成功且 gtest 全過，模擬器上另外跑過實際輸出）、**僅編譯**、**未驗證**。下表反映目前分支（2.1.0 + Linux PipeWire 與跨平台實測）的狀態。
+驗證程度分四級：**實機**（在真實硬體上播放並量測）、**模擬器 / 測試**（建置成功且 gtest 全過，模擬器上另外跑過實際輸出）、**僅編譯**、**未驗證**。下表反映目前分支（2.1.0 + Linux PipeWire 與跨平台實測）的狀態。 表中「自動化測試」欄的 93 個 gtest 與 32 個 EditMode 是 API v3 那一版（加入 AssetBundle AudioClip 讀取之前）在各平台與裝置上的紀錄，這個分支沒有在 Windows 與實機上重跑；這個分支現在的測試數與跑過的平台見下方「各平台的驗證程度（這個功能）」。
 
 | 平台 | Backend | 編譯 | 自動化測試 | 實機 | 備註 |
 |---|---|---|---|---|---|
@@ -23,7 +23,7 @@ Unity 打包時不管 Load Type，都把 AudioClip 的音訊存成一個 **FSB5 
 | Vorbis | FSB5 Vorbis：沒有 Ogg 外殼，三個 Vorbis header 都拿掉，setup header 只留 CRC-32 | 從內嵌的 FMOD setup 表（161 組）還原 header、重排成標準 Ogg，交給 stb_vorbis | Android：MediaCodec |
 | MP3（只有 Android / iOS 等行動平台有；Standalone 匯入時 Unity 自己改成 PCM） | FSB5 MPEG：每個 frame 後補零到 4 bytes | 去掉補零，交給 dr_mp3 | iOS / macOS：AudioToolbox；Android：MediaCodec |
 
-**和 Unity 自己解出來的比對**（`AudioClip.GetData`；Linux 與 Android 目標各兩個 bundle，`logs/linux/accuracy_vs_unity.txt`）：frame 數全部相同、互相關對齊的延遲全部是 0。PCM（18 個 clip）與 ADPCM（12 個）換成 16-bit 後逐 sample 相同，含 6 聲道。Vorbis（12 個）最大誤差 5.3e-5，訊雜比最低 75.2 dB；Unity 的 Decompress On Load 在記憶體裡是 16-bit，這個誤差不到 2 個 LSB。MP3（4 個，只有行動平台有）的 sample 值和 Unity 差很多（最大 3.3e-2）：48 kHz 單聲道的測試 clip 裡，Unity 解出來的 16 kHz 以上三個頻段比 UNAudio 低 23–33 dB，而 UNAudio 和 ffmpeg 各頻段的能量相同（`logs/linux/mp3_bands.txt`；立體聲沒有另外分析）。UNAudio 的 MP3 解碼器和 ffmpeg 的 sample 值差在 3.6e-7 以內，這是 repo 裡 5 個 MP3 測試檔的結果，不是 bundle 裡的 clip（`tests_release.log` 的 `max |ours - ffmpeg|`）。所以 44.1 / 48 kHz 的 MP3 聽起來高頻會比 Unity 多。
+**和 Unity 自己解出來的比對**（`AudioClip.GetData`；Linux 與 Android 目標各兩個 bundle，`logs/linux/accuracy_vs_unity.txt`）：frame 數全部相同、互相關對齊的延遲全部是 0。PCM（18 個 clip）與 ADPCM（12 個）換成 16-bit 後逐 sample 相同，含 6 聲道。Vorbis（12 個）最大誤差 5.3e-5，訊雜比最低 75.2 dB；Unity 的 Decompress On Load 在記憶體裡是 16-bit，這個誤差不到 2 個 LSB。MP3（4 個，只有行動平台有）的 sample 值和 Unity 差很多（最大 3.3e-2）：48 kHz 單聲道的測試 clip 裡，Unity 解出來的 16–22 kHz 三個頻段比 UNAudio 低 23–33 dB，而 UNAudio 和 ffmpeg 各頻段的能量相同（`logs/linux/mp3_bands.txt`；22 kHz 以上兩邊都只剩雜訊底，立體聲沒有另外分析）。UNAudio 的 MP3 解碼器和 ffmpeg 的 sample 值差在 3.6e-7 以內，這是 repo 裡 5 個 MP3 測試檔的結果，不是 bundle 裡的 clip（`tests_release.log` 的 `max |ours - ffmpeg|`）。所以 44.1 / 48 kHz 的 MP3 聽起來高頻會比 Unity 多。
 
 **Vorbis 的各種編碼設定**：238 個變體（Unity 實際存下來的 8 種取樣率 8000 / 11000 / 16000 / 22050 / 24000 / 32000 / 44100 / 48000，單聲道、立體聲與 5.1，quality 1–100）在 Linux 與 Android 目標各解一次，全部解得出來、frame 數等於 `AudioClip.length × 取樣率`、和原始訊號對齊的延遲 0（相關係數最低 0.667；`logs/linux/vorbis_variants.txt`）。Unity 會改取樣率：要求 11025 存成 11000，96000 與 192000 存成 48000。
 
@@ -31,44 +31,44 @@ Unity 打包時不管 Load Type，都把 AudioClip 的音訊存成一個 **FSB5 
 
 | 環境 | 素材 | 內建 | 平台解碼器 | 對齊 |
 |---|---|---|---|---|
-| macOS 26.3，Apple M1 | 120 秒 44.1 kHz 立體聲 MP3 | dr_mp3 61.7 ms（1945× 即時） | AudioToolbox 154.9 ms（775×） | AudioToolbox 交出的 PCM 比內建解碼器少開頭的 529 frames（MP3 解碼器的延遲），UNAudio 補回 529 frames 靜音；對齊由 `PlatformDecoder.KeepsTheBuiltInTimeline` 測試檢查。帶 LAME tag 的 MPEG-2 檔時間軸對不上，這種檔一律退回內建 |
-| Waydroid（Android 13，x86_64 容器，Ryzen 9 5950X） | 120 秒 44.1 kHz 立體聲 Vorbis | stb_vorbis 107.6 ms（1115×） | MediaCodec 592.2 ms（203×） | frame 數相同，對齊由同一個測試檢查（MediaCodec 輸出 16-bit） |
-| 同上 | 120 秒 MP3 | 72.5 ms（1655×） | 346.4 ms（347×） | MediaCodec 同樣少 529 frames，同樣補回 |
-| 同上 | 0.25 秒 Vorbis 音效 | 0.23 ms | 12.8 ms（另加建立 codec 1.5 ms） | 同上 |
+| macOS 26.3，Apple M1 | 120 秒 44.1 kHz 立體聲 MP3 | dr_mp3 61.7 ms（1946× 即時） | AudioToolbox 154.8 ms（775×） | AudioToolbox 交出的 PCM 比內建解碼器少開頭的 529 frames（MP3 解碼器的延遲；529 是程式裡的常數，沒有另外的 log），UNAudio 補回 529 frames 靜音；補完之後的對齊由 `PlatformDecoder.KeepsTheBuiltInTimeline` 測試檢查。帶 LAME tag 的 MPEG-2 檔時間軸對不上，這種檔一律退回內建 |
+| Waydroid（Android 13，x86_64 容器，Ryzen 9 5950X） | 120 秒 44.1 kHz 立體聲 Vorbis | stb_vorbis 101.7 ms（1180×） | MediaCodec 604.4 ms（199×） | frame 數相同，對齊由同一個測試檢查（MediaCodec 輸出 16-bit） |
+| 同上 | 120 秒 MP3 | 71.8 ms（1672×） | 346.5 ms（346×） | MediaCodec 同樣少 529 frames，同樣補回 |
+| 同上 | 0.25 秒 Vorbis 音效 | 0.23 ms | 12.5 ms（另加建立 codec 1.6 ms） | 同上 |
 
-原始資料是 `logs/macos_m1/native_bench.txt` 與 `logs/waydroid/native_bench.txt` 裡 `decoder=AudioToolbox`／`MediaCodec`／`built-in` 的列。換算成倍數：AudioToolbox 慢 2.5 倍；MediaCodec 解長的 Vorbis 慢 5.5 倍、MP3 慢 4.8 倍，0.25 秒的音效慢 55 倍（每個 clip 都要付一次固定的啟動成本）。
+原始資料是 `logs/macos_m1/native_bench.txt` 與 `logs/waydroid/native_bench.txt` 裡 `decoder=AudioToolbox`／`MediaCodec`／`built-in` 的列。換算成倍數：AudioToolbox 慢 2.5 倍；MediaCodec 解長的 Vorbis 慢 5.9 倍、MP3 慢 4.8 倍，0.25 秒的音效慢 55 倍（每個 clip 都要付一次固定的啟動成本）。
 
 MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**（沒有接上 Pixel 7a）；iOS 的 AudioToolbox 只在 macOS 上執行過，iPhone 上**只有編譯**。另外，Decode 模式用平台解碼器、Stream 模式用內建解碼器時，同一個 clip 兩種模式的 sample 值會有解碼器取整等級的差異（時間對齊相同）。
 
 **各平台的驗證程度（這個功能）**
 
-全部在 commit `d1705df` 上執行，log 在 `Native~/Measurements/logs`。
+全部在 commit `39fb1cd` 上執行，log 在 `Native~/Measurements/logs`。
 
 | 平台 | 編譯 | 測試 | log | 備註 |
 |---|---|---|---|---|
-| Linux x64 | ✅ GCC 16.2 | ✅ 117 個 gtest：Release、ASan + UBSan、TSan 各 117/117，sanitizer 沒有報告；Unity 6000.3.21f1 EditMode 36/36；Linux Standalone Player 對照量測 | `linux/tests_*.log`、`linux/editmode.txt`、`linux/unity_player_bench.txt` | bundle 由同一版 Unity 打包：LZ4、LZ4 + `AssetBundleStripUnityVersion`、LZMA、未壓縮、`DisableWriteTypeTree` |
-| macOS arm64 | ✅ Apple Clang 21（Mac mini M1，macOS 26.3） | ✅ 117/117，含 AudioToolbox 對齊測試 | `macos_m1/tests_release.log` | 讀的是 Android 與 Linux 目標的 bundle |
-| Android x86_64 | ✅ NDK（android-23） | ✅ Waydroid（Android 13）117/117，含 MediaCodec 對齊測試 | `waydroid/tests_release.log` | 模擬環境，不是手機 |
-| Android arm64-v8a / armeabi-v7a | ✅ 僅編譯（各 44 個 `una_*` 符號、0 個其他符號） | ❌ 未執行 | `android_build/symbols.txt` | 實機未測 |
-| iOS arm64 | ✅ 僅編譯（靜態函式庫，44 個 `una_*` 符號） | ❌ 未執行 | `macos_m1/ios_build.log` | 實機未測；iOS 目標的 bundle 只在 Linux 上檢查過內部檔名規則（`linux/cab_names.txt`） |
+| Linux x64 | ✅ GCC 16.2 | ✅ 120 個 gtest：Release、ASan + UBSan、TSan 各 120/120，sanitizer 沒有報告；Unity 6000.3.21f1 EditMode 37/37；Linux Standalone Player 對照量測；Linux Player 跑 gate（Unity 快取 → VFS、與 `GetData` 比對） | `linux/tests_*.log`、`linux/editmode.txt`、`linux/unity_player_bench.txt`、`linux/gate_linux_player.txt` | bundle 由同一版 Unity 打包：LZ4、LZ4 + `AssetBundleStripUnityVersion`、LZMA、未壓縮、`DisableWriteTypeTree` |
+| macOS arm64 | ✅ Apple Clang 21（Mac mini M1，macOS 26.3） | ✅ 120/120，含 AudioToolbox 對齊測試 | `macos_m1/tests_release.log` | 讀的是 Android 與 Linux 目標的 bundle |
+| Android x86_64 | ✅ NDK（android-23） | ✅ Waydroid（Android 13）120/120，含 MediaCodec 對齊測試（native 測試程式，從 shell 執行） | `waydroid/tests_release.log` | 模擬環境，不是手機；Unity App 沒有在上面跑 |
+| Android arm64-v8a / armeabi-v7a | ✅ 編譯（各 44 個 `una_*` 符號、0 個其他符號）；arm64-v8a 與 x86_64 另打進一個 Unity IL2CPP 的 APK | ❌ 未執行 | `android_build/symbols.txt`、`android_build/apk_jar_probe.txt` | 實機未測。APK 只在主機上用 native 工具讀過裡面的 bundle（見下方 APK 一條），App 本身沒有跑 |
+| iOS arm64 | ✅ 編譯（靜態函式庫，44 個 `una_*` 符號）；Unity 匯出的 Xcode 專案（IL2CPP）不簽章編譯成功 | ❌ 未執行 | `macos_m1/ios_build.log` | 實機未測；iOS 目標的 bundle 只在 Linux 上檢查過內部檔名規則（`linux/cab_names.txt`）。Xcode 專案的編譯結果沒有留 log |
 | Windows | ❌ 未編譯 | ❌ | 無 | `UnityBundle.cpp` 的 Windows 讀檔分支（`_fseeki64`）沒有編譯過 |
 
 **限制**
 
 - **bundle 與 bank 被當成不可信的輸入，但這不是證明過的保證**。做了什麼：
   - 每個大小與 offset 都先對照實際存在的資料再使用；LZ4 區塊上限 64 MB 且不超過壓縮資料的 255 倍；LZMA 字典上限 256 MB，視窗與輸出緩衝區隨實際解出的資料成長；名稱上限 4096 bytes；一個 clip 的 bank 上限 512 MB；archive 的 node 不得重疊、物件不得重疊、path id 不得重複；type tree 的走訪有工作量預算（每個 serialized file 一份）。
-  - 每次 `Open`、每次讀一個 clip 各有一份**解壓預算** `max(2 MB, 16 × 檔案大小)`，上限 4 GB，LZ4 與 LZMA 解出的每個 byte 都算（LZMA 為了走到目標而解掉的也算）；超過就在解壓之前回 `UnsupportedFormat`。所以一次呼叫的時間與記憶體跟檔案大小成正比，不會是「小檔案換來幾 GB」；它**不保證**大檔案很快，也不限制你呼叫幾次。實測的最壞情況見 [效能與延遲](PerformanceGuide.md) 的「不可信的 bundle 最多花多少」。
-  - 這條預算會擋掉一種合法內容：整個 bundle 壓縮率超過 16:1 且解開超過 2 MB 的（例如幾乎全是數位靜音的 PCM / ADPCM clip）。遇到時 `Open` 或載入回 `UnsupportedFormat`，請改用 `UNAudioAssetBundles`（由 Unity 解壓）或把該 clip 匯入成 Vorbis。
+  - 每次 `Open`、每次讀一個 clip 各有一份**解壓預算** `max(2 MB, 16 × 檔案大小)`，上限 4 GB，LZ4 與 LZMA 解出的每個 byte 都算（LZMA 為了走到目標而解掉的也算）；超過就在解壓那一段之前回 `UnsupportedFormat`。所以一次呼叫的時間與記憶體跟檔案大小成正比，不會是「小檔案換來幾 GB」；它**不保證**大檔案很快，也不限制你呼叫幾次。實測的最壞情況見 [效能與延遲](PerformanceGuide.md) 的「不可信的 bundle 最多花多少」。
+  - 這條預算會擋掉一種合法內容：整個 bundle 壓縮率超過 16:1 且解開超過 2 MB 的（例如幾乎全是數位靜音的 PCM / ADPCM clip）。遇到時 `Open` 或載入回 `UnsupportedFormat`（和損毀檔是同一個錯誤碼，分不出來），請改用 `UNAudioAssetBundles`（由 Unity 解壓）或把該 clip 匯入成 Vorbis。這是從程式推出來的條件，沒有用 Unity 實際打一個靜音 PCM 的 bundle 驗證。
   - Vorbis 的 seek：stb_vorbis 原本只用 assert 檢查 seek 之後的狀態，Release build 沒有 assert，損毀的資料會讓它讀寫越界；這些檢查已改成執行期檢查（seek 失敗時 decoder 回到開頭）。
-  - 驗證到什麼程度：審查做出來的惡意檔與 fuzz 找到的損毀檔都成了測試（`Native~/Tests/fixtures/bundles` 的 `hostile_*`、`damaged_*`、`lzma_*`，其餘在測試裡現做），在 ASan + UBSan 下通過；另外用變異 fuzzer 跑了 bundle 模式 49.7 萬個輸入、bank 模式 75.2 萬個輸入（各 4 個行程 480 秒，ASan + UBSan），沒有 sanitizer 報告，也沒有單一輸入超過 10 秒（`logs/linux/fuzz.txt`）。fuzzer 不是 coverage-guided，沒找到不代表沒有。一般 `.ogg` 檔的 header 解析（stb_vorbis 的 comment header）**不在**這次加固的範圍，見下一條。
-- **一般的 Ogg Vorbis 檔（不是 bundle 裡的 bank）**：fuzz 時發現 stb_vorbis 解析 comment header 會對過大的長度欄位要求配置記憶體、並有一處有號數位移（UBSan 報告）。這兩個輸入在 Release build 是乾淨地回報載入失敗，沒有看到記憶體損毀，但這段程式沒有改。bundle 裡的 Vorbis 不走這段（comment header 是 UNAudio 自己產生的）。
-- **讀過哪些 Unity 版本的 bundle**：Unity 6000.3.21f1（測試素材，Linux / Android / iOS 目標），以及一個上線專案 Unity 6000.0.47f1–6000.0.60f1 的 Android 與 iOS bundle（4,016 個含音訊的 bundle、6,866 個 clip，全部讀得出、解得完、長度相符；只在 Linux 上以 native 讀檔路徑跑，`logs/linux/bundle_sweep.txt`）。讀取器只接受 UnityFS 格式 6–8 與 serialized file 格式 22，其他版本一律回 `UnsupportedFormat`；哪些 Unity 版本寫哪個格式，這裡沒有查證。
+  - 驗證到什麼程度：審查做出來的惡意檔與 fuzz 找到的損毀檔都成了測試（`Native~/Tests/fixtures` 的 `hostile_*`、`damaged_*`、`lzma_*`，其餘在測試裡現做），在 ASan + UBSan 下通過；另外用變異 fuzzer 跑了 bundle 模式 46.5 萬個輸入、bank 模式 35.0 萬個、一般 Ogg 檔（連 header 一起變異）149.5 萬個（共 8 個行程各 480 秒，ASan + UBSan），沒有 sanitizer 報告，也沒有單一輸入超過 10 秒（`logs/linux/fuzz.txt`）。fuzzer 不是 coverage-guided，沒找到不代表沒有。
+- **一般的 Ogg Vorbis 檔（不是 bundle 裡的 bank，也就是 TextAsset、`LoadFile`、下載來的 `.ogg`）**：header 由 stb_vorbis 解析，內容完全來自檔案。已經修掉的（修正前後的對照在 `logs/linux/ogg_headers.txt`）：comment header 的長度與數量原本照檔案說的配置，配置失敗後會去釋放沒設定過的指標，149 與 163 bytes 的損毀檔讓 Release build 崩潰（exit 139 與 134）；vendor 長度寫成 2 GB 時會真的配置並填滿，花 4.8 秒、2.0 GB；setup header 的 codebook 可以宣告上千萬個 entry，7 KB 的檔要 1.1 秒、177 MB 才被拒絕。現在長度一律不得超過剩下的輸入，codebook 上限是每個 65536、每個串流合計 262144 個 entry；250 個真實串流裡最大的分別是 6561 與 13411（`logs/linux/codebook_sizes.txt`）。**沒有做的**：setup header 其餘的欄位照上游的方式解析，沒有逐項審過；這條路只做了上面那一輪 fuzz。不可信來源的 `.ogg` 請仍然當成有風險。
+- **讀過哪些 Unity 版本的 bundle**：Unity 6000.3.21f1（測試素材，Linux / Android / iOS 目標），以及一個上線專案 Unity 6000.0.47f1–6000.0.60f1 的 Android 與 iOS bundle（4,016 個含音訊的 bundle、6,866 個 clip，全部讀得出、解得完、長度相符；只在 Linux 上以 native 讀檔路徑跑，`logs/linux/bundle_sweep.txt`）。讀取器只接受 UnityFS 格式 6–8 與 serialized file 格式 22，其他版本一律回 `UnsupportedFormat`（同一批裡 7 個 Unity 2018.4 的 bundle 就是這樣被拒的）；哪些 Unity 版本寫哪個格式，這裡沒有查證。`UNAudioAssetBundles` 讀不了某個 bundle 時，`GetNativeReadError(bundle)` 會說原因，載入 AudioClip 的呼叫也會在 Unity 載入那個 clip 之前就丟出同樣的說明。
 - **不支援**：加密的 bundle（Unity 中國版的加密旗標）、serialized file 格式不是 22 的 bundle、big-endian 目標、UnityWeb / UnityRaw 封裝、多聲道的 MP3 bank、tracker 格式（mod / xm…）、主機平台專用編碼（XMA、AT9、HEVAG 等）。遇到時載入回 `UnsupportedFormat`，不會當掉。
-- **LZMA bundle**（`BuildAssetBundleOptions.None` 的預設）沒有隨機存取：讀一個 clip 要解掉排在它前面的全部資料。36 MB 的測試 bundle 中，取一首歌 LZ4 是 2.6 ms，LZMA 是 356.1 ms（`logs/linux/native_bench.txt`）。開檔只解一遍，但每讀一個 clip 都要從區塊開頭解起。
+- **LZMA bundle**（`BuildAssetBundleOptions.None` 的預設）沒有隨機存取：讀一個 clip 要解掉排在它前面的全部資料。36 MB 的測試 bundle 中，取一首歌 LZ4 是 2.2 ms，LZMA 是 362.9 ms（`logs/linux/native_bench.txt`）。開檔只解一遍，但每讀一個 clip 都要從區塊開頭解起。
 - **Stream 模式不從磁碟串流**：整份壓縮資料留在 native 記憶體（120 秒 Vorbis 約 3.6 MB），不像 Unity 的 Streaming Load Type 只留約 0.2 MB。
-- **`UNAudioAssetBundles` 走 Unity 檔案系統的那條路**靠「bundle 內部檔名 = `CAB-` + bundle 名稱的 MD4」這個 `BuildPipeline.BuildAssetBundles` 的規則（Unity 6000.3.21f1 打的 4 個 Linux、2 個 Android、2 個 iOS 測試 bundle 都符合，`logs/linux/cab_names.txt`）；Scriptable Build Pipeline / Addressables 打的 bundle **沒有驗證**，不符合時 `CanReadNatively` 回 false。`UNAudioBundle.Open(path)` 不依賴這個規則。
-- **Android StreamingAssets**（`jar:file://…apk!/assets/…`）的原地讀取只用自製的 zip 檔在 Linux 測過，**沒有在真的 APK 上跑過**。
-- Vorbis 與 MP3 的 bank 在載入 worker 上重排成標準串流時，bank 與新串流會短暫並存（3.6 MB 的歌重排要 1.7–3.3 ms，三個環境的 `convert_ms`），`UNAudioStats.ClipMemoryBytes` 會反映這個峰值。
+- **`UNAudioAssetBundles` 走 Unity 檔案系統的那條路**靠「bundle 內部檔名 = `CAB-` + bundle 名稱的 MD4」這個 `BuildPipeline.BuildAssetBundles` 的規則（Unity 6000.3.21f1 打的 4 個 Linux、2 個 Android、2 個 iOS 測試 bundle 都符合，`logs/linux/cab_names.txt`）；Scriptable Build Pipeline / Addressables 打的 bundle **沒有驗證**，不符合時 `CanReadNatively` 回 false。`UNAudioBundle.Open(path)` 不依賴這個規則。 從 Unity 快取出來的 bundle（`UnityWebRequestAssetBundle` 加 hash，第二次載入下載 0 bytes）也掛得上：Linux Standalone Player 上 28 個 clip 全部經這條路載入、Unity 沒有建立 AudioClip、4 個可比對的和 `GetData` 相符（`logs/linux/gate_linux_player.txt`）。**Android 與 iOS 上這條路沒有跑過。**
+- **Android StreamingAssets**（`jar:file://…apk!/assets/…`）：`UNAudioBundle.Open` 只能原地讀 APK 裡**沒有壓縮**的項目。Unity 的 Android 建置只對幾種副檔名不壓縮（`.bundle`、`.unity3d`、`.resource`、`.ress`、`.obb`、`.unityexp`），所以沒有副檔名的 bundle（`BuildAssetBundles` 預設就是）在 APK 裡會被 DEFLATE 壓縮，開啟回 `IOError`；把檔名加上 `.bundle`，或改用 `AssetBundle.LoadFromFile` 加 `UNAudioAssetBundles`。用 Unity 6000.3.21f1 打的 IL2CPP APK 驗證過兩種情況：`.bundle` 的項目讀得到（28 個與 9 個 clip），沒有副檔名的被拒（`logs/android_build/apk_jar_probe.txt`）。這是在 Linux 主機上用 native 工具讀那個 APK，**App 本身沒有在 Android 上跑過**。
+- Vorbis 與 MP3 的 bank 在載入 worker 上重排成標準串流時，bank 與新串流會短暫並存（3.6 MB 的歌重排要 1.7–3.0 ms，三個環境的 `convert_ms`），`UNAudioStats.ClipMemoryBytes` 會反映這個峰值。
 
 ## 已知限制
 

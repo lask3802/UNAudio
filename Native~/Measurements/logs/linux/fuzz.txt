@@ -1,19 +1,23 @@
-# commit=d1705df5678be0b78e0290a70e3005a3dda7f7c0 uncommitted_files=4
-# date=2026-11-27T15:20:04Z
+# commit=39fb1cd6d500d65fdfa32427f673aea314017a59 uncommitted_files=0 when the run started (this header was written after it ended, when documentation files were being edited)
+# date=2026-11-27T17:06:15Z
 # system=Linux 7.2.15-1-omarchy x86_64
 # cpu=AMD Ryzen 9 5950X 16-Core Processor
-# command=scripts/fuzz_mutate.cpp built against the ASan + UBSan build of this commit (build line in the file); 4 processes "fuzz bundle 480 <dir> <seeds>" and 4 processes "fuzz fsb 480 <dir> <seeds>" at the same time# bundle seeds: every file of Native~/Tests/fixtures/bundles ending in .bundle or .bin except hostile_lzma_bomb_3gb.bin, and linux_cab.serialized
-# fsb seeds: 9 banks written by 'una_bundle_probe extract' from the Linux and Android "mini" bundles (Vorbis mono, stereo and 5.1, ADPCM mono and 5.1, PCM, MP3 mono and stereo) and Native~/Tests/fixtures/bundles/damaged_vorbis_seek.fsb
-# one line per process: inputs tried, slowest single input (under ASan, 8 processes running), and any file the run left behind (crash.bin, timeout.bin, slow.bin)
-bundle_0: mode=bundle iters=122896 worst_ms=947.4  files_left=
-bundle_1: mode=bundle iters=121682 worst_ms=1172.1  files_left=slow.bin 
-bundle_2: mode=bundle iters=126696 worst_ms=789.4  files_left=
-bundle_3: mode=bundle iters=125519 worst_ms=891.5  files_left=
-fsb_0: mode=fsb iters=189819 worst_ms=396.2  files_left=
-fsb_1: mode=fsb iters=188607 worst_ms=655.6  files_left=
-fsb_2: mode=fsb iters=186314 worst_ms=519.6  files_left=
-fsb_3: mode=fsb iters=187498 worst_ms=403.1  files_left=
-# slow.bin of bundle_1 is linux_raw.bundle with one byte changed (the slowest input is kept when it takes over 1 s). Replayed alone:
-#   una_bundle_probe cost slow.bin (Release): open 0.1 ms, 9 clips read in under 0.1 ms; "fuzz bundle 20 <dir> slow.bin" (ASan, idle machine): slowest of 1898 mutations 237.9 ms.
-#   The 1172 ms was measured with 8 fuzz processes and the other measurements of this directory running.
-# total: bundle inputs=496793 fsb inputs=752238; sanitizer reports=0; inputs over 10 s=0
+# command=scripts/fuzz_mutate.cpp built against the ASan + UBSan build of this commit (build line in the file); at the same time: 4 processes "fuzz bundle 480 <dir> <seeds>", 2 processes "fuzz fsb 480 <dir> <bank seeds>" and 2 processes "fuzz fsb 480 <dir> <Ogg seeds>" (the fsb mode decodes whatever the pipeline opens)
+# bundle seeds: every file of Native~/Tests/fixtures/bundles ending in .bundle or .bin except hostile_lzma_bomb_3gb.bin, and linux_cab.serialized
+# bank seeds: 9 banks written by 'una_bundle_probe extract' from the Linux and Android "mini" bundles (Vorbis mono, stereo and 5.1, ADPCM mono and 5.1, PCM, MP3 mono and stereo) and Native~/Tests/fixtures/bundles/damaged_vorbis_seek.fsb
+# Ogg seeds: every .ogg of Native~/Tests/fixtures (4 good files and the 4 damaged ones); every byte may be mutated, headers included
+# one line per process: inputs tried, slowest single input (under ASan, with 8 fuzz processes, a Unity build and the other measurements of this directory running), and any file the run left behind (crash.bin, timeout.bin, slow.bin)
+bundle_0: mode=bundle iters=117841 worst_ms=1080.1  files_left=slow.bin 
+bundle_1: mode=bundle iters=116399 worst_ms=743.7  files_left=
+bundle_2: mode=bundle iters=115382 worst_ms=1773.5  files_left=slow.bin 
+bundle_3: mode=bundle iters=115110 worst_ms=1045.5  files_left=slow.bin 
+fsb_0: mode=fsb iters=174409 worst_ms=598.5  files_left=
+fsb_1: mode=fsb iters=175890 worst_ms=282.0  files_left=
+ogg_0: mode=fsb iters=753316 worst_ms=615.4  files_left=
+ogg_1: mode=fsb iters=741250 worst_ms=587.0  files_left=
+# the three slow.bin files (kept when an input takes over 1 s) are android_lz4.bundle with 1 and 2 bytes changed and linux_lzma.bundle with 4 bytes changed.
+#   Replayed alone: 'una_bundle_probe cost' (Release) opens each in under 1 ms and reads its clips in 0.2 ms, 0.2 ms and 18 ms;
+#   'fuzz bundle 15 <dir> slow.bin' (ASan, idle machine): slowest of 2123, 2205 and 7078 mutations 199, 237 and 137 ms. The times over 1 s were the machine being busy.
+# total: bundle inputs=464732 bank inputs=350299 Ogg inputs=1494566; sanitizer reports=0; inputs over 10 s=0
+# Earlier Ogg rounds on the way to this commit (not this commit's code, kept in the job folder only): after the comment header fix, 2.47 million inputs found a signed shift (fixed)
+# and five inputs that took 0.7 to 1.1 s and 130 to 185 MB to refuse (the codebook limit); after those fixes, 2.26 million inputs, half of them with UBSan reporting without stopping, found nothing.

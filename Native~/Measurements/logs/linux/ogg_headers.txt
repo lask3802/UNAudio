@@ -1,0 +1,19 @@
+# commit=fb6201c904914af3d829430d2892058c6b817acd
+# date=2026-11-27T17:08:51Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=ogg_headers.sh <repo> <scratch> f190814
+# measured with the source, tests and scripts exactly as committed (git diff --quiet fb6201c -- Native~/Source Native~/ThirdParty Native~/Tests Native~/Measurements/scripts Runtime); documentation files were being edited at the time
+# this commit differs from 39fb1cd, where the other logs were taken, by one comment in stb_vorbis.c and these scripts
+damaged_ogg_comment_count.ogg before: exit=139 
+damaged_ogg_comment_count.ogg now: exit=0 opened=0 error=20 open_ms=0.0 peak_rss_kb=2212
+damaged_ogg_comment_partial.ogg before: exit=134 free(): invalid pointer
+damaged_ogg_comment_partial.ogg now: exit=0 opened=0 error=20 open_ms=0.0 peak_rss_kb=2224
+damaged_ogg_comment_negative.ogg before: exit=0 opened=0 error=3 open_ms=0.0 peak_rss_kb=2220
+damaged_ogg_comment_negative.ogg now: exit=0 opened=0 error=20 open_ms=0.0 peak_rss_kb=2212
+vendor_2gb.ogg before: exit=0 opened=1 error=0 open_ms=4767.9 peak_rss_kb=2099852
+vendor_2gb.ogg now: exit=0 opened=0 error=20 open_ms=0.0 peak_rss_kb=2196
+damaged_ogg_codebook_entries.ogg before: exit=0 opened=0 error=20 open_ms=1100.8 peak_rss_kb=181144
+damaged_ogg_codebook_entries.ogg now: exit=0 opened=0 error=20 open_ms=0.4 peak_rss_kb=2596
+tone_44k_mono_2s.ogg before: exit=0 opened=1 error=0 open_ms=0.4 peak_rss_kb=2700
+tone_44k_mono_2s.ogg now: exit=0 opened=1 error=0 open_ms=0.4 peak_rss_kb=2628

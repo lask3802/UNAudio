@@ -73,7 +73,7 @@ UNAudioClip.Load(bytes);                                         // managed byte
 UNAudioClip.LoadFile(path);                                      // native worker 讀檔
 ```
 
-`LoadFile` 只接受一般檔案系統路徑；Android 的 StreamingAssets 在 APK 裡，請改用 TextAsset 或先讀成 bytes。`UNAudioBundle.Open` 則可以直接吃 `Application.streamingAssetsPath` 給的 `jar:file://…apk!/assets/…` 路徑（APK 以不壓縮方式存放該檔時，Unity 的建置預設如此）。
+`LoadFile` 只接受一般檔案系統路徑；Android 的 StreamingAssets 在 APK 裡，請改用 TextAsset 或先讀成 bytes。`UNAudioBundle.Open` 則可以直接吃 `Application.streamingAssetsPath` 給的 `jar:file://…apk!/assets/…` 路徑，前提是 APK 沒有壓縮那個檔：Unity 的 Android 建置只對 `.bundle`、`.unity3d` 等幾種副檔名不壓縮，沒有副檔名的 bundle 會被壓縮而開不了（回 `IOError`），請把檔名加上 `.bundle`，或改走第一行的 `AssetBundle` 路徑。
 
 **AudioClip 不用改匯入設定**：bundle 裡的 AudioClip 不論是 PCM / ADPCM / Vorbis / MP3、哪一種 Load Type，前兩行都能載入。要整首解成 PCM 還是保留壓縮資料邊播邊解，由 `UNAudioLoadOptions.mode`（Decode / Stream）決定，和 Unity 的 Load Type 無關。ADPCM 與 MP3 的 clip 長度會比原始檔多出不滿一個 block 的尾巴（64 / 1152 frames 的整數倍），這是 Unity 編碼時補的，`AudioClip.samples` 也是同一個數字。
 

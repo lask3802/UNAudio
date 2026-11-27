@@ -115,7 +115,7 @@
 
 | 成員 | 說明 |
 |---|---|
-| `static UNAudioBundle Open(path, offset = 0, length = 0)` | 開檔並讀目錄與物件表（不讀音訊）。`offset` / `length` 指向包在大檔案裡的 bundle；Android 的 `jar:file://…apk!/assets/…`（StreamingAssets）在 APK 以不壓縮方式存放時可以原地開啟 |
+| `static UNAudioBundle Open(path, offset = 0, length = 0)` | 開檔並讀目錄與物件表（不讀音訊）。`offset` / `length` 指向包在大檔案裡的 bundle；Android 的 `jar:file://…apk!/assets/…`（StreamingAssets）在 APK 以不壓縮方式存放時可以原地開啟；Unity 的建置只對 `.bundle`、`.unity3d`、`.resource`、`.ress`、`.obb`、`.unityexp` 這幾種副檔名不壓縮，其他檔名會被壓縮，開啟時丟 `IOError` |
 | `static UNAudioBundle Open(NativeArray<byte>)` / `Open(byte[])` | 記憶體中的 bundle（會複製一份） |
 | `int ClipCount`、`UNAudioBundleClipInfo GetClipInfo(index)` | bundle 裡的 AudioClip：名稱、資產路徑、聲道、取樣率、長度、Unity 的壓縮格式與 Load Type、壓縮資料大小 |
 | `int FindClip(name)`、`bool Contains(name)` | 和 `AssetBundle.LoadAsset` 一樣接受資產路徑、檔名（有無副檔名）或 clip 名稱，不分大小寫；找不到回 -1 |
@@ -138,6 +138,7 @@ bundle 被當成不可信的輸入，有兩個會讓合法檔案失敗的上限�
 |---|---|
 | `Task<UNAudioClip> LoadClipAsync(AssetBundle, name, options)` | 非同步載入並等到 clip 可以播放。資產是 **AudioClip** 時走 native 路徑：用 `AsyncReadManager` 把 bundle 的物件表與該 clip 的壓縮資料讀進 native buffer，引擎原地讀取，Unity 不建立 AudioClip；資產是 UNAudioAsset 或 TextAsset 時和以前一樣 |
 | `UNAudioClip LoadClip(...)` | 同步版本：壓縮資料在呼叫中讀完（和 `AssetBundle.LoadAsset` 一樣會佔住主執行緒，大檔請用 Async），解碼在背景 |
+| `string GetNativeReadError(AssetBundle)` | `CanReadNatively` 為 false 的原因（內部檔名不是 `CAB-<MD4>`、serialized file 太大、native 讀取器拒絕以及它的格式版本）；讀得了時回 null。對這種 bundle 要求載入 AudioClip 時，`LoadClip` / `LoadClipAsync` 會在 Unity 載入那個 clip **之前**丟出帶同樣說明的 `UNAudioException(UnsupportedFormat)`；UNAudioAsset 與 TextAsset 資產不受影響 |
 | `UNAudioBundleClipInfo[] GetAudioClips(AssetBundle)`、`bool CanReadNatively(AssetBundle)` | native 讀到的 AudioClip 清單；bundle 的內部檔名不是 `CAB-<bundle 名稱的 MD4>`（`BuildPipeline.BuildAssetBundles` 的規則）或格式不支援時為 false，此時 AudioClip 資產無法由這個類別載入 |
 | `Task<UNAudioAsset[]> PreloadAsync(AssetBundle)` | 載入 bundle 裡所有 UNAudioAsset 並啟動它們的共用 clip，全部可以播放時完成；之後 `asset.Play()` 直接使用。某個 clip 失敗時 task fault，其他的仍保持載入 |
 

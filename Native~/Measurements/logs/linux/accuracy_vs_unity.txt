@@ -1,8 +1,9 @@
-# commit=d1705df5678be0b78e0290a70e3005a3dda7f7c0 uncommitted_files=0
-# date=2026-11-27T15:11:47Z
+# commit=39fb1cd6d500d65fdfa32427f673aea314017a59 uncommitted_files=0
+# date=2026-11-27T16:56:56Z
 # system=Linux 7.2.15-1-omarchy x86_64
 # cpu=AMD Ryzen 9 5950X 16-Core Processor
-# command=compare_unity.py <probe> <bundle> <ref dir> <scratch>, for the four bundles named below (Unity 6000.3.21f1 built them and wrote the reference decodes; see scripts/unity/README.md)# Linux target, bundle "main"
+# command=compare_unity.py <probe> <bundle> <ref dir> <scratch>, for the four bundles named below (Unity 6000.3.21f1 built them and wrote the reference decodes; see scripts/unity/README.md)
+# Linux target, bundle "main"
 {"clip": "a44s_adpcm_cim", "rc": 0, "note": "no reference"}
 {"clip": "a44s_adpcm_dol", "rc": 0, "codec": "adpcm", "ch": 2, "rate": 44100, "frames": 88256, "unity_frames": 88256, "lag": 0, "max_err": 0.0, "snr_db": 221.4, "int16_equal": true, "unity_is_int16": true}
 {"clip": "a44s_adpcm_str", "rc": 0, "note": "no reference"}

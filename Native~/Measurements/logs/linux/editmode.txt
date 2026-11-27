@@ -1,9 +1,10 @@
-# commit=d1705df5678be0b78e0290a70e3005a3dda7f7c0 uncommitted_files=0
-# date=2026-11-27T15:10:09Z
+# commit=39fb1cd6d500d65fdfa32427f673aea314017a59 uncommitted_files=0
+# date=2026-11-27T16:54:56Z
 # system=Linux 7.2.15-1-omarchy x86_64
 # cpu=AMD Ryzen 9 5950X 16-Core Processor
-# command=Unity 6000.3.21f1 -batchmode -nographics -runTests -testPlatform EditMode -projectPath <project with this package as a file: dependency> -testResults <xml>; one line per test-case of the result xml# libUNAudio.so in the project: Release build of this commit, sha256=fe297c48e2ff211fcb9673fecabd31d8492e538a87190e2ef9f67d8d9c6eaeea
-test-run total=36 passed=36 failed=0 skipped=0 inconclusive=0 duration=6.4665372
+# command=Unity 6000.3.21f1 -batchmode -nographics -runTests -testPlatform EditMode -projectPath <project with this package as a file: dependency> -testResults <xml>; one line per test-case of the result xml
+# libUNAudio.so in the project: Release build of this commit, sha256=195578a13290b94fedb7377e4c0efb157b61144e3e67b07044183d4e012ca240
+test-run total=37 passed=37 failed=0 skipped=0 inconclusive=0 duration=8.9813815
 Passed UNAudio.Tests.UNAudioAssetBundleTests.CopiedClipSurvivesBundleUnload
 Passed UNAudio.Tests.UNAudioAssetBundleTests.DecodeFromBundlePlaysSampleExact
 Passed UNAudio.Tests.UNAudioAssetBundleTests.PlainBytesTextAssetFromBundle
@@ -12,6 +13,7 @@ Passed UNAudio.Tests.UNAudioAssetBundleTests.StreamFromBundleWithBorrowedMemory
 Passed UNAudio.Tests.UNAudioBundleTests.AssetBundleRouteNeverMakesUnityLoadTheAudioClip
 Passed UNAudio.Tests.UNAudioBundleTests.BundleFileIsReadWithoutUnityLoadingIt
 Passed UNAudio.Tests.UNAudioBundleTests.BundleLoadedFromMemoryStreamsNatively
+Passed UNAudio.Tests.UNAudioBundleTests.BundleThatCannotBeReadNativelySaysWhyBeforeUnityLoadsTheClip
 Passed UNAudio.Tests.UNAudioBundleTests.Md4GivesUnitysInternalBundleFileName
 Passed UNAudio.Tests.UNAudioEngineTests.BorrowedTextAssetIsReleasedAfterDecode
 Passed UNAudio.Tests.UNAudioEngineTests.ClockAdvancesSmoothlyWithRealTime
