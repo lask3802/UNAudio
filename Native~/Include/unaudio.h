@@ -42,7 +42,7 @@
 extern "C" {
 #endif
 
-#define UNA_API_VERSION 2
+#define UNA_API_VERSION 3
 
 typedef uint32_t una_clip;
 typedef uint32_t una_voice;
@@ -344,6 +344,7 @@ typedef struct una_stats {
     float   peak_left;
     float   peak_right;
     int64_t clip_memory_bytes;
+    int64_t device_xruns;      /* backend-detected output xruns / underruns   */
 } una_stats;
 
 UNA_API int32_t  una_get_stats(una_stats* out);

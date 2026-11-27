@@ -180,6 +180,10 @@ public:
 
     DeviceInfo Info() const override { return CurrentInfo(); }
 
+    uint64_t XRunCount() const override {
+        return closedXruns_.load(std::memory_order_relaxed) + liveXruns_.load(std::memory_order_relaxed);
+    }
+
     // ── Oboe callbacks (via StreamBridge) ──────────────────────────────
 
     // Data callback thread. Lock-free: atomics only.
@@ -363,6 +367,10 @@ private:
         while (inCallback_.load() != 0) std::this_thread::yield();
         if (wasRunning && stream_) {
             const auto xruns = stream_->getXRunCount();
+            if (xruns && xruns.value() > 0) {
+                closedXruns_.fetch_add(static_cast<uint64_t>(xruns.value()), std::memory_order_relaxed);
+                liveXruns_.store(0, std::memory_order_relaxed);
+            }
             __android_log_print(ANDROID_LOG_INFO, kLogTag, "Oboe stream stopped: %lld frames rendered, xruns %d",
                                 static_cast<long long>(framesRendered_.load()), xruns ? xruns.value() : -1);
         }
@@ -405,6 +413,10 @@ private:
     // until two agree again: a jittery anchor still carries the hardware
     // latency that now + buffer leaves out.
     void PollTimestamp_l() {
+        const auto xruns = stream_->getXRunCount();
+        if (xruns && xruns.value() >= 0) {
+            liveXruns_.store(static_cast<uint64_t>(xruns.value()), std::memory_order_relaxed);
+        }
         const auto ts = stream_->getTimestamp(CLOCK_MONOTONIC);
         if (!ts) return;
         const int64_t before = framesRendered_.load(std::memory_order_acquire);
@@ -491,6 +503,8 @@ private:
     std::atomic<int64_t> framesRendered_{0};
     std::atomic<int64_t> anchorNs_{0}; // host time of rendered frame 0; 0 = unknown
     std::atomic<int64_t> leadNs_{0};   // presentNs - now of the last timestamped callback
+    std::atomic<uint64_t> closedXruns_{0};
+    std::atomic<uint64_t> liveXruns_{0};
 
     mutable std::mutex infoMutex_;
     DeviceInfo info_{};

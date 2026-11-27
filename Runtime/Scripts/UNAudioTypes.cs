@@ -148,6 +148,8 @@ namespace UNAudio
         public readonly float PeakLeft;
         public readonly float PeakRight;
         public readonly long ClipMemoryBytes;
+        /// <summary>Cumulative output xruns / underruns reported by the platform backend.</summary>
+        public readonly long DeviceXRuns;
 
         internal UNAudioStats(in Native.una_stats s)
         {
@@ -165,6 +167,7 @@ namespace UNAudio
             PeakLeft = s.peak_left;
             PeakRight = s.peak_right;
             ClipMemoryBytes = s.clip_memory_bytes;
+            DeviceXRuns = s.device_xruns;
         }
     }
 

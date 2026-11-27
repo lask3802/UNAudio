@@ -79,7 +79,7 @@ Audio thread 每個 callback 都設定 flush-to-zero（SSE FTZ/DAZ、ARM FZ）�
 
 做法：
 
-1. 每個 callback，backend 回報這個 buffer 第一個 frame 的 **presentNs**：它在 host 時鐘上被聽到的時刻。WASAPI 用 `IAudioClock::GetPosition` 的 QPC 位置加上 padding；CoreAudio 用 `mHostTime` 加上裝置與 stream latency；AAudio 用 `getTimestamp`（在獨立執行緒輪詢，因為它在 callback 內會上鎖）；Linux 優先用 PipeWire（透過 `dlopen("libpipewire-0.3.so.0")` 動態載入，無執行期硬相依，以 `pw_stream_get_time_n` 的 graph 剩餘時間加 stream delay 計算 presentNs），系統未提供 PipeWire 或設定 `UNAUDIO_LINUX_BACKEND=alsa` 時自動退回 ALSA（以 `snd_pcm_delay` 計算）。
+1. 每個 callback，backend 回報這個 buffer 第一個 frame 的 **presentNs**：它在 host 時鐘上被聽到的時刻。WASAPI 用 `IAudioClock::GetPosition` 的 QPC 位置加上 padding；CoreAudio 用 `mHostTime` 加上裝置與 stream latency（並以 `mSampleTime` 斷點統計 `device_xruns`）；AAudio 用 `getTimestamp`（在獨立執行緒輪詢，因為它在 callback 內會上鎖，並輪詢 `getXRunCount()` 統計 `device_xruns`）；Linux 優先用 PipeWire（透過 `dlopen("libpipewire-0.3.so.0")` 動態載入，無執行期硬相依；全程序共用一個 `pw_thread_loop`／`pw_context`，以 `pw_stream_get_time_n` 的 graph 剩餘時間加 stream delay 計算 presentNs，並以 `pw_time.ticks` 斷點與回呼超時統計 `device_xruns`），系統未提供 PipeWire 或設定 `UNAUDIO_LINUX_BACKEND=alsa` 時自動退回 ALSA（以 `snd_pcm_delay` 計算，並統計 `EPIPE` xrun）。當 PipeWire 串流或核心發生意外斷線（`pw_core_events.error` 或 `ERROR`/`UNCONNECTED`）時，`LinuxDevice` 會拆掉失效串流、發出 `UNA_EVENT_DEVICE_LOST`、嘗試重連 PipeWire（3 次後自動退回 ALSA），恢復後先發 `OnDeviceChanged` 再重新啟動串流。
 2. `Clock` 用二階 delay-locked loop（Adriaensen）平滑這些 (frame, presentNs) 對：settling 期間頻寬 2 Hz，之後 0.4 Hz。誤差超過 `max(8 ms, 3 個 period)` 就重新錨定並計為 discontinuity（xrun、裝置重啟）。period 取「這次 callback 的 frame 數」與「名目 period」中較大的一個，因為 legacy AAudio 啟動後會先送幾個只有 2 frames 的 callback，它們的時間戳抖動和完整 callback 一樣大，只用 callback 大小算容差，會把正常抖動誤判成 discontinuity。DLL 同時量出裝置時鐘相對 host 時鐘的實際速率，追得上 ±300 ppm 的漂移。
 3. 結果（anchor frame、anchor ns、ns/frame）用 seqlock 發佈，任何執行緒都能無鎖讀取。`AudibleNow` 在同一個 epoch 內單調，而且不會超過 mix head。
 
@@ -135,11 +135,11 @@ Audio thread 每個 callback 都設定 flush-to-zero（SSE FTZ/DAZ、ARM FZ）�
 - `Task` 一律以 `RunContinuationsAsynchronously` 建立，continuation 不會在事件分派或 `Shutdown` 的迴圈中途執行。
 - `UNAudioAsset.PreloadAudioData`：資產的 `OnEnable` 只把自己登記到 `UNAudioPreloader`，因為 `OnEnable` 發生在資產還在整合的時候（例如非同步載入 AssetBundle），這時去讀同一個資產裡的 TextAsset 會觸發同步載入。真正開始載入由 `UNAudioEngine.Update` 的 tick 負責（Play Mode 的主執行緒）：每個引擎 session 第一次 tick 時啟動所有已登記的資產，之後有新資產登記就再跑一次。preload 從不自己初始化引擎。如果它用 `DefaultConfig` 初始化，遊戲自己在 `Awake`／`Start` 呼叫的 `Initialize(config)` 會回 `AlreadyInitialized`，設定就被悄悄丟掉；而且 Editor（`BeforeSceneLoad`）和 Player（第一個 `EarlyUpdate`）的時序不同，結果還會因環境而異。登記清單跨 session 保留，因為關閉 domain reload 時資產留在記憶體裡、不會再收到 `OnEnable`。`OnDisable`（資產卸載）會取消登記並釋放 clip。
 - 隱藏的 `UNAudioPauseHandler` 接收 `OnApplicationPause`，在 `SuspendWhenPaused` 為 true（預設）時暫停輸出。不用 `Application.focusChanged`，因為桌面版切換視窗也會觸發，而設定了 `runInBackground` 的遊戲不該因此停止聲音。
-- `UNAudioClip.Load(TextAsset)` 用 `GetData<byte>()` 取得原生記憶體指標，整條路徑沒有 managed 配置（EditMode 測試量測 `GC.GetAllocatedBytesForCurrentThread` 驗證）。
+- `UNAudioClip.Load(TextAsset)` 用 `GetData<byte>()` 取得原生記憶體指標，不產生與音檔大小成比例的 managed `byte[]` 複製（EditMode 測試以 `GC.GetAllocatedBytesForCurrentThread` 斷言單次 `Load(TextAsset)` 的 C# 包裝物件配置 `< 2048 B`）；使用 `borrow = true` 時，Editor 與 Development build 會在每幀檢查借用的 `TextAsset` 是否在 `IsSourceReleased` 之前被 `AssetBundle.Unload(true)` 銷毀並記錄錯誤。
 
 ## 10. 平台 backend 介面
 
-`AudioDevice`（`Native~/Source/Platform/AudioDevice.h`）只有 Open / Start / Stop / Close / Info。約定：
+`AudioDevice`（`Native~/Source/Platform/AudioDevice.h`）提供 Open / Start / Stop / Close / Info / XRunCount，並透過 `DeviceCallback` 回報 `OnRender`、`OnDeviceChanged` 與 `OnDeviceLost`。約定：
 
 - `Stop()` 返回後保證沒有 `OnRender` 正在執行。
 - `OnDeviceChanged` 只在 device 停止渲染的狀態下呼叫（Start 之前的變更延後到 Start 時通知），engine 藉此重算速率與時鐘。

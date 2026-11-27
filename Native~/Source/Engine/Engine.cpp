@@ -306,7 +306,7 @@ int Engine::GetClock(una_clock& out) {
     std::memset(&out, 0, sizeof(out));
     out.host_ns = now;
     out.mix_frame = s.mixFrame;
-    out.audible_frame = clock_.AudibleNow(now);
+    out.audible_frame = clock_.AudibleNow(s, now);
     out.frames_per_second = s.nsPerFrame > 0.0 ? 1e9 / s.nsPerFrame : 0.0;
     out.sample_rate = s.sampleRate;
     out.buffer_frames = s.bufferFrames;
@@ -814,6 +814,7 @@ int Engine::PollEvents(una_event* out, int max) {
 
 int Engine::Stats(una_stats& out) {
     std::memset(&out, 0, sizeof(out));
+    std::lock_guard<std::mutex> lock(mutex_);
     if (!initialized_.load(std::memory_order_acquire)) return UNA_E_NOT_INITIALIZED;
     const ClockSnapshot s = clock_.Read();
     out.callbacks = s.callbacks;
@@ -830,6 +831,7 @@ int Engine::Stats(una_stats& out) {
     out.peak_left = peakL_.exchange(0.0f, std::memory_order_relaxed);
     out.peak_right = peakR_.exchange(0.0f, std::memory_order_relaxed);
     out.clip_memory_bytes = clipMemory_.load(std::memory_order_relaxed);
+    out.device_xruns = device_ ? static_cast<int64_t>(device_->XRunCount()) : 0;
     return UNA_OK;
 }
 

@@ -33,6 +33,8 @@ namespace UNAudio
         public static event Action<UNAudioVoice, UNAudioResult> VoiceError;
         /// <summary>The output device changed; the argument is the new sample rate.</summary>
         public static event Action<int> DeviceChanged;
+        /// <summary>The output device connection was lost; the backend is reconnecting or falling back.</summary>
+        public static event Action DeviceLost;
         /// <summary>Raised after <see cref="Shutdown"/>; every clip and voice handle is now invalid.</summary>
         public static event Action ShutdownCompleted;
 
@@ -195,6 +197,7 @@ namespace UNAudio
             VoiceStarved = null;
             VoiceError = null;
             DeviceChanged = null;
+            DeviceLost = null;
             ShutdownCompleted = null;
         }
 
@@ -210,6 +213,9 @@ namespace UNAudio
             UNAudioNative.una_update();
             RefreshDevice();
             DispatchEvents();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            foreach (var clip in LiveClips.Values) clip.CheckBorrowedSource();
+#endif
             UNAudioPreloader.Tick();
         }
 
@@ -280,6 +286,9 @@ namespace UNAudio
                     UNAudioNative.una_get_device_info(&info);
                     s_Device = new DeviceSnapshot(info);
                     DeviceChanged?.Invoke((int)e.value);
+                    break;
+                case 21:
+                    DeviceLost?.Invoke();
                     break;
             }
         }

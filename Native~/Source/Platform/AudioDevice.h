@@ -37,6 +37,9 @@ public:
     /// Format changed (device switch / restart). Called on the device thread
     /// while no OnRender is in flight.
     virtual void OnDeviceChanged(const DeviceInfo& info) = 0;
+    /// Output stream connection was lost and recovery/fallback is starting.
+    /// May be called from a backend control/recovery thread (not while holding Engine::mutex_).
+    virtual void OnDeviceLost() {}
 };
 
 class AudioDevice {
@@ -49,6 +52,8 @@ public:
     virtual void Stop() = 0;
     virtual void Close() = 0;
     virtual DeviceInfo Info() const = 0;
+    /// Cumulative output xruns / underruns detected by the backend since Open.
+    virtual uint64_t XRunCount() const { return 0; }
 };
 
 std::unique_ptr<AudioDevice> CreatePlatformDevice();

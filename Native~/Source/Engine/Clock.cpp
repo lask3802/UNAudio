@@ -131,8 +131,9 @@ double Clock::HostNsOfFrame(const ClockSnapshot& s, double frame) {
     return static_cast<double>(s.anchorNs) + (frame - static_cast<double>(s.anchorFrame)) * s.nsPerFrame;
 }
 
-double Clock::AudibleNow(int64_t nowNs) {
-    const ClockSnapshot s = Read();
+double Clock::AudibleNow(int64_t nowNs) { return AudibleNow(Read(), nowNs); }
+
+double Clock::AudibleNow(const ClockSnapshot& s, int64_t nowNs) {
     if (!s.valid) return 0.0;
     double f = AudibleAt(s, nowNs);
     if (f > static_cast<double>(s.mixFrame)) f = static_cast<double>(s.mixFrame);
@@ -146,7 +147,7 @@ double Clock::AudibleNow(int64_t nowNs) {
         lastAudibleEpoch_ = epoch;
         lastAudible_ = f;
     }
-    return lastAudible_;
+    return std::min(lastAudible_, static_cast<double>(s.mixFrame));
 }
 
 } // namespace una

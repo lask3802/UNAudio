@@ -31,8 +31,8 @@ Importer 設定：
 ```csharp
 UNAudioEngine.Initialize(new UNAudioConfig
 {
-    bufferFrames = 0,      // 0 = 裝置支援的最小 period（Linux PipeWire 預設 256；exclusive=true 要求 128）
-    exclusive = true,      // WASAPI / AAudio exclusive，或 Linux PipeWire 低延遲模式（不支援時自動退回 shared）
+    bufferFrames = 0,      // 0 = 裝置預設（Linux PipeWire 預設 256；指定 128 可要求低延遲）
+    exclusive = false,     // 建議預設 false；設為 true 在 WASAPI / AAudio 嘗試獨佔裝置（不支援時自動退回 shared），在 Linux PipeWire 僅請求 128-frame 共用 graph quantum（不鎖死其他應用程式）
     maxVoices = 128,
 });
 ```
@@ -74,7 +74,7 @@ UNAudioClip.LoadFile(path);                                      // native worke
 
 `LoadFile` 只接受一般檔案系統路徑；Android 的 StreamingAssets 在 APK 裡，請改用 TextAsset 或先讀成 bytes。
 
-**Borrow（零複製）**：`new UNAudioLoadOptions { borrow = true }` 讓 native 直接讀你的記憶體。TextAsset 的參照由 clip 保管，但 `AssetBundle.Unload(true)` 仍會銷毀它，所以要等 `clip.IsSourceReleased` 才能卸載。不確定時用預設的複製模式：只有 native 端一次 memcpy，沒有 managed 配置。
+**Borrow（零複製）**：`new UNAudioLoadOptions { borrow = true }` 讓 native 直接讀你的記憶體。TextAsset 的參照由 clip 保管，但 `AssetBundle.Unload(true)` 仍會銷毀它，所以要等 `clip.IsSourceReleased` 才能卸載（Editor 與 Development build 會在偵測到借用中的 `TextAsset` 被提前銷毀時印出錯誤）。不確定時用預設的複製模式：只有 native 端一次 memcpy，不產生與音檔大小成比例的 managed `byte[]` 複製（僅固定 `< 2 KB` 的 C# 包裝物件配置），且呼叫返回後即可立刻卸載 bundle。
 
 ## 6. 時間
 
@@ -107,6 +107,7 @@ UNAudioEngine.VoiceEnded   += (voice, dspFrame) => { };
 UNAudioEngine.VoiceLooped  += (voice, dspFrame) => { };
 UNAudioEngine.VoiceStarved += (voice, frames) => { };     // 解碼或串流跟不上
 UNAudioEngine.VoiceError   += (voice, error) => { };      // 串流解碼失敗，之後接著 VoiceEnded
+UNAudioEngine.DeviceLost    += () => { };                  // 裝置意外斷線（自動重連或退回後會再觸發 DeviceChanged）
 UNAudioEngine.DeviceChanged += sampleRate => { };
 clip.Ready += c => { }; clip.Loaded += c => { }; clip.Failed += c => { };
 ```

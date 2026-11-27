@@ -21,9 +21,9 @@
 | `float MasterVolume`、`SetMasterVolume(v, ramp)` | |
 | `SetBusVolume(bus, v, ramp)`、`SetBusPaused(bus, paused, atDsp)` | 16 條 bus |
 | `StopAll(fade)` | |
-| `UNAudioStats GetStats()` | callbacks、starved / dropped / late、active voices、CPU load、peak、clip 記憶體 |
+| `UNAudioStats GetStats()` | callbacks、starved / `DeviceXRuns`（後端裝置 xrun 計數）/ dropped / late、active voices、CPU load、peak、clip 記憶體 |
 | `Render(float[] buffer, int frames)` | 只用於 `Manual` 裝置 |
-| 事件 `VoiceStarted / VoiceEnded / VoiceLooped(voice, dspFrame)`、`VoiceStarved(voice, frames)`、`DeviceChanged(sampleRate)`、`ShutdownCompleted` | |
+| 事件 `VoiceStarted / VoiceEnded / VoiceLooped(voice, dspFrame)`、`VoiceStarved(voice, frames)`、`DeviceChanged(sampleRate)`、`DeviceLost`、`ShutdownCompleted` | `DeviceLost` 在輸出裝置意外斷線時觸發（例如 PipeWire daemon 重啟或 ALSA 裝置遺失），背景自動重連或退回成功後會再觸發 `DeviceChanged` |
 | 事件 `VoiceError(voice, UNAudioResult)` | 串流 voice 解碼失敗（開檔失敗 `UnsupportedFormat`；seek 失敗或資料中段損毀 `DecodeError`；記憶體不足 `OutOfMemory`）；已解出的資料播完後發出，之後一定接著同一個 dsp frame 的 `VoiceEnded` |
 
 ## UNAudioConfig
@@ -127,7 +127,7 @@
 
 ## 原生 C API
 
-`Native~/Include/unaudio.h`，前綴 `una_`，`UNA_API_VERSION 2`。所有 struct 都有 `struct_size` 欄位做 ABI 檢查。C# 層是它的薄包裝，其他引擎或工具也可以直接使用。
+`Native~/Include/unaudio.h`，前綴 `una_`，`UNA_API_VERSION 3`（v3 新增 `una_stats.device_xruns` 與 `UNA_EVENT_DEVICE_LOST = 21`）。所有 struct 都有 `struct_size` 欄位做 ABI 檢查；Linux 與 Android 透過 linker version script（`Native~/Source/Engine/unaudio.map`）嚴格只匯出 36 個 `una_*` 動態符號。C# 層是它的薄包裝，其他引擎或工具也可以直接使用。
 
 帶時間的命令超過 8192 筆待執行時，API 回 `UNA_E_QUEUE_FULL`，不會被提早套用。串流 clip 搭配 `UNA_CLIP_FLAG_BORROW` 時，借用的記憶體要保留到 `UNA_EVENT_CLIP_FREED`。
 

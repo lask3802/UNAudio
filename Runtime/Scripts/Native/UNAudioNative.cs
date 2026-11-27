@@ -134,6 +134,7 @@ namespace UNAudio.Native
         public float peak_left;
         public float peak_right;
         public long clip_memory_bytes;
+        public long device_xruns;
     }
 
     internal static unsafe class UNAudioNative
@@ -144,7 +145,7 @@ namespace UNAudio.Native
 #else
         private const string Lib = "UNAudio";
 #endif
-        public const int ApiVersion = 2;
+        public const int ApiVersion = 3;
 
         public const int CLIP_FLAG_BORROW = 0x1;
         public const int CLIP_FLAG_NO_RESAMPLE = 0x2;

@@ -116,7 +116,7 @@ public:
     }
 
     /// Xruns recovered since Open (diagnostics).
-    uint64_t XRunCount() const { return xruns_.load(std::memory_order_relaxed); }
+    uint64_t XRunCount() const override { return xruns_.load(std::memory_order_relaxed); }
 
 private:
     enum class Step { Ok, Lost };
@@ -241,6 +241,7 @@ private:
     // format, then let rendering resume. False only if stopped meanwhile.
     bool Reconnect() {
         ClosePcm();
+        cb_->OnDeviceLost();
         while (running_.load(std::memory_order_acquire)) {
             if (!InterruptibleSleepMs(500)) return false;
             if (!OpenPcm()) continue;

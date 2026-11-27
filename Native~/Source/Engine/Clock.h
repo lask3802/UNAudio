@@ -50,6 +50,7 @@ public:
 
     /// Audible frame "now", monotonic across calls and never past mixFrame.
     double AudibleNow(int64_t nowNs);
+    double AudibleNow(const ClockSnapshot& s, int64_t nowNs);
 
 private:
     void Publish();

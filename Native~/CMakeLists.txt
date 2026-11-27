@@ -26,6 +26,7 @@ endif()
 
 option(UNAUDIO_BUILD_TESTS "Build native unit tests" OFF)
 option(UNAUDIO_SIMD "SSE2 / NEON mixer and resampler kernels (OFF = scalar fallback)" ON)
+option(UNAUDIO_PIPEWIRE "Linux: enable native PipeWire backend (dlopen at runtime)" ON)
 option(UNAUDIO_FETCH_OBOE "Android: fetch Oboe with FetchContent" ON)
 set(UNAUDIO_OBOE_DIR "" CACHE PATH "Android: local Oboe checkout (overrides fetch)")
 
@@ -120,15 +121,21 @@ elseif(ANDROID)
 elseif(UNIX)
     find_package(ALSA REQUIRED)
     target_link_libraries(unaudio_core PUBLIC ALSA::ALSA ${CMAKE_DL_LIBS})
-    find_package(PkgConfig QUIET)
-    if(PkgConfig_FOUND)
-        pkg_check_modules(PIPEWIRE QUIET libpipewire-0.3)
-    endif()
-    if(PIPEWIRE_FOUND)
+    if(UNAUDIO_PIPEWIRE)
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(PIPEWIRE QUIET libpipewire-0.3>=0.3.50)
+        if(NOT PIPEWIRE_FOUND)
+            message(FATAL_ERROR
+                "UNAUDIO_PIPEWIRE is ON, but libpipewire-0.3 >= 0.3.50 headers were not found. "
+                "Install libpipewire-0.3-dev (and pkg-config) or configure with -DUNAUDIO_PIPEWIRE=OFF.")
+        endif()
         # Headers only: PipeWireDevice loads libpipewire-0.3.so.0 via dlopen at runtime
         # so libUNAudio.so still runs on systems without PipeWire (falls back to ALSA).
         target_include_directories(unaudio_core PRIVATE ${PIPEWIRE_INCLUDE_DIRS})
         target_compile_definitions(unaudio_core PRIVATE UNA_HAVE_PIPEWIRE=1)
+        message(STATUS "UNAudio Linux: PipeWire headers ${PIPEWIRE_VERSION} (dlopen at runtime) + ALSA fallback")
+    else()
+        message(STATUS "UNAudio Linux: PipeWire disabled (-DUNAUDIO_PIPEWIRE=OFF); ALSA backend only")
     endif()
 endif()
 
@@ -159,7 +166,13 @@ else()
     endif()
     if(ANDROID)
         # Keep Oboe (static) symbols private so they cannot clash with other plugins.
-        target_link_options(UNAudio PRIVATE "-Wl,--gc-sections" "-Wl,--exclude-libs,ALL" "-Wl,-z,max-page-size=16384")
+        target_link_options(UNAudio PRIVATE "-Wl,--gc-sections" "-Wl,--exclude-libs,ALL"
+            "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/Source/Engine/unaudio.map"
+            "-Wl,-z,max-page-size=16384")
+    elseif(UNIX AND NOT APPLE)
+        # Export strictly the C API (una_*); hide C++ template weak symbols from libunaudio_core.
+        target_link_options(UNAudio PRIVATE "-Wl,--gc-sections" "-Wl,--exclude-libs,ALL"
+            "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/Source/Engine/unaudio.map")
     endif()
 endif()
 

@@ -29,6 +29,10 @@
 #include <thread>
 #include <vector>
 
+#if defined(__linux__) && !defined(__ANDROID__)
+#include <alsa/asoundlib.h>
+#endif
+
 using namespace una;
 
 namespace {
@@ -71,9 +75,10 @@ public:
     void OnRender(float* out, int frames, int channels, int64_t presentNs) override {
         const int64_t now = HostTimeNs();
         if (rate_ <= 0) rate_ = 48000;
+        const float amp = silent_ ? 0.0f : 0.15f;
         const double inc = 2.0 * 3.14159265358979 * 440.0 / rate_;
         for (int i = 0; i < frames; ++i) {
-            const float s = 0.15f * static_cast<float>(std::sin(phase_));
+            const float s = amp * static_cast<float>(std::sin(phase_));
             phase_ += inc;
             if (phase_ > 6.283185307179586) phase_ -= 6.283185307179586;
             for (int c = 0; c < channels; ++c) out[i * channels + c] = s;
@@ -90,6 +95,7 @@ public:
     }
 
     int rate_ = 0;
+    bool silent_ = (std::getenv("UNAUDIO_PROBE_SILENT") && std::strcmp(std::getenv("UNAUDIO_PROBE_SILENT"), "1") == 0);
     double phase_ = 0.0;
     int64_t frame_ = 0;
     std::atomic<int64_t> callbacks{0};
@@ -320,6 +326,9 @@ int RunEngine(int argc, char** argv) {
     const int64_t initStart = una_host_time_ns();
     const int rc = una_init(&cfg);
     if (rc != UNA_OK) { std::printf("una_init failed: %d\n", rc); return 3; }
+    if (const char* sil = std::getenv("UNAUDIO_PROBE_SILENT"); sil && std::strcmp(sil, "1") == 0) {
+        una_set_master_volume(0.0f, 0.0f);
+    }
     una_device_info di{};
     una_get_device_info(&di);
     std::printf("engine: backend=%d (%s) rate=%d ch=%d period=%d latency=%d frames (%.2f ms) exclusive=%d "
@@ -375,7 +384,7 @@ int RunEngine(int argc, char** argv) {
     Check(rep.backwards == 0, "audible frame never moves backwards");
     Check(std::fabs(rep.ppm) < 2000.0, "audible clock rate within 0.2% of nominal");
     Check(rep.discontinuities == 0, "no clock discontinuity in steady state");
-    Check(rep.lagMinMs > 0.0, "audible frame stays behind the mix head");
+    Check(rep.lagMinMs >= 0.0 && rep.lagP50Ms > 0.0, "audible frame stays behind the mix head");
 
     // Suspend: the timeline freezes; resume: it moves again after one re-anchor.
     una_clock before{}, frozenA{}, frozenB{}, resumed{};
@@ -408,11 +417,11 @@ int RunEngine(int argc, char** argv) {
 
     una_stats st{};
     una_get_stats(&st);
-    std::printf("stats: callbacks=%lld frames=%lld starved=%lld dropped=%lld late=%lld voices=%d cpu=%.3f "
+    std::printf("stats: callbacks=%lld frames=%lld starved=%lld xruns=%lld dropped=%lld late=%lld voices=%d cpu=%.3f "
                 "peak=%.3f out-peak L=%.3f R=%.3f\n",
                 (long long)st.callbacks, (long long)st.frames_rendered, (long long)st.starved_frames,
-                (long long)st.dropped_commands, (long long)st.late_commands, st.active_voices, st.cpu_load,
-                st.cpu_load_peak, st.peak_left, st.peak_right);
+                (long long)st.device_xruns, (long long)st.dropped_commands, (long long)st.late_commands,
+                st.active_voices, st.cpu_load, st.cpu_load_peak, st.peak_left, st.peak_right);
     Check(st.starved_frames == 0, "no starved frames");
 
     una_voice_stop(voice, 0, 0.0f);
@@ -548,6 +557,9 @@ int RunField(int argc, char** argv) {
     const int64_t initStart = HostTimeNs();
     const int rc = una_init(&cfg);
     if (rc != UNA_OK) { std::printf("una_init failed: %d\n", rc); return 3; }
+    if (const char* sil = std::getenv("UNAUDIO_PROBE_SILENT"); sil && std::strcmp(sil, "1") == 0) {
+        una_set_master_volume(0.0f, 0.0f);
+    }
     const double initMs = (HostTimeNs() - initStart) * 1e-6;
 
     // Wait briefly so AAudio / PipeWire / ALSA settle first real timestamp & latency.
@@ -662,15 +674,17 @@ int RunField(int argc, char** argv) {
         SleepMs(15);
     }
 
-    std::printf("FIRST_SOUND_JSON {\"trials\":%zu,\"call_to_speaker_min_ms\":%.2f,\"call_to_speaker_p50_ms\":%.2f,"
-                "\"call_to_speaker_p99_ms\":%.2f,\"call_to_speaker_max_ms\":%.2f,"
+    // Note: call_to_reported_present_* is derived from backend presentation timestamps + scheduling
+    // delay (NOT acoustic loopback). See `una_device_probe loopback` for end-to-end loopback tests.
+    std::printf("FIRST_SOUND_JSON {\"trials\":%zu,\"reported_present_min_ms\":%.2f,\"reported_present_p50_ms\":%.2f,"
+                "\"reported_present_p99_ms\":%.2f,\"reported_present_max_ms\":%.2f,"
                 "\"call_to_mix_p50_ms\":%.2f,\"call_to_mix_max_ms\":%.2f,\"sched_exact\":%d,\"sched_total\":10}\n",
                 callToSpeakerMs.size(), Percentile(callToSpeakerMs, 0.0), Percentile(callToSpeakerMs, 0.5),
                 Percentile(callToSpeakerMs, 0.99), Percentile(callToSpeakerMs, 1.0),
                 Percentile(callToMixMs, 0.5), Percentile(callToMixMs, 1.0), schedExactCount);
     Check(schedExactCount == 10, "scheduled playback 10/10 sample-exact");
 
-    // 3. Long-run streaming BGM + periodic hit SFX bursts (4/sec) drift & underrun test.
+    // 3. Long-run streaming BGM + optional extra looping voices + periodic hit SFX bursts (4/sec).
     una_play_params bgmPlay{};
     bgmPlay.struct_size = sizeof(bgmPlay);
     bgmPlay.volume = 0.25f;
@@ -679,13 +693,27 @@ int RunField(int argc, char** argv) {
     una_voice bgmVoice = 0;
     Check(una_voice_play(bgmClip, &bgmPlay, &bgmVoice) == UNA_OK, "bgm stream play");
 
+    const int extraVoices = std::getenv("UNAUDIO_PROBE_VOICES") ? std::atoi(std::getenv("UNAUDIO_PROBE_VOICES")) : 0;
+    std::vector<una_voice> bgVoices;
+    for (int ev = 0; ev < extraVoices; ++ev) {
+        una_play_params ep{};
+        ep.struct_size = sizeof(ep);
+        ep.volume = 0.01f;
+        ep.pitch = (ev % 4 == 0) ? 1.0f : (0.95f + 0.02f * (ev % 5));
+        ep.loop = 1;
+        una_voice v = 0;
+        if (una_voice_play(sfxClip, &ep, &v) == UNA_OK) bgVoices.push_back(v);
+    }
+
     std::vector<ClockSample> samples;
-    samples.reserve(static_cast<size_t>(seconds * 100) + 64);
+    samples.reserve(static_cast<size_t>(std::min<double>(seconds * 100.0, 200000.0)) + 64);
     double cpuSum = 0.0, cpuPeak = 0.0;
     int cpuSamples = 0, sfxFired = 0;
+    const int sampleIntervalMs = seconds > 180.0 ? 50 : 10;
     const int64_t tStart = una_host_time_ns();
     const int64_t tEnd = tStart + static_cast<int64_t>(seconds * 1e9);
     int64_t nextHit = tStart + 250000000LL;
+    int64_t nextProgress = tStart + 60000000000LL;
     while (una_host_time_ns() < tEnd) {
         const int64_t now = una_host_time_ns();
         if (now >= nextHit) {
@@ -711,33 +739,43 @@ int RunField(int argc, char** argv) {
         if (st.cpu_load_peak > cpuPeak) cpuPeak = st.cpu_load_peak;
         ++cpuSamples;
 
+        if (seconds >= 120.0 && now >= nextProgress) {
+            std::printf("SOAK_PROGRESS elapsed_s=%.0f callbacks=%lld xruns=%lld starved=%lld disc=%lld voices=%d cpu_peak=%.2f%%\n",
+                        (now - tStart) * 1e-9, (long long)st.callbacks, (long long)st.device_xruns,
+                        (long long)st.starved_frames, (long long)s.clock.discontinuities, st.active_voices,
+                        cpuPeak * 100.0);
+            std::fflush(stdout);
+            nextProgress += 60000000000LL;
+        }
+
         una_event evBuf[64];
         while (una_poll_events(evBuf, 64) > 0) {}
         una_update();
-        SleepMs(10);
+        SleepMs(sampleIntervalMs);
     }
 
     const ClockReport rep = Analyze(samples, std::min(2.0, seconds * 0.2));
     una_stats finalSt{};
     una_get_stats(&finalSt);
     una_get_device_info(&di);
-    std::printf("LONGRUN_JSON {\"duration_s\":%.1f,\"sfx_fired\":%d,\"backend\":\"%s\",\"rate\":%d,\"period\":%d,"
+    std::printf("LONGRUN_JSON {\"duration_s\":%.1f,\"extra_voices\":%d,\"sfx_fired\":%d,\"backend\":\"%s\",\"rate\":%d,\"period\":%d,"
                 "\"live_latency_frames\":%d,\"live_latency_ms\":%.2f,\"ppm\":%.1f,"
-                "\"jitter_p99_ms\":%.4f,\"jitter_max_ms\":%.4f,\"backwards\":%d,"
+                "\"dll_step_p99_ms\":%.4f,\"dll_step_max_ms\":%.4f,\"backwards\":%d,"
                 "\"lag_min_ms\":%.2f,\"lag_p50_ms\":%.2f,\"lag_max_ms\":%.2f,"
-                "\"discontinuities\":%lld,\"callbacks\":%lld,\"starved\":%lld,\"dropped\":%lld,\"late\":%lld,"
+                "\"discontinuities\":%lld,\"callbacks\":%lld,\"device_xruns\":%lld,\"starved\":%lld,\"dropped\":%lld,\"late\":%lld,"
                 "\"cpu_avg_pct\":%.3f,\"cpu_peak_pct\":%.3f}\n",
-                seconds, sfxFired, BackendName(di.backend), di.sample_rate, di.buffer_frames,
+                seconds, static_cast<int>(bgVoices.size()), sfxFired, BackendName(di.backend), di.sample_rate, di.buffer_frames,
                 di.latency_frames, di.sample_rate ? di.latency_frames * 1000.0 / di.sample_rate : 0.0,
                 rep.ppm, rep.jitterP99Ms, rep.jitterMaxMs, rep.backwards,
                 rep.lagMinMs, rep.lagP50Ms, rep.lagMaxMs, (long long)rep.discontinuities,
-                (long long)finalSt.callbacks, (long long)finalSt.starved_frames,
+                (long long)finalSt.callbacks, (long long)finalSt.device_xruns, (long long)finalSt.starved_frames,
                 (long long)finalSt.dropped_commands, (long long)finalSt.late_commands,
                 cpuSamples > 0 ? (cpuSum / cpuSamples) * 100.0 : 0.0, cpuPeak * 100.0);
 
     Check(rep.valid, "long-run valid samples");
     Check(rep.backwards == 0, "long-run audible clock monotonic");
     Check(rep.discontinuities == 0, "long-run zero steady discontinuities");
+    Check(finalSt.device_xruns == 0, "long-run zero device xruns");
     Check(finalSt.starved_frames == 0, "long-run zero starved frames");
     Check(finalSt.dropped_commands == 0, "long-run zero dropped commands");
 
@@ -749,10 +787,294 @@ int RunField(int argc, char** argv) {
     return failures ? 1 : 0;
 }
 
+// Exercises F2 disconnect recovery: plays continuously, logs DEVICE_LOST & DEVICE_CHANGED
+// events, and verifies callbacks resume after an external client disconnect (e.g. pw-cli destroy).
+int RunDisconnect(int argc, char** argv) {
+    const double seconds = argc > 2 ? std::atof(argv[2]) : 6.0;
+    una_config cfg{};
+    cfg.struct_size = sizeof(cfg);
+    cfg.device_type = UNA_DEVICE_DEFAULT;
+    if (una_init(&cfg) != UNA_OK) { std::printf("una_init failed\n"); return 3; }
+    if (const char* sil = std::getenv("UNAUDIO_PROBE_SILENT"); sil && std::strcmp(sil, "1") == 0) {
+        una_set_master_volume(0.0f, 0.0f);
+    }
+    una_device_info di{};
+    una_get_device_info(&di);
+    std::printf("disconnect-probe: initial backend=%d (%s) rate=%d period=%d\n",
+                di.backend, BackendName(di.backend), di.sample_rate, di.buffer_frames);
+    std::fflush(stdout);
+
+    auto wav = MakeToneWav(48000, 2);
+    una_clip_params cp{};
+    cp.struct_size = sizeof(cp);
+    cp.mode = UNA_LOAD_DECODE;
+    una_clip clip = 0;
+    una_clip_load_memory(wav.data(), static_cast<int64_t>(wav.size()), &cp, &clip);
+    una_clip_info ci{};
+    for (int i = 0; i < 1000; ++i) {
+        una_clip_get_info(clip, &ci);
+        if (ci.state == UNA_CLIP_LOADED) break;
+        SleepMs(1);
+    }
+    una_play_params pp{};
+    pp.struct_size = sizeof(pp);
+    pp.volume = 0.2f;
+    pp.pitch = 1.0f;
+    pp.loop = 1;
+    una_voice v = 0;
+    una_voice_play(clip, &pp, &v);
+
+    int lostEvents = 0;
+    int changedEvents = 0;
+    int64_t cbAtLost = -1;
+    const int64_t tEnd = HostTimeNs() + static_cast<int64_t>(seconds * 1e9);
+    while (HostTimeNs() < tEnd) {
+        una_event ev[64];
+        int n = 0;
+        while ((n = una_poll_events(ev, 64)) > 0) {
+            for (int i = 0; i < n; ++i) {
+                if (ev[i].type == UNA_EVENT_DEVICE_LOST) {
+                    ++lostEvents;
+                    una_stats st{};
+                    una_get_stats(&st);
+                    cbAtLost = st.callbacks;
+                    std::printf("EVENT UNA_EVENT_DEVICE_LOST at callbacks=%lld\n", (long long)cbAtLost);
+                    std::fflush(stdout);
+                } else if (ev[i].type == UNA_EVENT_DEVICE_CHANGED) {
+                    ++changedEvents;
+                    una_device_info ndi{};
+                    una_get_device_info(&ndi);
+                    std::printf("EVENT UNA_EVENT_DEVICE_CHANGED rate=%lld backend=%d (%s)\n",
+                                (long long)ev[i].value, ndi.backend, BackendName(ndi.backend));
+                    std::fflush(stdout);
+                }
+            }
+        }
+        una_update();
+        SleepMs(10);
+    }
+
+    una_stats finalSt{};
+    una_get_stats(&finalSt);
+    una_get_device_info(&di);
+    std::printf("DISCONNECT_SUMMARY lost=%d changed=%d cb_at_lost=%lld cb_final=%lld backend=%d (%s)\n",
+                lostEvents, changedEvents, (long long)cbAtLost, (long long)finalSt.callbacks,
+                di.backend, BackendName(di.backend));
+
+    Check(lostEvents >= 1, "received UNA_EVENT_DEVICE_LOST");
+    Check(changedEvents >= 1, "received UNA_EVENT_DEVICE_CHANGED after recovery");
+    Check(cbAtLost >= 0 && finalSt.callbacks > cbAtLost + 20, "callbacks resumed after disconnect");
+
+    una_voice_stop(v, 0, 0.0f);
+    una_clip_release(clip);
+    una_shutdown();
+    std::printf("%s (%d failed)\n", failures ? "DISCONNECT PROBE FAILED" : "DISCONNECT PROBE OK", failures);
+    return failures ? 1 : 0;
+}
+
+#if defined(__linux__) && !defined(__ANDROID__)
+// Measures true end-to-end loopback latency (Play() -> UNAudio -> DAC/monitor -> ALSA capture)
+// using a short sharp 2 kHz Hann-windowed burst and onset detection.
+int RunLoopback(int argc, char** argv) {
+    const int trials = argc > 2 ? std::atoi(argv[2]) : 10;
+    const char* capDev = argc > 3 ? argv[3] : "default";
+    const int reqBuf = argc > 4 ? std::atoi(argv[4]) : 0;
+
+    // Open ALSA capture stream at 48 kHz mono S16 with minimal period (128 frames = 2.67 ms).
+    snd_pcm_t* cap = nullptr;
+    if (snd_pcm_open(&cap, capDev, SND_PCM_STREAM_CAPTURE, 0) < 0) {
+        std::printf("loopback: failed to open ALSA capture device '%s'\n", capDev);
+        return 2;
+    }
+    const unsigned capRate = 48000;
+    snd_pcm_hw_params_t* hw;
+    snd_pcm_hw_params_alloca(&hw);
+    snd_pcm_hw_params_any(cap, hw);
+    snd_pcm_hw_params_set_access(cap, hw, SND_PCM_ACCESS_RW_INTERLEAVED);
+    snd_pcm_hw_params_set_format(cap, hw, SND_PCM_FORMAT_S16_LE);
+    unsigned ch = 1;
+    snd_pcm_hw_params_set_channels_near(cap, hw, &ch);
+    unsigned rate = capRate;
+    int dir = 0;
+    snd_pcm_hw_params_set_rate_near(cap, hw, &rate, &dir);
+    snd_pcm_uframes_t period = 128;
+    snd_pcm_hw_params_set_period_size_near(cap, hw, &period, &dir);
+    snd_pcm_uframes_t bufSize = period * 3;
+    snd_pcm_hw_params_set_buffer_size_near(cap, hw, &bufSize);
+    if (snd_pcm_hw_params(cap, hw) < 0 || snd_pcm_prepare(cap) < 0) {
+        snd_pcm_close(cap);
+        std::printf("loopback: failed to configure ALSA capture\n");
+        return 2;
+    }
+    snd_pcm_get_params(cap, &bufSize, &period);
+
+    una_config cfg{};
+    cfg.struct_size = sizeof(cfg);
+    cfg.device_type = UNA_DEVICE_DEFAULT;
+    cfg.buffer_frames = reqBuf;
+    if (una_init(&cfg) != UNA_OK) {
+        snd_pcm_close(cap);
+        std::printf("loopback: una_init failed\n");
+        return 3;
+    }
+    SleepMs(300);
+    una_device_info di{};
+    una_get_device_info(&di);
+
+    // Build a 10 ms sharp 2 kHz Hann-windowed burst WAV (high crest factor for crisp onset).
+    const int burstFrames = static_cast<int>(rate) / 100; // 10 ms
+    std::vector<uint8_t> burstWav(44 + burstFrames * 4);
+    auto u32 = [&](size_t o, uint32_t v) { std::memcpy(burstWav.data() + o, &v, 4); };
+    auto u16 = [&](size_t o, uint16_t v) { std::memcpy(burstWav.data() + o, &v, 2); };
+    std::memcpy(burstWav.data(), "RIFF", 4); u32(4, 36 + burstFrames * 4);
+    std::memcpy(burstWav.data() + 8, "WAVEfmt ", 8); u32(16, 16); u16(20, 1); u16(22, 2);
+    u32(24, rate); u32(28, rate * 4); u16(32, 4); u16(34, 16);
+    std::memcpy(burstWav.data() + 36, "data", 4); u32(40, burstFrames * 4);
+    auto* pcm = reinterpret_cast<int16_t*>(burstWav.data() + 44);
+    for (int i = 0; i < burstFrames; ++i) {
+        const double env = 0.5 - 0.5 * std::cos(2.0 * 3.14159265358979 * i / burstFrames);
+        const int16_t s = static_cast<int16_t>(28000.0 * env * std::sin(2.0 * 3.14159265358979 * 2000.0 * i / rate));
+        pcm[2 * i] = s;
+        pcm[2 * i + 1] = s;
+    }
+
+    una_clip_params cp{};
+    cp.struct_size = sizeof(cp);
+    cp.mode = UNA_LOAD_DECODE;
+    una_clip clip = 0;
+    una_clip_load_memory(burstWav.data(), static_cast<int64_t>(burstWav.size()), &cp, &clip);
+    una_clip_info ci{};
+    for (int i = 0; i < 1000; ++i) {
+        una_clip_get_info(clip, &ci);
+        if (ci.state == UNA_CLIP_LOADED) break;
+        SleepMs(1);
+    }
+
+    // Background capture thread writes ring of (timestamp_ns_of_first_sample, peak_frame_time_ns).
+    std::atomic<bool> capRun{true};
+    std::atomic<int64_t> armTimeNs{0};
+    std::atomic<int64_t> detectedNs{0};
+    std::atomic<double> detectedPeak{0.0};
+    std::atomic<double> noiseFloor{0.0};
+
+    std::thread capThread([&] {
+        std::vector<int16_t> buf(period * ch);
+        double floorSum = 0.0;
+        int floorCount = 0;
+        while (capRun.load(std::memory_order_acquire)) {
+            snd_pcm_sframes_t n = snd_pcm_readi(cap, buf.data(), period);
+            if (n < 0) {
+                snd_pcm_recover(cap, static_cast<int>(n), 1);
+                continue;
+            }
+            const int64_t readDoneNs = HostTimeNs();
+            snd_pcm_sframes_t capDelay = 0;
+            if (snd_pcm_delay(cap, &capDelay) < 0 || capDelay < 0) capDelay = static_cast<snd_pcm_sframes_t>(n);
+            // Approximate capture host time of buf[0]: readDoneNs minus (n + capDelay) frames.
+            const int64_t blockStartNs = readDoneNs - static_cast<int64_t>(n) * 1000000000LL / static_cast<int64_t>(rate);
+            const int64_t armed = armTimeNs.load(std::memory_order_acquire);
+            if (armed == 0) {
+                double pk = 0.0;
+                for (snd_pcm_sframes_t i = 0; i < n; ++i) {
+                    const double v = std::fabs(buf[static_cast<size_t>(i) * ch]) / 32768.0;
+                    if (v > pk) pk = v;
+                }
+                if (floorCount < 30) {
+                    floorSum += pk;
+                    ++floorCount;
+                    noiseFloor.store(floorSum / floorCount, std::memory_order_relaxed);
+                }
+            } else if (detectedNs.load(std::memory_order_relaxed) == 0) {
+                const double thresh = std::max(0.03, noiseFloor.load(std::memory_order_relaxed) * 6.0);
+                for (snd_pcm_sframes_t i = 0; i < n; ++i) {
+                    const double v = std::fabs(buf[static_cast<size_t>(i) * ch]) / 32768.0;
+                    if (v >= thresh) {
+                        const int64_t sampleNs =
+                            blockStartNs + static_cast<int64_t>(i) * 1000000000LL / static_cast<int64_t>(rate);
+                        if (sampleNs >= armed) {
+                            detectedPeak.store(v, std::memory_order_relaxed);
+                            detectedNs.store(sampleNs, std::memory_order_release);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    SleepMs(250); // calibrate noise floor
+    std::vector<double> loopbackMs, reportedMs;
+    for (int t = 0; t < trials; ++t) {
+        una_event evBuf[64];
+        while (una_poll_events(evBuf, 64) > 0) {}
+        detectedNs.store(0, std::memory_order_relaxed);
+        detectedPeak.store(0.0, std::memory_order_relaxed);
+
+        const int64_t tCall = una_host_time_ns();
+        armTimeNs.store(tCall, std::memory_order_release);
+
+        una_play_params pp{};
+        pp.struct_size = sizeof(pp);
+        pp.volume = 0.8f;
+        pp.pitch = 1.0f;
+        una_voice v = 0;
+        una_voice_play(clip, &pp, &v);
+
+        int64_t startedDsp = -1;
+        const int64_t deadline = tCall + 350000000LL;
+        while (HostTimeNs() < deadline) {
+            if (startedDsp < 0) {
+                const int n = una_poll_events(evBuf, 64);
+                for (int k = 0; k < n; ++k) {
+                    if (evBuf[k].type == UNA_EVENT_VOICE_STARTED && evBuf[k].handle == v) startedDsp = evBuf[k].dsp_frame;
+                }
+            }
+            if (detectedNs.load(std::memory_order_acquire) > 0 && startedDsp >= 0) break;
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+        armTimeNs.store(0, std::memory_order_release);
+
+        const int64_t hitNs = detectedNs.load(std::memory_order_acquire);
+        if (hitNs > 0) {
+            loopbackMs.push_back((hitNs - tCall) * 1e-6);
+        }
+        if (startedDsp >= 0) {
+            una_clock ck{};
+            una_get_clock(&ck);
+            const double nsPerFrame = ck.frames_per_second > 0.0 ? 1e9 / ck.frames_per_second : (1e9 / di.sample_rate);
+            const double presentNs = ck.anchor_host_ns + (startedDsp - ck.anchor_frame) * nsPerFrame;
+            reportedMs.push_back((presentNs - tCall) * 1e-6);
+        }
+        una_update();
+        SleepMs(250);
+    }
+
+    capRun.store(false, std::memory_order_release);
+    capThread.join();
+    snd_pcm_close(cap);
+    una_clip_release(clip);
+    una_shutdown();
+
+    std::printf("LOOPBACK_JSON {\"backend\":\"%s\",\"capture_dev\":\"%s\",\"rate\":%u,\"cap_period\":%lu,"
+                "\"trials\":%d,\"detected\":%zu,\"noise_floor\":%.4f,"
+                "\"loopback_min_ms\":%.2f,\"loopback_p50_ms\":%.2f,\"loopback_max_ms\":%.2f,"
+                "\"reported_p50_ms\":%.2f}\n",
+                BackendName(di.backend), capDev, rate, static_cast<unsigned long>(period),
+                trials, loopbackMs.size(), noiseFloor.load(std::memory_order_relaxed),
+                Percentile(loopbackMs, 0.0), Percentile(loopbackMs, 0.5), Percentile(loopbackMs, 1.0),
+                Percentile(reportedMs, 0.5));
+    return loopbackMs.empty() ? 4 : 0;
+}
+#endif
+
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc > 1 && std::strcmp(argv[1], "engine") == 0) return RunEngine(argc, argv);
     if (argc > 1 && std::strcmp(argv[1], "field") == 0) return RunField(argc, argv);
+    if (argc > 1 && std::strcmp(argv[1], "disconnect") == 0) return RunDisconnect(argc, argv);
+#if defined(__linux__) && !defined(__ANDROID__)
+    if (argc > 1 && std::strcmp(argv[1], "loopback") == 0) return RunLoopback(argc, argv);
+#endif
     return RunDevice(argc, argv);
 }

@@ -354,6 +354,19 @@ namespace UNAudio
             if (m_Pin.IsAllocated) m_Pin.Free();
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal void CheckBorrowedSource()
+        {
+            if (!m_SourceReleased && m_Source is UnityEngine.Object uo && uo == null)
+            {
+                Debug.LogError(
+                    $"[UNAudio] Borrowed TextAsset for clip '{Name}' was destroyed (e.g. AssetBundle.Unload(true)) before clip.IsSourceReleased. " +
+                    "Use borrow=false (default) to unload bundles immediately, or wait for clip.IsSourceReleased.");
+                m_Source = null;
+            }
+        }
+#endif
+
         public override string ToString() => $"UNAudioClip '{Name}' ({State})";
     }
 

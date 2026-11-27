@@ -253,9 +253,10 @@ public:
     void AddClipMemory(int64_t bytes) { clipMemory_.fetch_add(bytes, std::memory_order_relaxed); }
     int SampleRate() const { return sampleRate_.load(std::memory_order_relaxed); }
 
-    // DeviceCallback (audio thread)
+    // DeviceCallback (audio thread / device control thread)
     void OnRender(float* out, int frames, int channels, int64_t presentNs) override;
     void OnDeviceChanged(const DeviceInfo& info) override;
+    void OnDeviceLost() override;
 
 private:
     // control helpers (mutex_ held)

@@ -43,15 +43,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Dependencies
-        run: sudo apt-get update && sudo apt-get install -y ninja-build libasound2-dev libpipewire-0.3-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libasound2-dev libpipewire-0.3-dev pkg-config pipewire wireplumber pipewire-alsa
       - name: Configure
         run: cmake -S Native~ -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DUNAUDIO_BUILD_TESTS=ON
       - name: Build
         run: cmake --build build
-      - name: Exported symbols
-        run: nm -D --defined-only build/libUNAudio.so | grep " T una_"
+      - name: Exported symbols & dependencies
+        run: |
+          ! readelf -d build/libUNAudio.so | grep -qi pipewire
+          nm -D --defined-only build/libUNAudio.so | grep " T una_"
+          test "$(nm -D --defined-only build/libUNAudio.so | awk '$2=="T" && $3 ~ /^una_/' | wc -l)" -eq 36
+          test "$(nm -D --defined-only build/libUNAudio.so | awk '$3 !~ /^una_/' | wc -l)" -eq 0
       - name: Test
         run: build/UNAudioTests --gtest_brief=1
+      - name: Linux PipeWire / ALSA backend tests (headless)
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          dbus-run-session -- bash -c '
+            pipewire >/tmp/pw.log 2>&1 &
+            sleep 0.5
+            wireplumber >/tmp/wp.log 2>&1 &
+            sleep 1.0
+            bash Native~/Tests/test_linux_pipewire.sh build
+          '
       - uses: actions/upload-artifact@v4
         with:
           name: plugin-linux-x86_64

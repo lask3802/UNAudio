@@ -232,6 +232,7 @@ public:
     void Stop() override {
         std::lock_guard<std::mutex> lock(life_->mutex);
         wantRunning_ = false;
+        prevSampleTimeValid_.store(false, std::memory_order_relaxed);
         StopUnit_l();
     }
 
@@ -249,6 +250,8 @@ public:
     }
 
     DeviceInfo Info() const override { return CurrentInfo(); }
+
+    uint64_t XRunCount() const override { return xruns_.load(std::memory_order_relaxed); }
 
 private:
     // ── Render (CoreAudio IO thread) ───────────────────────────────────
@@ -275,6 +278,17 @@ private:
         }
 
         const int64_t now = HostTimeNs();
+        if (ts && (ts->mFlags & kAudioTimeStampSampleTimeValid)) {
+            if (prevSampleTimeValid_.load(std::memory_order_relaxed) && prevRenderFrames_ > 0) {
+                const double delta = ts->mSampleTime - prevSampleTime_;
+                if (delta > static_cast<double>(prevRenderFrames_) * 1.5) {
+                    xruns_.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+            prevSampleTime_ = ts->mSampleTime;
+            prevRenderFrames_ = frames;
+            prevSampleTimeValid_.store(true, std::memory_order_relaxed);
+        }
         const int64_t latencyNs = outputLatencyNs_.load(std::memory_order_relaxed);
         // Judge the timestamp itself, not timestamp + latency: AirPlay and some
         // USB/Bluetooth devices legitimately add more than a second.
@@ -932,6 +946,10 @@ private:
     std::atomic<int64_t> outputLatencyNs_{0};
     std::atomic<int> inCallback_{0};
     std::atomic<bool> renderEnabled_{false};
+    std::atomic<uint64_t> xruns_{0};
+    std::atomic<bool> prevSampleTimeValid_{false};
+    double prevSampleTime_ = 0.0;
+    UInt32 prevRenderFrames_ = 0;
 
     mutable std::mutex infoMutex_;
     DeviceInfo info_{};

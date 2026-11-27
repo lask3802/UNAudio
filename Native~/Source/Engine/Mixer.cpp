@@ -687,4 +687,8 @@ void Engine::OnDeviceChanged(const DeviceInfo& info) {
     PushAudioEvent(UNA_EVENT_DEVICE_CHANGED, 0, audioDsp_, info.sampleRate);
 }
 
+void Engine::OnDeviceLost() {
+    PostWorkerEvent(UNA_EVENT_DEVICE_LOST, 0, 0);
+}
+
 } // namespace una
