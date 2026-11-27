@@ -31,6 +31,9 @@
 
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <alsa/asoundlib.h>
+#elif defined(__ANDROID__)
+#include <aaudio/AAudio.h>
+#include <dlfcn.h>
 #endif
 
 using namespace una;
@@ -413,7 +416,8 @@ int RunEngine(int argc, char** argv) {
                 (long long)before.discontinuities, (long long)resumed.discontinuities);
     Check(resumed.mix_frame > frozenB.mix_frame + di.sample_rate, "mix head advances after resume");
     Check(after.back().voiceState == UNA_VOICE_PLAYING, "voice still playing after resume");
-    Check(rep2.valid && rep2.backwards == 0 && rep2.discontinuities == 0, "clock steady after resume");
+    Check(rep2.valid && rep2.backwards == 0 && rep2.discontinuities == 0 && std::fabs(rep2.ppm) < 2000.0,
+          "clock steady after resume");
 
     una_stats st{};
     una_get_stats(&st);
@@ -872,15 +876,174 @@ int RunDisconnect(int argc, char** argv) {
     return failures ? 1 : 0;
 }
 
-#if defined(__linux__) && !defined(__ANDROID__)
-// Measures true end-to-end loopback latency (Play() -> UNAudio -> DAC/monitor -> ALSA capture)
-// using a short sharp 2 kHz Hann-windowed burst and onset detection.
-int RunLoopback(int argc, char** argv) {
-    const int trials = argc > 2 ? std::atoi(argv[2]) : 10;
-    const char* capDev = argc > 3 ? argv[3] : "default";
-    const int reqBuf = argc > 4 ? std::atoi(argv[4]) : 0;
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__ANDROID__)
+// Build a sharp 10 ms 2 kHz burst WAV (0.5 ms fast Hann rise, 2.0 ms Hann fall)
+// for crisp acoustic onset detection with minimal threshold bias (< 0.3 ms).
+std::vector<uint8_t> MakeBurst2kWav(int rate) {
+    const int burstFrames = rate / 100; // 10 ms
+    const int riseFrames = std::max(1, rate / 2000); // 0.5 ms
+    const int fallFrames = std::max(1, rate / 500);  // 2.0 ms
+    std::vector<uint8_t> wav(44 + burstFrames * 4);
+    auto u32 = [&](size_t o, uint32_t v) { std::memcpy(wav.data() + o, &v, 4); };
+    auto u16 = [&](size_t o, uint16_t v) { std::memcpy(wav.data() + o, &v, 2); };
+    std::memcpy(wav.data(), "RIFF", 4); u32(4, 36 + burstFrames * 4);
+    std::memcpy(wav.data() + 8, "WAVEfmt ", 8); u32(16, 16); u16(20, 1); u16(22, 2);
+    u32(24, rate); u32(28, rate * 4); u16(32, 4); u16(34, 16);
+    std::memcpy(wav.data() + 36, "data", 4); u32(40, burstFrames * 4);
+    auto* pcm = reinterpret_cast<int16_t*>(wav.data() + 44);
+    for (int i = 0; i < burstFrames; ++i) {
+        double env = 1.0;
+        if (i < riseFrames) env = 0.5 - 0.5 * std::cos(3.14159265358979 * i / riseFrames);
+        else if (i > burstFrames - fallFrames)
+            env = 0.5 - 0.5 * std::cos(3.14159265358979 * (burstFrames - i) / fallFrames);
+        const int16_t s = static_cast<int16_t>(29500.0 * env * std::sin(2.0 * 3.14159265358979 * 2000.0 * i / rate));
+        pcm[2 * i] = s;
+        pcm[2 * i + 1] = s;
+    }
+    return wav;
+}
 
-    // Open ALSA capture stream at 48 kHz mono S16 with minimal period (128 frames = 2.67 ms).
+// 1-cycle (0.5 ms = 24 samples @ 48 kHz) quadrature matched filter tuned to 2000 Hz.
+// Rejects DC, 50/60 Hz hum, PC fans, and low-frequency room noise while preserving
+// sub-millisecond leading-edge onset resolution.
+struct Detector2k {
+    static constexpr int kWin = 24;
+    double cosTab[kWin]{};
+    double sinTab[kWin]{};
+    double ring[kWin]{};
+    int pos = 0;
+    int filled = 0;
+
+    explicit Detector2k(int rate) {
+        for (int k = 0; k < kWin; ++k) {
+            const double ph = 2.0 * 3.14159265358979 * 2000.0 * k / static_cast<double>(rate);
+            cosTab[k] = std::cos(ph);
+            sinTab[k] = std::sin(ph);
+        }
+    }
+
+    double Push(double sample) {
+        ring[pos] = sample;
+        pos = (pos + 1) % kWin;
+        if (filled < kWin) {
+            ++filled;
+            return 0.0;
+        }
+        double c = 0.0, s = 0.0;
+        for (int k = 0; k < kWin; ++k) {
+            const double x = ring[(pos + k) % kWin];
+            c += x * cosTab[k];
+            s += x * sinTab[k];
+        }
+        return std::sqrt(c * c + s * s) * (2.0 / kWin);
+    }
+};
+#endif
+
+#if defined(__linux__) && !defined(__ANDROID__)
+// Continuous acoustic 2 kHz onset listener on ALSA capture (for pairing with external players
+// such as Unity Standalone Player on the exact same CLOCK_MONOTONIC host clock).
+// Usage: una_device_probe listen [seconds=45] [capDev=hw:3,0] [capPeriod=48]
+int RunListen(int argc, char** argv) {
+    const double seconds = argc > 2 ? std::atof(argv[2]) : 45.0;
+    const char* capDev = argc > 3 ? argv[3] : "hw:3,0";
+    const unsigned reqPeriod = argc > 4 ? static_cast<unsigned>(std::atoi(argv[4])) : 48;
+
+    snd_pcm_t* cap = nullptr;
+    if (snd_pcm_open(&cap, capDev, SND_PCM_STREAM_CAPTURE, 0) < 0) {
+        std::printf("listen: failed to open ALSA capture device '%s'\n", capDev);
+        return 2;
+    }
+    snd_pcm_hw_params_t* hw;
+    snd_pcm_hw_params_alloca(&hw);
+    snd_pcm_hw_params_any(cap, hw);
+    snd_pcm_hw_params_set_access(cap, hw, SND_PCM_ACCESS_RW_INTERLEAVED);
+    snd_pcm_hw_params_set_format(cap, hw, SND_PCM_FORMAT_S16_LE);
+    unsigned ch = 1;
+    snd_pcm_hw_params_set_channels_near(cap, hw, &ch);
+    unsigned rate = 48000;
+    int dir = 0;
+    snd_pcm_hw_params_set_rate_near(cap, hw, &rate, &dir);
+    snd_pcm_uframes_t period = reqPeriod;
+    snd_pcm_hw_params_set_period_size_near(cap, hw, &period, &dir);
+    snd_pcm_uframes_t bufSize = period * 4;
+    snd_pcm_hw_params_set_buffer_size_near(cap, hw, &bufSize);
+    if (snd_pcm_hw_params(cap, hw) < 0 || snd_pcm_prepare(cap) < 0) {
+        snd_pcm_close(cap);
+        std::printf("listen: failed to configure ALSA capture\n");
+        return 2;
+    }
+    snd_pcm_get_params(cap, &bufSize, &period);
+    std::printf("LISTEN_READY {\"cap_dev\":\"%s\",\"rate\":%u,\"ch\":%u,\"period\":%lu,\"buffer\":%lu}\n",
+                capDev, rate, ch, static_cast<unsigned long>(period), static_cast<unsigned long>(bufSize));
+    std::fflush(stdout);
+
+    Detector2k det(static_cast<int>(rate));
+    std::vector<int16_t> buf(period * ch);
+    double noiseSum = 0.0;
+    int noiseBlocks = 0;
+    double noiseFloor = 0.002;
+    int64_t lastHitNs = 0;
+    const int64_t tStart = HostTimeNs();
+    const int64_t tCalibEnd = tStart + 500000000LL; // 0.5 s ambient noise calibration
+    const int64_t tEnd = tStart + static_cast<int64_t>(seconds * 1e9);
+
+    while (HostTimeNs() < tEnd) {
+        snd_pcm_sframes_t n = snd_pcm_readi(cap, buf.data(), period);
+        if (n < 0) {
+            snd_pcm_recover(cap, static_cast<int>(n), 1);
+            continue;
+        }
+        const int64_t readDoneNs = HostTimeNs();
+        snd_pcm_sframes_t delayAfter = 0;
+        if (snd_pcm_delay(cap, &delayAfter) < 0 || delayAfter < 0) delayAfter = 0;
+
+        if (readDoneNs < tCalibEnd) {
+            double blkPeak = 0.0;
+            for (snd_pcm_sframes_t i = 0; i < n; ++i) {
+                const double m = det.Push(buf[static_cast<size_t>(i) * ch] / 32768.0);
+                if (m > blkPeak) blkPeak = m;
+            }
+            noiseSum += blkPeak;
+            ++noiseBlocks;
+            noiseFloor = noiseSum / noiseBlocks;
+            continue;
+        }
+
+        const double thresh = std::max(0.010, noiseFloor * 3.0);
+        for (snd_pcm_sframes_t i = 0; i < n; ++i) {
+            const double m = det.Push(buf[static_cast<size_t>(i) * ch] / 32768.0);
+            if (m >= thresh) {
+                // Compensate for the 24-sample (0.5 ms) matched-filter window midpoint:
+                // leading edge entered the window roughly kWin/2 samples before crossing thresh.
+                const int64_t framesAgo = (n - 1 - i) + delayAfter + (Detector2k::kWin / 2);
+                const int64_t alsaRxNs = readDoneNs - framesAgo * 1000000000LL / static_cast<int64_t>(rate);
+                if (alsaRxNs - lastHitNs > 220000000LL) {
+                    lastHitNs = alsaRxNs;
+                    const double capSubMs = framesAgo * 1000.0 / static_cast<double>(rate);
+                    std::printf("ONSET_JSON {\"alsa_rx_ns\":%lld,\"read_done_ns\":%lld,\"cap_sub_ms\":%.3f,"
+                                "\"delay_after_frames\":%ld,\"peak_2k\":%.4f,\"noise_2k\":%.4f}\n",
+                                (long long)alsaRxNs, (long long)readDoneNs, capSubMs,
+                                static_cast<long>(delayAfter), m, noiseFloor);
+                    std::fflush(stdout);
+                }
+            }
+        }
+    }
+    snd_pcm_close(cap);
+    std::printf("LISTEN_DONE {\"noise_2k\":%.4f}\n", noiseFloor);
+    return 0;
+}
+
+// Measures end-to-end loopback latency (Play() -> UNAudio -> speaker/monitor -> ALSA capture)
+// using a 10 ms 2 kHz fast-rise burst and a 24-sample 2 kHz quadrature matched filter.
+// Usage: una_device_probe loopback [trials=20] [capDev=hw:3,0] [reqBuf=0] [capPeriod=48]
+int RunLoopback(int argc, char** argv) {
+    const int trials = argc > 2 ? std::atoi(argv[2]) : 20;
+    const char* capDev = argc > 3 ? argv[3] : "hw:3,0";
+    const int reqBuf = argc > 4 ? std::atoi(argv[4]) : 0;
+    const unsigned reqCapPeriod = argc > 5 ? static_cast<unsigned>(std::atoi(argv[5])) : 48;
+
     snd_pcm_t* cap = nullptr;
     if (snd_pcm_open(&cap, capDev, SND_PCM_STREAM_CAPTURE, 0) < 0) {
         std::printf("loopback: failed to open ALSA capture device '%s'\n", capDev);
@@ -897,9 +1060,9 @@ int RunLoopback(int argc, char** argv) {
     unsigned rate = capRate;
     int dir = 0;
     snd_pcm_hw_params_set_rate_near(cap, hw, &rate, &dir);
-    snd_pcm_uframes_t period = 128;
+    snd_pcm_uframes_t period = reqCapPeriod;
     snd_pcm_hw_params_set_period_size_near(cap, hw, &period, &dir);
-    snd_pcm_uframes_t bufSize = period * 3;
+    snd_pcm_uframes_t bufSize = period * 4;
     snd_pcm_hw_params_set_buffer_size_near(cap, hw, &bufSize);
     if (snd_pcm_hw_params(cap, hw) < 0 || snd_pcm_prepare(cap) < 0) {
         snd_pcm_close(cap);
@@ -917,27 +1080,12 @@ int RunLoopback(int argc, char** argv) {
         std::printf("loopback: una_init failed\n");
         return 3;
     }
-    SleepMs(300);
+    SleepMs(400);
+    una_update();
     una_device_info di{};
     una_get_device_info(&di);
 
-    // Build a 10 ms sharp 2 kHz Hann-windowed burst WAV (high crest factor for crisp onset).
-    const int burstFrames = static_cast<int>(rate) / 100; // 10 ms
-    std::vector<uint8_t> burstWav(44 + burstFrames * 4);
-    auto u32 = [&](size_t o, uint32_t v) { std::memcpy(burstWav.data() + o, &v, 4); };
-    auto u16 = [&](size_t o, uint16_t v) { std::memcpy(burstWav.data() + o, &v, 2); };
-    std::memcpy(burstWav.data(), "RIFF", 4); u32(4, 36 + burstFrames * 4);
-    std::memcpy(burstWav.data() + 8, "WAVEfmt ", 8); u32(16, 16); u16(20, 1); u16(22, 2);
-    u32(24, rate); u32(28, rate * 4); u16(32, 4); u16(34, 16);
-    std::memcpy(burstWav.data() + 36, "data", 4); u32(40, burstFrames * 4);
-    auto* pcm = reinterpret_cast<int16_t*>(burstWav.data() + 44);
-    for (int i = 0; i < burstFrames; ++i) {
-        const double env = 0.5 - 0.5 * std::cos(2.0 * 3.14159265358979 * i / burstFrames);
-        const int16_t s = static_cast<int16_t>(28000.0 * env * std::sin(2.0 * 3.14159265358979 * 2000.0 * i / rate));
-        pcm[2 * i] = s;
-        pcm[2 * i + 1] = s;
-    }
-
+    std::vector<uint8_t> burstWav = MakeBurst2kWav(static_cast<int>(rate));
     una_clip_params cp{};
     cp.struct_size = sizeof(cp);
     cp.mode = UNA_LOAD_DECODE;
@@ -950,14 +1098,16 @@ int RunLoopback(int argc, char** argv) {
         SleepMs(1);
     }
 
-    // Background capture thread writes ring of (timestamp_ns_of_first_sample, peak_frame_time_ns).
     std::atomic<bool> capRun{true};
     std::atomic<int64_t> armTimeNs{0};
-    std::atomic<int64_t> detectedNs{0};
+    std::atomic<int64_t> detectedAlsaRxNs{0};
+    std::atomic<int64_t> detectedRawReadNs{0};
+    std::atomic<double> detectedCapSubMs{0.0};
     std::atomic<double> detectedPeak{0.0};
-    std::atomic<double> noiseFloor{0.0};
+    std::atomic<double> noiseFloor{0.002};
 
     std::thread capThread([&] {
+        Detector2k det(static_cast<int>(rate));
         std::vector<int16_t> buf(period * ch);
         double floorSum = 0.0;
         int floorCount = 0;
@@ -968,32 +1118,32 @@ int RunLoopback(int argc, char** argv) {
                 continue;
             }
             const int64_t readDoneNs = HostTimeNs();
-            snd_pcm_sframes_t capDelay = 0;
-            if (snd_pcm_delay(cap, &capDelay) < 0 || capDelay < 0) capDelay = static_cast<snd_pcm_sframes_t>(n);
-            // Approximate capture host time of buf[0]: readDoneNs minus (n + capDelay) frames.
-            const int64_t blockStartNs = readDoneNs - static_cast<int64_t>(n) * 1000000000LL / static_cast<int64_t>(rate);
+            snd_pcm_sframes_t delayAfter = 0;
+            if (snd_pcm_delay(cap, &delayAfter) < 0 || delayAfter < 0) delayAfter = 0;
             const int64_t armed = armTimeNs.load(std::memory_order_acquire);
             if (armed == 0) {
                 double pk = 0.0;
                 for (snd_pcm_sframes_t i = 0; i < n; ++i) {
-                    const double v = std::fabs(buf[static_cast<size_t>(i) * ch]) / 32768.0;
-                    if (v > pk) pk = v;
+                    const double m = det.Push(buf[static_cast<size_t>(i) * ch] / 32768.0);
+                    if (m > pk) pk = m;
                 }
-                if (floorCount < 30) {
+                if (floorCount < 250) {
                     floorSum += pk;
                     ++floorCount;
                     noiseFloor.store(floorSum / floorCount, std::memory_order_relaxed);
                 }
-            } else if (detectedNs.load(std::memory_order_relaxed) == 0) {
-                const double thresh = std::max(0.03, noiseFloor.load(std::memory_order_relaxed) * 6.0);
+            } else if (detectedAlsaRxNs.load(std::memory_order_relaxed) == 0) {
+                const double thresh = std::max(0.010, noiseFloor.load(std::memory_order_relaxed) * 4.5);
                 for (snd_pcm_sframes_t i = 0; i < n; ++i) {
-                    const double v = std::fabs(buf[static_cast<size_t>(i) * ch]) / 32768.0;
-                    if (v >= thresh) {
-                        const int64_t sampleNs =
-                            blockStartNs + static_cast<int64_t>(i) * 1000000000LL / static_cast<int64_t>(rate);
-                        if (sampleNs >= armed) {
-                            detectedPeak.store(v, std::memory_order_relaxed);
-                            detectedNs.store(sampleNs, std::memory_order_release);
+                    const double m = det.Push(buf[static_cast<size_t>(i) * ch] / 32768.0);
+                    if (m >= thresh) {
+                        const int64_t framesAgo = (n - 1 - i) + delayAfter + (Detector2k::kWin / 2);
+                        const int64_t alsaRxNs = readDoneNs - framesAgo * 1000000000LL / static_cast<int64_t>(rate);
+                        if (alsaRxNs >= armed) {
+                            detectedCapSubMs.store(framesAgo * 1000.0 / static_cast<double>(rate), std::memory_order_relaxed);
+                            detectedPeak.store(m, std::memory_order_relaxed);
+                            detectedRawReadNs.store(readDoneNs, std::memory_order_relaxed);
+                            detectedAlsaRxNs.store(alsaRxNs, std::memory_order_release);
                             break;
                         }
                     }
@@ -1002,12 +1152,13 @@ int RunLoopback(int argc, char** argv) {
         }
     });
 
-    SleepMs(250); // calibrate noise floor
-    std::vector<double> loopbackMs, reportedMs;
+    SleepMs(400); // calibrate 2 kHz ambient noise floor
+    std::vector<double> alsaRxMs, rawRtMs, capSubMs, reportedMs, peaks;
     for (int t = 0; t < trials; ++t) {
         una_event evBuf[64];
         while (una_poll_events(evBuf, 64) > 0) {}
-        detectedNs.store(0, std::memory_order_relaxed);
+        detectedAlsaRxNs.store(0, std::memory_order_relaxed);
+        detectedRawReadNs.store(0, std::memory_order_relaxed);
         detectedPeak.store(0.0, std::memory_order_relaxed);
 
         const int64_t tCall = una_host_time_ns();
@@ -1015,7 +1166,7 @@ int RunLoopback(int argc, char** argv) {
 
         una_play_params pp{};
         pp.struct_size = sizeof(pp);
-        pp.volume = 0.8f;
+        pp.volume = 0.9f;
         pp.pitch = 1.0f;
         una_voice v = 0;
         una_voice_play(clip, &pp, &v);
@@ -1029,14 +1180,18 @@ int RunLoopback(int argc, char** argv) {
                     if (evBuf[k].type == UNA_EVENT_VOICE_STARTED && evBuf[k].handle == v) startedDsp = evBuf[k].dsp_frame;
                 }
             }
-            if (detectedNs.load(std::memory_order_acquire) > 0 && startedDsp >= 0) break;
-            std::this_thread::sleep_for(std::chrono::microseconds(500));
+            if (detectedAlsaRxNs.load(std::memory_order_acquire) > 0 && startedDsp >= 0) break;
+            std::this_thread::sleep_for(std::chrono::microseconds(400));
         }
         armTimeNs.store(0, std::memory_order_release);
 
-        const int64_t hitNs = detectedNs.load(std::memory_order_acquire);
-        if (hitNs > 0) {
-            loopbackMs.push_back((hitNs - tCall) * 1e-6);
+        const int64_t rxNs = detectedAlsaRxNs.load(std::memory_order_acquire);
+        const int64_t rawNs = detectedRawReadNs.load(std::memory_order_relaxed);
+        if (rxNs > 0) {
+            alsaRxMs.push_back((rxNs - tCall) * 1e-6);
+            rawRtMs.push_back((rawNs - tCall) * 1e-6);
+            capSubMs.push_back(detectedCapSubMs.load(std::memory_order_relaxed));
+            peaks.push_back(detectedPeak.load(std::memory_order_relaxed));
         }
         if (startedDsp >= 0) {
             una_clock ck{};
@@ -1046,24 +1201,267 @@ int RunLoopback(int argc, char** argv) {
             reportedMs.push_back((presentNs - tCall) * 1e-6);
         }
         una_update();
-        SleepMs(250);
+        // Vary inter-trial sleep across [285, 315] ms so trials sample uniformly across graph phases.
+        SleepMs(285 + ((t * 17 + 7) % 31));
     }
 
     capRun.store(false, std::memory_order_release);
     capThread.join();
     snd_pcm_close(cap);
+    una_get_device_info(&di);
     una_clip_release(clip);
     una_shutdown();
 
-    std::printf("LOOPBACK_JSON {\"backend\":\"%s\",\"capture_dev\":\"%s\",\"rate\":%u,\"cap_period\":%lu,"
-                "\"trials\":%d,\"detected\":%zu,\"noise_floor\":%.4f,"
-                "\"loopback_min_ms\":%.2f,\"loopback_p50_ms\":%.2f,\"loopback_max_ms\":%.2f,"
+    std::printf("LOOPBACK_JSON {\"backend\":\"%s\",\"play_rate\":%d,\"play_period\":%d,\"play_live_lat_ms\":%.2f,"
+                "\"capture_dev\":\"%s\",\"cap_rate\":%u,\"cap_period\":%lu,\"cap_buffer\":%lu,"
+                "\"trials\":%d,\"detected\":%zu,\"noise_2k\":%.4f,\"peak_2k_p50\":%.4f,"
+                "\"raw_rt_min_ms\":%.2f,\"raw_rt_p50_ms\":%.2f,\"raw_rt_max_ms\":%.2f,"
+                "\"cap_sub_p50_ms\":%.2f,"
+                "\"loopback_min_ms\":%.2f,\"loopback_p50_ms\":%.2f,\"loopback_p95_ms\":%.2f,\"loopback_max_ms\":%.2f,"
                 "\"reported_p50_ms\":%.2f}\n",
-                BackendName(di.backend), capDev, rate, static_cast<unsigned long>(period),
-                trials, loopbackMs.size(), noiseFloor.load(std::memory_order_relaxed),
-                Percentile(loopbackMs, 0.0), Percentile(loopbackMs, 0.5), Percentile(loopbackMs, 1.0),
+                BackendName(di.backend), di.sample_rate, di.buffer_frames,
+                di.sample_rate ? di.latency_frames * 1000.0 / di.sample_rate : 0.0,
+                capDev, rate, static_cast<unsigned long>(period), static_cast<unsigned long>(bufSize),
+                trials, alsaRxMs.size(), noiseFloor.load(std::memory_order_relaxed), Percentile(peaks, 0.5),
+                Percentile(rawRtMs, 0.0), Percentile(rawRtMs, 0.5), Percentile(rawRtMs, 1.0),
+                Percentile(capSubMs, 0.5),
+                Percentile(alsaRxMs, 0.0), Percentile(alsaRxMs, 0.5), Percentile(alsaRxMs, 0.95), Percentile(alsaRxMs, 1.0),
                 Percentile(reportedMs, 0.5));
-    return loopbackMs.empty() ? 4 : 0;
+    return alsaRxMs.empty() ? 4 : 0;
+}
+#endif
+
+#if defined(__ANDROID__)
+// Android acoustic loopback via dlopen("libaaudio.so") AAudio LowLatency Input + getTimestamp(CLOCK_MONOTONIC).
+struct AndroidCapCtx {
+    Detector2k det{48000};
+    int rate = 48000;
+    std::atomic<int64_t> armTimeNs{0};
+    std::atomic<int64_t> detectedRawNs{0};
+    std::atomic<int64_t> detectedCbSubNs{0};
+    std::atomic<int64_t> detectedHwTsNs{0};
+    std::atomic<double> detectedInputHalMs{0.0};
+    std::atomic<double> detectedPeak{0.0};
+    std::atomic<double> noiseFloor{0.002};
+    double floorSum = 0.0;
+    int floorCount = 0;
+    int64_t framesRead = 0;
+    aaudio_result_t (*fnGetTimestamp)(AAudioStream*, clockid_t, int64_t*, int64_t*) = nullptr;
+    int64_t (*fnGetFramesRead)(AAudioStream*) = nullptr;
+};
+
+static aaudio_data_callback_result_t AndroidCapCallback(AAudioStream* stream, void* userData, void* audioData,
+                                                        int32_t numFrames) {
+    auto* ctx = static_cast<AndroidCapCtx*>(userData);
+    const int64_t nowNs = HostTimeNs();
+    const auto* pcm = static_cast<const float*>(audioData);
+    const int64_t blockStartFrame = ctx->fnGetFramesRead ? ctx->fnGetFramesRead(stream) - numFrames : ctx->framesRead;
+    ctx->framesRead += numFrames;
+
+    const int64_t armed = ctx->armTimeNs.load(std::memory_order_acquire);
+    if (armed == 0) {
+        double pk = 0.0;
+        for (int32_t i = 0; i < numFrames; ++i) {
+            const double m = ctx->det.Push(pcm[i]);
+            if (m > pk) pk = m;
+        }
+        if (ctx->floorCount < 150) {
+            ctx->floorSum += pk;
+            ++ctx->floorCount;
+            ctx->noiseFloor.store(ctx->floorSum / ctx->floorCount, std::memory_order_relaxed);
+        }
+        return AAUDIO_CALLBACK_RESULT_CONTINUE;
+    }
+
+    if (ctx->detectedCbSubNs.load(std::memory_order_relaxed) != 0) return AAUDIO_CALLBACK_RESULT_CONTINUE;
+
+    const double thresh = std::max(0.010, ctx->noiseFloor.load(std::memory_order_relaxed) * 8.0);
+    for (int32_t i = 0; i < numFrames; ++i) {
+        const double m = ctx->det.Push(pcm[i]);
+        if (m >= thresh) {
+            const int64_t framesAgo = (numFrames - 1 - i) + (Detector2k::kWin / 2);
+            const int64_t cbSubNs = nowNs - framesAgo * 1000000000LL / ctx->rate;
+            if (cbSubNs >= armed) {
+                int64_t hwTsNs = cbSubNs;
+                double halSubMs = framesAgo * 1000.0 / ctx->rate;
+                int64_t tsPos = 0, tsNs = 0;
+                if (ctx->fnGetTimestamp &&
+                    ctx->fnGetTimestamp(stream, CLOCK_MONOTONIC, &tsPos, &tsNs) == AAUDIO_OK && tsNs > 0) {
+                    const int64_t onsetFrame = blockStartFrame + i - (Detector2k::kWin / 2);
+                    const int64_t est = tsNs + (onsetFrame - tsPos) * 1000000000LL / ctx->rate;
+                    if (est >= armed && est <= nowNs) {
+                        hwTsNs = est;
+                        halSubMs = (nowNs - hwTsNs) * 1e-6;
+                    }
+                }
+                ctx->detectedInputHalMs.store(halSubMs, std::memory_order_relaxed);
+                ctx->detectedPeak.store(m, std::memory_order_relaxed);
+                ctx->detectedRawNs.store(nowNs, std::memory_order_relaxed);
+                ctx->detectedHwTsNs.store(hwTsNs, std::memory_order_relaxed);
+                ctx->detectedCbSubNs.store(cbSubNs, std::memory_order_release);
+                break;
+            }
+        }
+    }
+    return AAUDIO_CALLBACK_RESULT_CONTINUE;
+}
+
+int RunLoopback(int argc, char** argv) {
+    const int trials = argc > 2 ? std::atoi(argv[2]) : 20;
+    const int reqBuf = argc > 3 ? std::atoi(argv[3]) : 0;
+
+    void* lib = dlopen("libaaudio.so", RTLD_NOW);
+    if (!lib) { std::printf("loopback: dlopen(libaaudio.so) failed\n"); return 2; }
+    auto fnCreateBuilder = reinterpret_cast<aaudio_result_t (*)(AAudioStreamBuilder**)>(dlsym(lib, "AAudio_createStreamBuilder"));
+    auto fnDeleteBuilder = reinterpret_cast<aaudio_result_t (*)(AAudioStreamBuilder*)>(dlsym(lib, "AAudioStreamBuilder_delete"));
+    auto fnSetDir = reinterpret_cast<void (*)(AAudioStreamBuilder*, aaudio_direction_t)>(dlsym(lib, "AAudioStreamBuilder_setDirection"));
+    auto fnSetPerf = reinterpret_cast<void (*)(AAudioStreamBuilder*, aaudio_performance_mode_t)>(dlsym(lib, "AAudioStreamBuilder_setPerformanceMode"));
+    auto fnSetRate = reinterpret_cast<void (*)(AAudioStreamBuilder*, int32_t)>(dlsym(lib, "AAudioStreamBuilder_setSampleRate"));
+    auto fnSetCh = reinterpret_cast<void (*)(AAudioStreamBuilder*, int32_t)>(dlsym(lib, "AAudioStreamBuilder_setChannelCount"));
+    auto fnSetFmt = reinterpret_cast<void (*)(AAudioStreamBuilder*, aaudio_format_t)>(dlsym(lib, "AAudioStreamBuilder_setFormat"));
+    auto fnSetPreset = reinterpret_cast<void (*)(AAudioStreamBuilder*, aaudio_input_preset_t)>(dlsym(lib, "AAudioStreamBuilder_setInputPreset"));
+    auto fnSetCb = reinterpret_cast<void (*)(AAudioStreamBuilder*, AAudioStream_dataCallback, void*)>(dlsym(lib, "AAudioStreamBuilder_setDataCallback"));
+    auto fnOpen = reinterpret_cast<aaudio_result_t (*)(AAudioStreamBuilder*, AAudioStream**)>(dlsym(lib, "AAudioStreamBuilder_openStream"));
+    auto fnStart = reinterpret_cast<aaudio_result_t (*)(AAudioStream*)>(dlsym(lib, "AAudioStream_requestStart"));
+    auto fnStop = reinterpret_cast<aaudio_result_t (*)(AAudioStream*)>(dlsym(lib, "AAudioStream_requestStop"));
+    auto fnClose = reinterpret_cast<aaudio_result_t (*)(AAudioStream*)>(dlsym(lib, "AAudioStream_close"));
+    auto fnGetRate = reinterpret_cast<int32_t (*)(AAudioStream*)>(dlsym(lib, "AAudioStream_getSampleRate"));
+    auto fnGetBurst = reinterpret_cast<int32_t (*)(AAudioStream*)>(dlsym(lib, "AAudioStream_getFramesPerBurst"));
+    auto fnGetTs = reinterpret_cast<aaudio_result_t (*)(AAudioStream*, clockid_t, int64_t*, int64_t*)>(dlsym(lib, "AAudioStream_getTimestamp"));
+    auto fnGetFramesRead = reinterpret_cast<int64_t (*)(AAudioStream*)>(dlsym(lib, "AAudioStream_getFramesRead"));
+    if (!fnCreateBuilder || !fnOpen || !fnStart) { std::printf("loopback: missing AAudio symbols\n"); return 2; }
+
+    AndroidCapCtx ctx;
+    ctx.fnGetTimestamp = fnGetTs;
+    ctx.fnGetFramesRead = fnGetFramesRead;
+    AAudioStreamBuilder* b = nullptr;
+    AAudioStream* capStream = nullptr;
+    fnCreateBuilder(&b);
+    fnSetDir(b, AAUDIO_DIRECTION_INPUT);
+    fnSetPerf(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    fnSetRate(b, 48000);
+    fnSetCh(b, 1);
+    fnSetFmt(b, AAUDIO_FORMAT_PCM_FLOAT);
+    if (fnSetPreset) fnSetPreset(b, AAUDIO_INPUT_PRESET_UNPROCESSED);
+    fnSetCb(b, &AndroidCapCallback, &ctx);
+    const aaudio_result_t openRes = fnOpen(b, &capStream);
+    fnDeleteBuilder(b);
+    if (openRes != AAUDIO_OK || !capStream) {
+        std::printf("loopback: AAudio input open failed: %d\n", openRes);
+        return 2;
+    }
+    ctx.rate = fnGetRate(capStream);
+    ctx.det = Detector2k(ctx.rate);
+    const int32_t capBurst = fnGetBurst ? fnGetBurst(capStream) : 0;
+    if (fnStart(capStream) != AAUDIO_OK) {
+        fnClose(capStream);
+        std::printf("loopback: AAudio input start failed\n");
+        return 2;
+    }
+
+    una_config cfg{};
+    cfg.struct_size = sizeof(cfg);
+    cfg.device_type = UNA_DEVICE_DEFAULT;
+    cfg.buffer_frames = reqBuf;
+    if (una_init(&cfg) != UNA_OK) {
+        fnStop(capStream);
+        fnClose(capStream);
+        std::printf("loopback: una_init failed\n");
+        return 3;
+    }
+    SleepMs(400);
+    una_update();
+    una_device_info di{};
+    una_get_device_info(&di);
+
+    std::vector<uint8_t> burstWav = MakeBurst2kWav(ctx.rate);
+    una_clip_params cp{};
+    cp.struct_size = sizeof(cp);
+    cp.mode = UNA_LOAD_DECODE;
+    una_clip clip = 0;
+    una_clip_load_memory(burstWav.data(), static_cast<int64_t>(burstWav.size()), &cp, &clip);
+    una_clip_info ci{};
+    for (int i = 0; i < 1000; ++i) {
+        una_clip_get_info(clip, &ci);
+        if (ci.state == UNA_CLIP_LOADED) break;
+        SleepMs(1);
+    }
+
+    SleepMs(400);
+    std::vector<double> rawRtMs, cbSubMs, hwTsMs, inputHalMs, reportedMs, peaks;
+    for (int t = 0; t < trials; ++t) {
+        una_event evBuf[64];
+        while (una_poll_events(evBuf, 64) > 0) {}
+        ctx.detectedCbSubNs.store(0, std::memory_order_relaxed);
+        ctx.detectedHwTsNs.store(0, std::memory_order_relaxed);
+        ctx.detectedRawNs.store(0, std::memory_order_relaxed);
+
+        const int64_t tCall = una_host_time_ns();
+        ctx.armTimeNs.store(tCall, std::memory_order_release);
+
+        una_play_params pp{};
+        pp.struct_size = sizeof(pp);
+        pp.volume = 0.9f;
+        pp.pitch = 1.0f;
+        una_voice v = 0;
+        una_voice_play(clip, &pp, &v);
+
+        int64_t startedDsp = -1;
+        const int64_t deadline = tCall + 350000000LL;
+        while (HostTimeNs() < deadline) {
+            if (startedDsp < 0) {
+                const int n = una_poll_events(evBuf, 64);
+                for (int k = 0; k < n; ++k) {
+                    if (evBuf[k].type == UNA_EVENT_VOICE_STARTED && evBuf[k].handle == v) startedDsp = evBuf[k].dsp_frame;
+                }
+            }
+            if (ctx.detectedCbSubNs.load(std::memory_order_acquire) > 0 && startedDsp >= 0) break;
+            std::this_thread::sleep_for(std::chrono::microseconds(400));
+        }
+        ctx.armTimeNs.store(0, std::memory_order_release);
+
+        const int64_t cbNs = ctx.detectedCbSubNs.load(std::memory_order_acquire);
+        if (cbNs > 0) {
+            rawRtMs.push_back((ctx.detectedRawNs.load(std::memory_order_relaxed) - tCall) * 1e-6);
+            cbSubMs.push_back((cbNs - tCall) * 1e-6);
+            hwTsMs.push_back((ctx.detectedHwTsNs.load(std::memory_order_relaxed) - tCall) * 1e-6);
+            inputHalMs.push_back(ctx.detectedInputHalMs.load(std::memory_order_relaxed));
+            peaks.push_back(ctx.detectedPeak.load(std::memory_order_relaxed));
+        }
+        if (startedDsp >= 0) {
+            una_clock ck{};
+            una_get_clock(&ck);
+            const double nsPerFrame = ck.frames_per_second > 0.0 ? 1e9 / ck.frames_per_second : (1e9 / di.sample_rate);
+            const double presentNs = ck.anchor_host_ns + (startedDsp - ck.anchor_frame) * nsPerFrame;
+            reportedMs.push_back((presentNs - tCall) * 1e-6);
+        }
+        una_update();
+        // Vary inter-trial sleep across [285, 315] ms so trials sample uniformly across graph phases.
+        SleepMs(285 + ((t * 17 + 7) % 31));
+    }
+
+    fnStop(capStream);
+    fnClose(capStream);
+    una_get_device_info(&di);
+    una_clip_release(clip);
+    una_shutdown();
+
+    std::printf("LOOPBACK_JSON {\"backend\":\"%s\",\"play_rate\":%d,\"play_period\":%d,\"play_live_lat_ms\":%.2f,"
+                "\"cap_rate\":%d,\"cap_burst\":%d,\"trials\":%d,\"detected\":%zu,"
+                "\"noise_2k\":%.4f,\"peak_2k_p50\":%.4f,"
+                "\"raw_rt_min_ms\":%.2f,\"raw_rt_p50_ms\":%.2f,\"raw_rt_max_ms\":%.2f,"
+                "\"cb_sub_p50_ms\":%.2f,\"input_hal_sub_p50_ms\":%.2f,"
+                "\"hw_ts_min_ms\":%.2f,\"hw_ts_p50_ms\":%.2f,\"hw_ts_p95_ms\":%.2f,\"hw_ts_max_ms\":%.2f,"
+                "\"reported_p50_ms\":%.2f}\n",
+                BackendName(di.backend), di.sample_rate, di.buffer_frames,
+                di.sample_rate ? di.latency_frames * 1000.0 / di.sample_rate : 0.0,
+                ctx.rate, capBurst, trials, hwTsMs.size(),
+                ctx.noiseFloor.load(std::memory_order_relaxed), Percentile(peaks, 0.5),
+                Percentile(rawRtMs, 0.0), Percentile(rawRtMs, 0.5), Percentile(rawRtMs, 1.0),
+                Percentile(cbSubMs, 0.5), Percentile(inputHalMs, 0.5),
+                Percentile(hwTsMs, 0.0), Percentile(hwTsMs, 0.5), Percentile(hwTsMs, 0.95), Percentile(hwTsMs, 1.0),
+                Percentile(reportedMs, 0.5));
+    return hwTsMs.empty() ? 4 : 0;
 }
 #endif
 
@@ -1074,6 +1472,9 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::strcmp(argv[1], "field") == 0) return RunField(argc, argv);
     if (argc > 1 && std::strcmp(argv[1], "disconnect") == 0) return RunDisconnect(argc, argv);
 #if defined(__linux__) && !defined(__ANDROID__)
+    if (argc > 1 && std::strcmp(argv[1], "loopback") == 0) return RunLoopback(argc, argv);
+    if (argc > 1 && std::strcmp(argv[1], "listen") == 0) return RunListen(argc, argv);
+#elif defined(__ANDROID__)
     if (argc > 1 && std::strcmp(argv[1], "loopback") == 0) return RunLoopback(argc, argv);
 #endif
     return RunDevice(argc, argv);

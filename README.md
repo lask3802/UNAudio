@@ -2,7 +2,7 @@
 
 UNAudio 繞過 Unity 內建音訊，直接用各平台最低延遲的輸出 API 播放聲音，並把「現在喇叭正在播哪一個樣本」精準地交給 C#。適合音樂遊戲、節奏判定、需要樣本級對拍的玩法，以及想把大量音檔放在 AssetBundle 裡、又不想付 AudioClip 匯入與記憶體成本的專案。
 
-- **低延遲輸出**：WASAPI（IAudioClient3 / exclusive）、CoreAudio（AUHAL / RemoteIO）、AAudio / OpenSL ES（Oboe）、Linux PipeWire（動態載入，預設，支援斷線偵測自動重連與 ALSA 退回）與 ALSA。
+- **低延遲輸出**：WASAPI（IAudioClient3 / exclusive）、CoreAudio（AUHAL / RemoteIO）、AAudio / OpenSL ES（Oboe）、Linux PipeWire（動態載入，預設，支援播放／暫停期間斷線自動重連、ALSA 退回與 daemon 恢復後自動切回 PipeWire）與 ALSA。
 - **AssetBundle 直接讀音檔**：OGG Vorbis、MP3、FLAC、WAV，依內容判斷格式。`TextAsset.GetData<byte>()` 的原生記憶體指標直接交給 native，不產生任何與音檔大小成比例的 managed `byte[]` 複製（單次 `Load(TextAsset)` 僅產生固定 `< 2048 B` 的 C# 包裝物件配置）。
 - **Native 非同步解碼**：stb_vorbis / dr_mp3 / dr_flac + polyphase sinc 重取樣在 worker thread 執行，第一段 8192 frame 解完就能播，其餘在背景繼續。長音樂可用串流模式邊播邊解。seek 一律樣本精準，MP3 依 LAME 標頭去掉前後的 padding（gapless）。
 - **SIMD mixer**：1:1 與 cubic 路徑、int16 轉換、master 段與重取樣器都有 SSE2（x64）與 NEON（ARM）版本，各自對照純量版本測試。
@@ -147,8 +147,8 @@ cmake -S Native~ -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHI
 
 ## 測試
 
-- Native：`Native~/Tests`，93 個 gtest，涵蓋解碼（Vorbis 對照 libvorbis，MP3 / FLAC 對照 ffmpeg）、樣本精準 seek、SIMD 與純量結果一致、重取樣、時鐘 DLL、樣本精準排程、串流與串流錯誤、壓力測試與 review 找到的問題的回歸測試。已在 Windows、Linux（Release、ASan + UBSan、TSan 皆 93/93 全過，0 sanitizer 問題）、macOS（arm64 / x86_64）、iOS 模擬器與實機（iPhone 11）、Waydroid（x86_64 與 arm64 轉譯）與 Android 實機（Pixel 7a）全數通過。Linux 另有自動化回歸腳本 `Native~/Tests/test_linux_pipewire.sh`（涵蓋符號表、PipeWire probe、非獨佔低延遲、強制 ALSA、`dlopen` 失敗退回、以及斷線自動恢復）。
-- Unity：`Tests/Editor`，32 個 EditMode 測試，包含「匯入 → 建 AssetBundle → 刪除原始資產 → 從 bundle 載入 → 解碼 → 樣本精準播放」的完整流程、bundle 裡的純 `.bytes` TextAsset、`LoadFile` 讀獨立檔案、MP3 / FLAC 匯入與播放、preload 與串流錯誤事件。已在 Windows、macOS、Linux Unity 6000.3 全部通過，並於 Linux Standalone Player、Android Pixel 7a、Waydroid、iOS 模擬器與 iOS 實機（iPhone 11）驗證 AssetBundle 直取壓縮音訊（不產生與音檔大小成比例的 managed `byte[]` 複製；Editor Mono 測試斷言單次 `Load(TextAsset)` 配置 `< 2048 B`）。基準素材產生腳本見 `Native~/Tests/gen_bench_fixtures.sh`，Unity 對照測試腳本見 `Samples~/FieldBench/UNAudioFieldBench.cs`。在專案的 `Packages/manifest.json` 加上 `"testables": ["com.lask3802.unaudio"]` 後用 Test Runner 執行。
+- Native：`Native~/Tests`，93 個 gtest，涵蓋解碼（Vorbis 對照 libvorbis，MP3 / FLAC 對照 ffmpeg）、樣本精準 seek、SIMD 與純量結果一致、重取樣、時鐘 DLL、樣本精準排程、串流與串流錯誤、壓力測試與 review 找到的問題的回歸測試。已在 Windows、Linux（Release、ASan + UBSan、TSan 皆 93/93 全過，0 sanitizer 問題）、macOS（arm64 / x86_64）、iOS 模擬器與實機（iPhone 11）、Waydroid（x86_64 與 arm64 轉譯）與 Android 實機（Pixel 7a）全數通過。Linux 另有自動化回歸腳本 `Native~/Tests/test_linux_pipewire.sh`（7 項回歸：符號表、PipeWire probe、非獨佔低延遲、強制 ALSA、`dlopen` 失敗退回、播放中斷線恢復、暫停期間斷線恢復；Release、TSan 與 ASan 皆 7/7 全過，UNAudio 程式碼 0 抑制／0 洩漏）。
+- Unity：`Tests/Editor`，32 個 EditMode 測試，包含「匯入 → 建 AssetBundle → 刪除原始資產 → 從 bundle 載入 → 解碼 → 樣本精準播放」的完整流程、bundle 裡的純 `.bytes` TextAsset、`LoadFile` 讀獨立檔案、MP3 / FLAC 匯入與播放、preload 與串流錯誤事件。已在 Windows、macOS、Linux Unity 6000.3 全部通過，並於 Linux Standalone Player、Android Pixel 7a、Waydroid、iOS 模擬器與 iOS 實機（iPhone 11）驗證 AssetBundle 直取壓縮音訊（不產生與音檔大小成比例的 managed `byte[]` 複製；Editor Mono 測試斷言單次 `Load(TextAsset)` 配置 `< 2048 B`）。基準素材產生腳本見 `Native~/Tests/gen_bench_fixtures.sh`，Unity 對照與物理聲學 loopback 腳本見 `Samples~/FieldBench/`（已登記於 `package.json` 的 `samples`）。在專案的 `Packages/manifest.json` 加上 `"testables": ["com.lask3802.unaudio"]` 後用 Test Runner 執行。
 
 ## 文件
 

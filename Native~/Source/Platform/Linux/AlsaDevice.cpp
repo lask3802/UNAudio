@@ -332,14 +332,28 @@ private:
     void Run() {
         SetCurrentThreadName("UNAudio ALSA");
         SetCurrentThreadRole(ThreadRole::AudioRealtime);
+        int64_t prevIterNs = 0;
         while (running_.load(std::memory_order_acquire)) {
+            const uint64_t xrunsBefore = xruns_.load(std::memory_order_relaxed);
             Step step = WaitWritable();
             if (step == Step::Ok && running_.load(std::memory_order_acquire)) {
+                const int64_t nowNs = HostTimeNs();
+                const int64_t stallLimitNs = FramesToNs(static_cast<int64_t>(std::max(buffer_, period_ * 2)) * 2, rate_);
+                if (prevIterNs > 0 && stallLimitNs > 0 && (nowNs - prevIterNs) > stallLimitNs &&
+                    xruns_.load(std::memory_order_relaxed) == xrunsBefore) {
+                    // Catch stalls on virtual ALSA plugins (e.g. pipewire-alsa) that absorb
+                    // pauses without returning -EPIPE.
+                    xruns_.fetch_add(1, std::memory_order_relaxed);
+                }
+                prevIterNs = nowNs;
                 const int64_t presentNs = PresentTimeNs();
                 cb_->OnRender(render_.data(), period_, channels_, presentNs);
                 step = WritePeriod(ConvertPeriod());
             }
-            if (step == Step::Lost && !Reconnect()) break;
+            if (step == Step::Lost) {
+                prevIterNs = 0;
+                if (!Reconnect()) break;
+            }
         }
     }
 

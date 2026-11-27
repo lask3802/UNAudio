@@ -6,7 +6,7 @@
 
 1. **輸入到遊戲邏輯**：輸入取樣與幀率，UNAudio 管不到。
 2. **命令到 mixer**：命令在下一個 callback 生效，最多一個 period。用 `atDspFrame` 排程時這段變成固定、可預測的值。
-3. **Mixer 到喇叭**：裝置 buffer + OS mixer + 硬體。`UNAudioClock.OutputLatency` 就是這一段的實測值，時間 API 已經把它扣掉。
+3. **Mixer 到喇叭**：裝置 buffer + OS mixer + 硬體。`UNAudioClock.OutputLatency` 就是這一段的 backend 回報輸出延遲估計值（非物理聲學量測），時間 API 已經把它扣掉。
 
 所以要降低延遲，主要是縮短 period 與裝置 buffer；要「準」，則是用排程與 audible time，而不是在 `Update` 裡立刻播放。
 
@@ -25,10 +25,15 @@
 ## 實測
 
 > **量測口徑說明**：
-> - 下表「**backend 自報呈現＋排程延遲**」是以 `Play()` 呼叫時間到該起始 dsp frame 經由 backend 時間戳換算的呈現時間（`HostNsOfFrame(startDspFrame) − tCall`）計得，反映**排程延遲＋OS／HAL 自報輸出延遲**，**並非**物理聲學／類比 loopback 量測。backend 未計入的硬體延遲（如無線收發、藍牙編碼、DAC 濾波）不會出現在此數字中。
-> - **物理聲學／類比 loopback 延遲**：目前各平台均為**未量測**（Linux 本機已於 PipeWire 臨時 null sink 驗證 `una_device_probe loopback` 數位 monitor 路徑 20/20 次偵測，端到端數位 graph＋ALSA 擷取延遲 p50 **1.14 ms** / max 2.18 ms，證實 onset 偵測工具可用，但尚缺 3.5mm 類比回環線或可外放喇叭→麥克風環境來量測物理 DAC/ADC 延遲）。
+> - 下表「**backend 自報呈現＋排程延遲**」是以 `Play()` 呼叫時間到該起始 dsp frame 經由 backend 時間戳換算的呈現時間（`HostNsOfFrame(startDspFrame) − tCall`）計得，反映**排程延遲＋OS／HAL 自報輸出延遲**，**並非**物理聲學 loopback。backend 未計入的硬體延遲（如無線收發、藍牙編碼、DAC 濾波）不會出現在此數字中。
+> - **物理聲學 Loopback 延遲（三大平台 20/20 次外放實測）**：已在 **iPhone 11**（iOS 26.5 內建喇叭 → 內建麥克風）、**Android Pixel 7a**（內建喇叭 → 內建麥克風）與 **Linux**（桌上喇叭 ALCS1200A → Logitech `HD Webcam C510` `hw:3,0`）使用 10 ms 2 kHz Hann 包絡短音＋24-sample（0.5 ms @ 48 kHz）正交匹配濾波器完成 20/20 次起音偵測，並以兩種口徑呈現：
+>   1. **扣除輸入端已回報緩衝後之物理聲學延遲**：
+>      - **iOS（iPhone 11）**：使用 `AVAudioSessionCategoryPlayAndRecord | DefaultToSpeaker` 搭配 `AVAudioSessionModeMeasurement`，以獨立 RemoteIO Input callback 之 `mHostTime`（`mach_absolute_time`）減去 `AVAudioSession.inputLatency`（`0.60 ms`）、樣本在 buffer 內位置與濾波器半窗 `kWin/2`（0.25 ms），總扣除約 `3.76–5.21 ms`（註：`ModeMeasurement` 會關閉部分系統喇叭後處理 DSP，使 CoreAudio 輸出延遲低於純播放預設 `CategoryPlayback`）。
+>      - **Android（Pixel 7a）**：以 AAudio LowLatency Input `AAudioStream_getTimestamp(CLOCK_MONOTONIC)` 直接回推樣本進入輸入 HAL 的硬體時刻（扣除約 `6.4–7.2 ms` 輸入 HAL 緩衝）。
+>      - **Linux**：扣除 ALSA capture ring 內樣本位置、`snd_pcm_delay()` 與濾波器半窗 `kWin/2`（0.25 ms），總扣除約 `0.71–0.98 ms`（未含 USB 麥克風 UAC 硬體緩衝與約 1–2 ms 空氣傳播）。
+>   2. **同路徑 UNAudio vs Unity `AudioSource` 精確差值（`Unity − UNAudio`）**：兩者在完全相同的喇叭、空氣路徑、麥克風與擷取管線下連續實測各 20 次，**所有麥克風／USB／ADC／空氣傳播的固定偏移相減後 100% 抵銷**，直接測出真實播放端差距。
 > - 「**DLL 步進誤差 p99**」是對經過二階 DLL（穩態頻寬 0.4 Hz）平滑後的 `AudibleTime` 每 10 ms（或每幀）取樣之相鄰步進誤差，**不是**原始 callback 間隔抖動；對照組 Unity `AudioSource` 的 `dspTime`/`timeSamples` 則是 FMOD buffer 邊界跳動的原始階梯值（兩者非同一種量測口徑，比較意義在於音遊能否直接以該值驅動高幀率譜面而不額外外推）。
-> - **可重現工具**：測試素材可由 `Native~/Tests/gen_bench_fixtures.sh` 重建，Linux PipeWire／ALSA 回歸由 `Native~/Tests/test_linux_pipewire.sh` 執行，Unity 對照腳本位於 `Samples~/FieldBench/UNAudioFieldBench.cs`。
+> - **可重現工具**：測試素材可由 `Native~/Tests/gen_bench_fixtures.sh` 重建，Linux PipeWire／ALSA 7 項回歸由 `Native~/Tests/test_linux_pipewire.sh` 執行，Unity 對照與物理聲學腳本位於 `Samples~/FieldBench/`（`UNAudioFieldBench.cs`、`UNAudioAcousticBench.cs`，已登記於 `package.json`）。
 
 **WASAPI**（Logitech G535 USB 無線耳機，`una_device_probe`，3 秒）：
 
@@ -46,9 +51,30 @@
 | PipeWire 預設（256f，60 秒無負載，v2） | 256 frames（5.33 ms） | 15.96 ms | 18.09 ms（20.61 ms） | -8.5 ppm / 0.0018 ms | 0 / 未計數（v2 尚無 xrun 欄位） |
 | PipeWire 低延遲（128f，15 秒無負載，v2） | 128 frames（2.67 ms） | 13.31 ms | 15.51 ms（15.74 ms） | -8.1 ppm / 0.0012 ms | 0 / 未計數（v2 尚無 xrun 欄位） |
 | ALSA 退回（`pipewire-alsa` 256f，15 秒無負載，v2） | 256 frames（5.33 ms） | 31.98 ms | 34.09 ms（37.09 ms） | -9.7 ppm / 0.0018 ms | 0 / 未計數（v2 尚無 xrun 欄位） |
-| PipeWire 數位 Monitor Loopback（臨時 null sink，20 次） | 256f 播 / 128f 錄 | 0.00 ms（合成 sink） | 數位 loopback p50 **1.14 ms**（min 0.89 / max 2.18 ms） | — | 20/20 次偵測（物理類比／聲學 loopback 未量測） |
 
 同機 Unity Standalone Player 對照（無負載）：UNAudio（PipeWire）自報呈現＋排程 p50 **18.77 ms**、DLL 平滑後 `AudibleTime` 步進誤差 p99 **0.0034 ms**、64 聲道主執行緒提交耗時 **0.035 ms**；Unity 內建 `AudioSource`（FMOD 1024×4 = 85.33 ms ring）`OnAudioFilterRead`＋剩餘 ring 下界 **≥75.08 ms**、原始 `timeSamples` 階梯步進誤差 p99 **16.69 ms**（`dspTime` 於 601 幀中停滯 132 幀）。
+
+**物理聲學 Loopback 實測對照**（10 ms 2 kHz Hann 短音，20/20 次偵測，含輸入端緩衝扣除說明與同路徑 UNAudio vs Unity `AudioSource` 差值）：
+
+| 平台與聲學路徑 | 測試對象與模式 | Backend 自報／FMOD ring 估計 | 原始往返 p50（未扣錄音） | 已扣錄音緩衝 p50 | **物理聲學 p50（min–max）** | 同路徑差值（Unity − UNAudio） |
+|---|---|---|---|---|---|---|
+| **Linux 桌機喇叭 → C510 `hw:3,0`**（ALCS1200A，ALSA 錄音 period 48f=1.0ms / buf 192f） | 原生 PipeWire 128f | 4.47 ms | 21.90 ms | −0.73 ms（ALSA ring + 濾波半窗） | **21.15 ms**（17.89–24.48） | — |
+| Linux 桌機喇叭 → C510 `hw:3,0` | 原生 PipeWire 256f | 7.09 ms | 24.93 ms | −0.90 ms | **24.48 ms**（17.66–27.45） | — |
+| Linux 桌機喇叭 → C510 `hw:3,0` | 原生 ALSA 退回（`pipewire-alsa` 256f） | 24.78 ms | 40.57 ms | −0.71 ms | **39.84 ms**（34.80–42.10） | 比 PipeWire 256f 慢 +15.36 ms |
+| Linux Unity Player 同路徑 | **UNAudio（PipeWire 256f）** | 8.56 ms | 24.82 ms | −0.98 ms | **23.93 ms**（17.22–26.91） | 基準 |
+| Linux Unity Player 同路徑 | Unity `AudioSource`（FMOD 1024×4） | 77.39 ms（ring 估計） | 90.79 ms | −0.96 ms | **89.52 ms**（81.92–96.78） | **+65.59 ms（UNAudio 快 3.74×）** |
+| **Android Pixel 7a 內建喇叭 → 內建麥克風**（AAudio LowLatency Input 96f） | 原生 UNAudio（AAudio MMAP 96f） | 14.21 ms | 33.43 ms | −7.23 ms（AAudio Input `getTimestamp` HAL 扣除） | **26.23 ms**（24.94–26.50） | — |
+| Pixel 7a Unity IL2CPP APK 同路徑 | **UNAudio（AAudio MMAP 96f）** | 14.05 ms | 31.54 ms | −6.41 ms（AAudio Input HAL 扣除） | **25.25 ms**（24.39–26.78） | 基準 |
+| Pixel 7a Unity IL2CPP APK 同路徑 | Unity `AudioSource`（BestLatency 256×4） | 22.67 ms（ring 估計） | 109.91 ms | −6.81 ms（AAudio Input HAL 扣除） | **103.80 ms**（94.43–108.29） | **+78.54 ms（UNAudio 快 4.11×）** |
+| **iOS iPhone 11 內建喇叭 → 內建麥克風**（RemoteIO Input `ModeMeasurement`，`in_lat 0.60 ms`） | 原生 UNAudio（RemoteIO 64f = 1.33 ms） | 6.51 ms | 12.49 ms | −3.78 ms（`mHostTime` + `inputLatency`） | **8.57 ms**（8.15–9.57） | 64f 比 128f 再快 2.34 ms |
+| iPhone 11 內建喇叭 → 內建麥克風 | 原生 UNAudio（RemoteIO 128f = 2.67 ms） | 8.68 ms | 14.61 ms | −3.76 ms（`mHostTime` + `inputLatency`） | **10.91 ms**（9.65–11.84） | — |
+| iPhone 11 Unity IL2CPP App 同路徑 | **UNAudio（RemoteIO 48 kHz 128f）** | 8.70 ms | 14.66 ms | −3.92 ms（`mHostTime` + `inputLatency`） | **10.75 ms**（9.40–11.99） | 基準 |
+| iPhone 11 Unity IL2CPP App 同路徑 | Unity `AudioSource`（FMOD 預設 24 kHz 1024×4） | 164.68 ms（ring 估計） | 183.08 ms | −5.21 ms（`mHostTime` + `inputLatency`） | **177.88 ms**（143.17–183.16） | **+167.12 ms（UNAudio 快 16.55×）** |
+
+> 物理聲學實測揭示了單看軟體自報看不見的關鍵事實：
+> - **iPhone 11（iOS 26.5）次 10 ms 真實聲學反應**：在 `AVAudioSessionModeMeasurement` 下，UNAudio RemoteIO 64f 實測物理聲學延遲僅 **8.57 ms**（128f 為 **10.91 ms**，Unity App 內 UNAudio 為 **10.75 ms**），僅比 CoreAudio 自報值多約 **+2.1–2.2 ms**（喇叭單體＋空氣＋麥克風 ADC），且 128f→64f 縮短 2.34 ms 與自報差值 2.17 ms 高度一致；同路徑下 Unity 預設 `AudioSource`（FMOD 24 kHz 1024×4）實測高達 **177.88 ms**，UNAudio 真實聲學延遲快 **167.12 ms（16.55×）**。（註：純播放未開 `ModeMeasurement` 時，iOS 系統喇叭 DSP 會另增約 6–7 ms，對應下方 60 秒純播放自報 14.29–15.70 ms。）
+> - **Pixel 7a Unity `AudioSource` 隱藏 AudioFlinger 延遲**：即使 Unity Audio 已設定為 `BestLatency`（256×4 = 21.33 ms ring），實際物理聲學延遲高達 **103.80 ms**（比 FMOD ring 估計值多出 **+81.1 ms** 的未回報非 MMAP AudioFlinger／喇叭 HAL 延遲）；而走 AAudio MMAP 的 UNAudio 在同一支手機、同一條麥克風路徑下實測僅 **25.25 ms**，真實聲學延遲快 **78.54 ms（4.11×）**。
+> - **硬體端固定偏移**：UNAudio 物理聲學值比 backend 自報多出的固定硬體偏移依裝置而異（iPhone 11 `ModeMeasurement` 約 +2.1–2.2 ms；Pixel 7a 約 +11.2–12.0 ms 屬喇叭 DSP／放大器與麥克風 ADC；Linux 桌上喇叭＋USB C510 約 +15.4–17.4 ms 屬 USB 麥克風 UAC 緩衝＋桌機喇叭 DAC 與約 1–2 ms 空氣傳播）。因此音遊仍須提供使用者偏移校準；但在完全抵銷錄音端的同路徑比較下，UNAudio 的真實播放延遲優勢在 iOS、Android、Linux 三大平台皆為壓倒性（3.74×–16.55×）。
 
 **CoreAudio（macOS M4 與 iOS 實機 iPhone 11）**：
 
@@ -75,12 +101,14 @@ iPhone 11 實機 Unity 6000.3 IL2CPP App 對照：UNAudio（48 kHz RemoteIO 128f
 
 **30 分鐘 CPU 負載長時 Soak（API v3，實測 `una_stats.device_xruns`）**（`UNAUDIO_PROBE_SILENT=1` 靜音輸出但完整執行串流解碼、重取樣、多聲道混音、每 250 ms 疊播 SFX 與真實硬體時鐘）：
 
-| 裝置與負載條件 | 時長與並發負載 | Callbacks | `device_xruns` (v3) | Starved / Dropped | 穩態漂移 / DLL 步進 p99 / Disc | 音訊 CPU | 記憶體（VmRSS） |
+| 裝置與負載條件 | 時長與並發負載 | Callbacks | `device_xruns` (v3) | Starved / Dropped | 穩態漂移 / DLL 步進 p99 / Disc | 音訊 CPU | 記憶體（VmRSS） / 自檢狀態 |
 |---|---|---|---|---|---|---|---|
-| **Android 實機 Pixel 7a**（Tensor G2、AAudio MMAP 96f = 2.0 ms、RT 排程、背景 2× busy CPU workers，loadavg 3.99–5.35） | 30.0 分鐘（1,800 s），1 串流 BGM + 16 常駐 + 7,199 次 SFX | **900,878** | **0** | **0 / 0** | **0.0 ppm** / 0.0582 ms / **0**（0 倒退） | avg **1.585%** / peak 24.01% | 43.3 → 46.7 MB（+3.4 MB 為 probe 自身 `ClockSample` 向量記錄） |
-| **Linux 本機 G535 USB**（5950X、PipeWire 256f→中段圖切換、**非 RT `TS nice 0`**、背景 12× sha256 CPU workers，loadavg 峰值 **16.57**） | 30.0 分鐘（1,800 s），1 串流 BGM + 32 常駐 + 7,199 次 SFX | **533,975** | **4**（0.00075%） | **0 / 0** | **-50.4 ppm** / 0.0161 ms / **2**（0 倒退） | avg **0.543%** / peak 101.93% | **79,628 → 79,628 kB（+0 kB）** |
+| **Android 實機 Pixel 7a**（Tensor G2、AAudio MMAP 96f = 2.0 ms、RT 排程、背景 2× busy CPU workers，loadavg 3.99–5.35） | 30.0 分鐘（1,800 s），1 串流 BGM + 16 常駐 + 7,199 次 SFX | **900,878** | **0** | **0 / 0** | **0.0 ppm** / 0.0582 ms / **0**（0 倒退） | avg **1.585%** / peak 24.01% | 43.3 → 46.7 MB（+3.4 MB 為 probe 自身 `ClockSample` 向量）｜**`FIELD BENCH OK`（0 failed）** |
+| **Linux 本機共享桌面（未鎖定單一 graph）**（5950X、初始 G535 48 kHz/256f，中段因桌面並行 `FreeRDP` 44.1 kHz 串流將 G535 PipeWire graph 切為 44.1 kHz/128f、`live_latency_frames=165`、**非 RT `TS nice 0`**、12× sha256 workers，loadavg 峰值 **16.57**） | 30.0 分鐘（1,800 s），1 串流 BGM + 32 常駐 + 7,199 次 SFX | **533,975** | **4**（0.00075%） | **0 / 0** | **-50.4 ppm** / 0.0161 ms / **2**（0 倒退） | avg **0.543%** / peak 101.93% | **79,628 → 79,628 kB（+0 kB）**｜**`FIELD BENCH FAILED`（2 failed：xruns=4、disc=2）** |
 
-> 兩組 30 分鐘對照直接呈現了即時排程的差異：具備 RT 排程的 Android AAudio（Pixel 7a）在 2.0 ms 極短 burst 與 CPU 負載下連續 900,878 次 callback 達成 **0 xrun / 0 starved / 0.0 ppm**；未啟用 `rtkit`（`ulimit -r = 0`）的 Linux 桌面在背景 12 執行緒壓力推升至 loadavg 14–16 且 PipeWire graph quantum 縮短時，於普通 `TS nice 0` 排程下出現 4 次被 `una_stats.device_xruns` 實測捕捉的 xrun（0 starved、0 dropped、0 kB 記憶體洩漏）。因此 Linux 實戰部署建議啟用 `rtkit` 或授予 `rtprio` 額度。
+> 兩組 30 分鐘對照結果：
+> - **Android 實機 Pixel 7a** 在 2.0 ms（96f）極短 burst 與背景 CPU 壓力下連續 900,878 次 callback 完整通過自檢（**`FIELD BENCH OK`：0 xrun / 0 starved / 0 steady discontinuities / 0.0 ppm**）。
+> - **Linux 共享桌面 30 分鐘紀錄未通過自檢（`FIELD BENCH FAILED`，2 failed：`device_xruns=4`、`discontinuities=2`）**：事後以 `pw-top` 確認，同一台共享桌面上的 `FreeRDP`（`S16LE 2 44100`）會將 G535 PipeWire graph 時鐘從 `48 kHz / 256`（187.5 cb/s）切換為 `44.1 kHz / 128`（344.5 cb/s、`live_latency_frames=165`），且環境未啟用 `rtkit`（`ulimit -r = 0`，`TS nice 0`），12-worker CPU 壓力推升至 loadavg 14–16 後於 840–1080 秒出現 4 次 xrun 與 2 次 discontinuity（0 starved、0 dropped、VmRSS 零成長）。因共享桌面受 `FreeRDP` 干擾且實戰主力為 Android／iOS 實機，Linux 30 分鐘紀錄在此誠實標註為 **FAILED**；若於 Linux 部署音遊，建議啟用 `rtkit`／`rtprio` 並於無其他 44.1 kHz 音訊客戶端干擾的環境重測。
 
 **120 秒實戰音軌解碼速度**（48 kHz Int16 目標，`una_device_probe field`，含 44.1→48 kHz 重取樣）：
 
