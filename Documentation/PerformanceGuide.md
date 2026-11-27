@@ -43,7 +43,16 @@
 
 同機 Unity Standalone Player 對照：UNAudio（PipeWire）首音 p50 **18.77 ms**、時鐘 jitter p99 **0.0034 ms**、64 聲道主執行緒耗時 **0.035 ms**；Unity 內建 `AudioSource`（FMOD 1024×4 = 85.33 ms ring）首音估計 **≥75.08 ms**、jitter p99 **16.69 ms**（`dspTime` 於 601 幀中停滯 132 幀）。
 
-**CoreAudio**（Mac mini M4 內建輸出，`una_device_probe field` 15 秒）：64-frame buffer，輸出延遲 **7.40 ms**，首音 p50 **7.85 ms**（max 8.72 ms），漂移 +4.3 ppm，jitter p99 0.0001 ms，0 starved。iOS 26.3 模擬器（RemoteIO 128f，30 秒）：首音 p50 **19.71 ms**，漂移 +2.0 ppm，0 starved。
+**CoreAudio（macOS M4 與 iOS 實機 iPhone 11）**：
+
+| 裝置與模式 | Period | 輸出延遲（live） | 首音延遲 p50（max） | 長時漂移 / Jitter p99 | Starved / CPU avg |
+|---|---|---|---|---|---|
+| macOS M4 內建輸出（AUHAL，15 秒） | 64 frames（1.33 ms） | 7.40 ms | 7.85 ms（8.72 ms） | +4.3 ppm / 0.0001 ms | 0 / 0.103% |
+| iPhone 11 實機（RemoteIO 預設 128f，60 秒） | 128 frames（2.67 ms） | 12.77 ms | 15.70 ms（16.66 ms） | +15.1 ppm / 0.0006 ms | 0 / 0.318% |
+| iPhone 11 實機（RemoteIO 低延遲 64f，15 秒） | 64 frames（1.33 ms） | 11.44 ms | 14.29 ms（14.53 ms） | +16.0 ppm / 0.0007 ms | 0 / 0.560% |
+| iOS 26.3 模擬器（RemoteIO 128f，30 秒） | 128 frames（2.67 ms） | 2.77 ms | 19.71 ms（22.27 ms） | +2.0 ppm / 0.0000 ms | 0 / 0.123% |
+
+iPhone 11 實機 Unity 6000.3 IL2CPP App 對照：UNAudio（48 kHz RemoteIO 128f）首音 p50 **15.73 ms（max 17.12 ms）**、64 聲道主執行緒 **0.062 ms**（音訊 CPU 0.605% avg / 1.355% peak）、20 秒漂移 **+18.4 ppm**、jitter p99 **0.0040 ms**、0 starved；Unity 內建 `AudioSource`（預設 24 kHz 1024×4 = 170.67 ms ring）首音估計 **≥138.12 ms**、64 聲道主執行緒 **0.528 ms**、jitter p99 **26.24 ms**（`dspTime` 於 601 幀中停滯 366 幀）。
 
 **Android 實機（Google Pixel 7a，Tensor G2，Android 17 / API 37）**：
 
@@ -59,24 +68,24 @@
 
 **120 秒實戰音軌解碼速度**（48 kHz Int16 目標，`una_device_probe field`，含 44.1→48 kHz 重取樣）：
 
-| 格式（120 秒立體聲） | 檔案大小 | Linux（5950X） | macOS（M4） | Pixel 7a（Tensor G2） |
-|---|---|---|---|---|
-| OGG Vorbis 48 kHz | 742 KB | 92.0 ms（**1304× RT**，Ready 1.08 ms） | 92.3 ms（**1301× RT**） | 389.5 ms（**308× RT**，Ready 7.2 ms） |
-| OGG Vorbis 44.1→48 kHz | 757 KB | 148.3 ms（**809× RT**） | 83.1 ms（**1444× RT**） | 389.8 ms（**308× RT**） |
-| MP3 44.1→48 kHz | 2.75 MB | 149.5 ms（**803× RT**） | 79.1 ms（**1517× RT**） | 356.1 ms（**337× RT**，Ready 1.1 ms） |
-| FLAC 48 kHz | 4.14 MB | 68.2 ms（**1761× RT**） | 63.2 ms（**1899× RT**） | 196.0 ms（**612× RT**） |
-| WAV 48 kHz | 22.0 MB | 19.5 ms（**6143× RT**） | 12.4 ms（**9698× RT**） | 58.6 ms（**2048× RT**） |
+| 格式（120 秒立體聲） | 檔案大小 | Linux（5950X） | macOS（M4） | Pixel 7a（Tensor G2） | iPhone 11（A13 Bionic） |
+|---|---|---|---|---|---|
+| OGG Vorbis 48 kHz | 742 KB | 92.0 ms（**1304× RT**） | 92.3 ms（**1301× RT**） | 389.5 ms（**308× RT**） | 456.0 ms（**263× RT**，Ready 4.4 ms） |
+| OGG Vorbis 44.1→48 kHz | 757 KB | 148.3 ms（**809× RT**） | 83.1 ms（**1444× RT**） | 389.8 ms（**308× RT**） | 668.4 ms（**180× RT**） |
+| MP3 44.1→48 kHz | 2.75 MB | 149.5 ms（**803× RT**） | 79.1 ms（**1517× RT**） | 356.1 ms（**337× RT**） | 550.1 ms（**218× RT**，Ready 2.7 ms） |
+| FLAC 48 kHz | 4.14 MB | 68.2 ms（**1761× RT**） | 63.2 ms（**1899× RT**） | 196.0 ms（**612× RT**） | 272.8 ms（**440× RT**） |
+| WAV 48 kHz | 22.0 MB | 19.5 ms（**6143× RT**） | 12.4 ms（**9698× RT**） | 58.6 ms（**2048× RT**） | 99.9 ms（**1201× RT**） |
 
 **Mixer 吞吐量**（48 kHz、256-frame buffer，`una_bench`，每個 buffer 的混音時間與佔預算的比例）：
 
-| 情境 | Ryzen 9 5950X SSE2，64 voices | 同左，256 voices | Apple M4 NEON，64 voices | Pixel 7a Tensor G2 NEON，64 voices | Pixel 7a，256 voices |
-|---|---|---|---|---|---|
-| 立體聲 int16，1:1 fast path | 11.3 µs（0.21%） | 42.1 µs（0.79%） | 17.0 µs（0.32%） | 39.7 µs（0.74%） | 124.6 µs（2.34%） |
-| 單聲道 int16，1:1 fast path | 9.1 µs（0.17%） | 32.6 µs（0.61%） | 10.3 µs（0.19%） | 22.8 µs（0.43%） | 55.6 µs（1.04%） |
-| 變速 pitch 1.37（cubic 內插） | 35.3 µs（0.66%） | 133.8 µs（2.51%） | 32.0 µs（0.60%） | 70.6 µs（1.32%） | 218.9 µs（4.10%） |
-| 44.1 kHz clip 即時重取樣 | 33.2 µs（0.62%） | 133.1 µs（2.49%） | 22.0 µs（0.41%） | 54.5 µs（1.02%） | 211.5 µs（3.97%） |
+| 情境 | Ryzen 9 5950X SSE2，64v | Apple M4 NEON，64v | iPhone 11 A13 NEON，64v | iPhone 11，256v | Pixel 7a Tensor G2 NEON，64v | Pixel 7a，256v |
+|---|---|---|---|---|---|---|
+| 立體聲 int16，1:1 fast path | 11.3 µs（0.21%） | 17.0 µs（0.32%） | 12.1 µs（0.23%） | 52.0 µs（0.98%） | 39.7 µs（0.74%） | 124.6 µs（2.34%） |
+| 單聲道 int16，1:1 fast path | 9.1 µs（0.17%） | 10.3 µs（0.19%） | 10.9 µs（0.21%） | 40.6 µs（0.76%） | 22.8 µs（0.43%） | 55.6 µs（1.04%） |
+| 變速 pitch 1.37（cubic 內插） | 35.3 µs（0.66%） | 32.0 µs（0.60%） | 45.4 µs（0.85%） | 171.0 µs（3.21%） | 70.6 µs（1.32%） | 218.9 µs（4.10%） |
+| 44.1 kHz clip 即時重取樣 | 33.2 µs（0.62%） | 22.0 µs（0.41%） | 40.7 µs（0.76%） | 162.2 µs（3.04%） | 54.5 µs（1.02%） | 211.5 µs（3.97%） |
 
-Decode 模式載入 60 秒、44.1 kHz 的 clip 並重取樣到 48 kHz：Ryzen 9 5950X SSE2 為 49.6 ms（1210× RT），M4 為 20.8 ms（2888× RT），Pixel 7a NEON 為 171–179 ms（336–350× RT）。
+Decode 模式載入 60 秒、44.1 kHz 的 clip 並重取樣到 48 kHz：Ryzen 9 5950X SSE2 為 49.6 ms（1210× RT），M4 為 20.8 ms（2888× RT），Pixel 7a NEON 為 171–179 ms（336–350× RT），iPhone 11 A13 NEON 為 176–194 ms（309–341× RT）。
 
 每個 voice 在 x64 fast path 約 0.7–0.9 ns / frame（立體聲）、Pixel 7a ARM64 約 2.4 ns / frame。fast path 的條件是「clip 取樣率 = 裝置取樣率、pitch = 1、位置沒有小數」，這就是預設在解碼時重取樣的原因。
 

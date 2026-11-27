@@ -10,7 +10,7 @@ UNAudio 繞過 Unity 內建音訊，直接用各平台最低延遲的輸出 API 
 - **精準時間**：每個 callback 的「播放時間戳」經 delay-locked loop 平滑，`voice.Time` 回報已扣除輸出延遲、在 callback 之間連續前進且單調的播放位置。
 - **C# 完全可控**：clip / voice handle、16 條 bus、master、事件（開始、結束、loop、資料不足、串流錯誤）都在主執行緒回呼；資產可以設成 preload，引擎啟動後自動載入。
 
-> 狀態：2.1.0（開發分支含 Linux PipeWire 後端與跨平台實測）。已在 Windows、Linux 實機（PipeWire 1.6.9 / ALSA + Unity 6 Editor 與 Linux Standalone Player）、Android 實機（Google Pixel 7a，AAudio MMAP LowLatency + Unity IL2CPP APK）、Waydroid（Android 13，x86_64 與 arm64 轉譯 + Unity APK）、macOS（M4，arm64 / Rosetta）與 iOS 模擬器（原生 + Unity IL2CPP App）完成解碼與低延遲實測；iOS 實機（`iphoneos` arm64 原生與 Unity Xcode 專案）已編譯連結通過，待裝置簽章部署實測，見 [平台相容性](Documentation/PlatformCompatibility.md)。
+> 狀態：2.1.0（開發分支含 Linux PipeWire 後端與全平台實機實測）。已在 Windows、Linux 實機（PipeWire 1.6.9 / ALSA + Unity 6 Editor 與 Linux Standalone Player）、Android 實機（Google Pixel 7a，AAudio MMAP LowLatency + Unity IL2CPP APK）、Waydroid（Android 13，x86_64 與 arm64 轉譯 + Unity APK）、macOS（M4，arm64 / Rosetta）、iOS 模擬器（原生 + Unity IL2CPP App）與 **iOS 實機（iPhone 11，A13 Bionic，iOS 26.5，CoreAudio RemoteIO 60 秒實測 + Unity IL2CPP App）**全數完成解碼與低延遲實測，見 [平台相容性](Documentation/PlatformCompatibility.md)。
 
 ## 安裝
 
@@ -111,12 +111,12 @@ hitClip.PlayScheduled(beatDsp);
 
 48 kHz、256-frame buffer（預算 5333 µs），`una_bench`（`Native~/Tests/bench_mixer.cpp`）每個 buffer 的混音時間：
 
-| 情境 | Ryzen 9 5950X（Linux SSE2）64 voices | 同左 256 voices | Apple M4（NEON）64 voices | Pixel 7a Tensor G2（NEON）64 voices |
+| 情境 | Ryzen 9 5950X（Linux SSE2）64 voices | Apple M4（NEON）64 voices | iPhone 11 A13（NEON）64 voices | Pixel 7a Tensor G2（NEON）64 voices |
 |---|---|---|---|---|
-| 立體聲 int16，1:1 fast path | 11.3 µs（0.21%） | 42.1 µs（0.79%） | 17.0 µs（0.32%） | 39.7 µs（0.74%） |
-| 單聲道 int16，1:1 fast path | 9.1 µs（0.17%） | 32.6 µs（0.61%） | 10.3 µs（0.19%） | 22.8 µs（0.43%） |
-| 變速 pitch 1.37（cubic 內插） | 35.3 µs（0.66%） | 133.8 µs（2.51%） | 32.0 µs（0.60%） | 70.6 µs（1.32%） |
-| 44.1 kHz clip 即時重取樣 | 33.2 µs（0.62%） | 133.1 µs（2.49%） | 22.0 µs（0.41%） | 54.5 µs（1.02%） |
+| 立體聲 int16，1:1 fast path | 11.3 µs（0.21%） | 17.0 µs（0.32%） | 12.1 µs（0.23%） | 39.7 µs（0.74%） |
+| 單聲道 int16，1:1 fast path | 9.1 µs（0.17%） | 10.3 µs（0.19%） | 10.9 µs（0.21%） | 22.8 µs（0.43%） |
+| 變速 pitch 1.37（cubic 內插） | 35.3 µs（0.66%） | 32.0 µs（0.60%） | 45.4 µs（0.85%） | 70.6 µs（1.32%） |
+| 44.1 kHz clip 即時重取樣 | 33.2 µs（0.62%） | 22.0 µs（0.41%） | 40.7 µs（0.76%） | 54.5 µs（1.02%） |
 
 x64 上 SIMD 版本比純量版本（`UNAUDIO_SIMD=OFF`）快：64 voices 時 1:1 約 1.6–1.9 倍、cubic 與即時重取樣約 2 倍；256 voices 的立體聲 1:1 只快 1.2 倍，那裡主要受記憶體頻寬限制。
 
@@ -147,8 +147,8 @@ cmake -S Native~ -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHI
 
 ## 測試
 
-- Native：`Native~/Tests`，93 個 gtest，涵蓋解碼（Vorbis 對照 libvorbis，MP3 / FLAC 對照 ffmpeg）、樣本精準 seek、SIMD 與純量結果一致、重取樣、時鐘 DLL、樣本精準排程、串流與串流錯誤、壓力測試與 review 找到的問題的回歸測試。已在 Windows、Linux（Release、ASan + UBSan、TSan 皆 93/93 全過，0 sanitizer 問題）、macOS（arm64 / x86_64）、iOS 模擬器、Waydroid（x86_64 與 arm64 轉譯）與 Android 實機（Pixel 7a）全數通過。
-- Unity：`Tests/Editor`，32 個 EditMode 測試，包含「匯入 → 建 AssetBundle → 刪除原始資產 → 從 bundle 載入 → 解碼 → 樣本精準播放」的完整流程、bundle 裡的純 `.bytes` TextAsset、`LoadFile` 讀獨立檔案、MP3 / FLAC 匯入與播放、preload 與串流錯誤事件。已在 Windows、macOS、Linux Unity 6000.3 全部通過，並於 Linux Standalone Player、Android Pixel 7a、Waydroid 與 iOS 模擬器驗證 AssetBundle 直取壓縮音訊（0 B managed GC）。在專案的 `Packages/manifest.json` 加上 `"testables": ["com.lask3802.unaudio"]` 後用 Test Runner 執行。
+- Native：`Native~/Tests`，93 個 gtest，涵蓋解碼（Vorbis 對照 libvorbis，MP3 / FLAC 對照 ffmpeg）、樣本精準 seek、SIMD 與純量結果一致、重取樣、時鐘 DLL、樣本精準排程、串流與串流錯誤、壓力測試與 review 找到的問題的回歸測試。已在 Windows、Linux（Release、ASan + UBSan、TSan 皆 93/93 全過，0 sanitizer 問題）、macOS（arm64 / x86_64）、iOS 模擬器與實機（iPhone 11）、Waydroid（x86_64 與 arm64 轉譯）與 Android 實機（Pixel 7a）全數通過。
+- Unity：`Tests/Editor`，32 個 EditMode 測試，包含「匯入 → 建 AssetBundle → 刪除原始資產 → 從 bundle 載入 → 解碼 → 樣本精準播放」的完整流程、bundle 裡的純 `.bytes` TextAsset、`LoadFile` 讀獨立檔案、MP3 / FLAC 匯入與播放、preload 與串流錯誤事件。已在 Windows、macOS、Linux Unity 6000.3 全部通過，並於 Linux Standalone Player、Android Pixel 7a、Waydroid、iOS 模擬器與 iOS 實機（iPhone 11）驗證 AssetBundle 直取壓縮音訊（0 B managed GC）。在專案的 `Packages/manifest.json` 加上 `"testables": ["com.lask3802.unaudio"]` 後用 Test Runner 執行。
 
 ## 文件
 

@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Verified
 
-- Real hardware field benchmarks on Linux x64 (PipeWire 1.6.9 15.96 ms @ 256f / 13.31 ms @ 128f, ALSA fallback 31.98 ms, Unity 6000.3 EditMode 32/32 + Standalone Player), Android Pixel 7a (AAudio MMAP LowLatency burst 96, 13.64 ms first-sound, 0 xruns over 60 s, OpenSL ES fallback, Unity IL2CPP APK), Waydroid Android 13 (x86_64 & arm64 93/93 gtest + 30 s AAudio + Unity IL2CPP APK), macOS M4 (7.40 ms CoreAudio), and iOS Simulator (26.3 native + 18.3 Unity IL2CPP App). iOS device (`arm64`) native and Unity Xcode builds compile & link cleanly.
+- Real hardware field benchmarks across all 5 target environments: Linux x64 (PipeWire 1.6.9 15.96 ms @ 256f / 13.31 ms @ 128f, ALSA fallback 31.98 ms, Release/ASan/TSan 93/93, Unity 6000.3 EditMode 32/32 + Standalone Player), Android Pixel 7a (AAudio MMAP LowLatency burst 96, 13.64 ms first-sound, 0 xruns over 60 s, OpenSL ES fallback, Unity IL2CPP APK), Waydroid Android 13 (x86_64 & arm64 93/93 gtest + 30 s AAudio + Unity IL2CPP APK), macOS M4 (7.40 ms CoreAudio), iOS Simulator (26.3 native + 18.3 Unity IL2CPP App), and iOS physical device iPhone 11 (A13 Bionic, iOS 26.5: 93/93 gtest, RemoteIO 128f 12.77 ms / 15.70 ms first-sound over 60 s with 0 starved, 64f 11.44 ms / 14.29 ms first-sound, suspend/resume, and Unity IL2CPP App with 0 B managed GC).
 
 ## [2.1.0] - 2026-10-24
 
