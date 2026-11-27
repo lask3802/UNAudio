@@ -242,9 +242,9 @@ UNA_API int32_t  una_probe(const void* data, int64_t size, una_clip_info* out);
  *
  * Archives: UnityFS, uncompressed, LZ4 or LZMA (an LZMA bundle has no random
  * access: reading a clip unpacks everything stored before it). Not
- * supported: encrypted bundles, serialized file formats other than 22
- * (Unity 2020.1 - 6000.x). Bundle handles do not need the engine; they are
- * all closed by una_shutdown. */
+ * supported: encrypted bundles, serialized file formats other than 22 (the
+ * one Unity 6000.3 writes, and the only one tested). Bundle handles do not
+ * need the engine; they are all closed by una_shutdown. */
 
 typedef struct una_bundle_clip_info {
     int32_t channels;

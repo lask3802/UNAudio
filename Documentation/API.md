@@ -123,7 +123,7 @@
 | `Task<UNAudioClip> LoadClipAsync(name, options)` | 等到 clip 可以播放 |
 | `Dispose()` | 關檔。載入中的 clip 會讀完；已載入的 clip 不受影響。引擎 `Shutdown` 也會關閉所有 bundle |
 
-支援未壓縮、LZ4、LZMA 的 UnityFS bundle（serialized file 格式 22，也就是 Unity 2020.1 到 6000.x；有沒有 type tree 都可以）。不支援加密的 bundle。
+支援未壓縮、LZ4、LZMA 的 UnityFS bundle，有沒有 type tree 都可以；只接受 serialized file 格式 22。**實際測過的只有 Unity 6000.3.21f1 打的 bundle**；格式 22 是 Unity 2020 起使用的版本號，較舊版本的 Unity 打出來的 bundle 能不能讀沒有驗證。不支援加密的 bundle。
 
 ## UNAudioAssetBundles（static）
 

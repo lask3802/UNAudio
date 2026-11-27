@@ -5,8 +5,9 @@
 // without the bundle being loaded by AssetBundle.LoadFromFile, and without Unity's audio.
 //
 // Supported: UnityFS format 6-8, blocks stored raw, LZ4/LZ4HC (ChunkBasedCompression) or
-// LZMA (the BuildAssetBundleOptions.None default), serialized file format 22 (Unity
-// 2020.1 - 6000.x), with or without type trees. Not supported: encrypted archives
+// LZMA (the BuildAssetBundleOptions.None default), serialized file format 22, with or
+// without type trees. Tested with bundles built by Unity 6000.3.21f1 only: format 22 has
+// been in use since Unity 2020, but older editors' bundles are unverified. Not supported: encrypted archives
 // (Unity China), big-endian targets, UnityWeb/UnityRaw archives.
 
 #include <cstddef>

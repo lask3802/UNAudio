@@ -684,6 +684,37 @@ std::vector<uint8_t> ClipObject(const std::string& name) {
     return o;
 }
 
+// A UnityFS archive around one serialized file: a single block stored raw, directory right
+// after the header.
+std::vector<uint8_t> Archive(const std::vector<uint8_t>& serialized) {
+    std::vector<uint8_t> info(16, 0);
+    PutBE32(info, 1);
+    PutBE32(info, uint32_t(serialized.size()));
+    PutBE32(info, uint32_t(serialized.size()));
+    info.push_back(0);
+    info.push_back(0);                      // block flags: stored
+    PutBE32(info, 1);
+    PutBE64(info, 0);
+    PutBE64(info, serialized.size());
+    PutBE32(info, 4);                       // a serialized file
+    const char node[] = "CAB-x";
+    info.insert(info.end(), node, node + sizeof(node));
+    std::vector<uint8_t> file;
+    const char magic[] = "UnityFS";
+    file.insert(file.end(), magic, magic + sizeof(magic));
+    PutBE32(file, 6);
+    const char player[] = "5.x.x", engine[] = "6000.3.21f1";
+    file.insert(file.end(), player, player + sizeof(player));
+    file.insert(file.end(), engine, engine + sizeof(engine));
+    PutBE64(file, file.size() + 20 + info.size() + serialized.size());
+    PutBE32(file, uint32_t(info.size()));
+    PutBE32(file, uint32_t(info.size()));
+    PutBE32(file, 0);
+    file.insert(file.end(), info.begin(), info.end());
+    file.insert(file.end(), serialized.begin(), serialized.end());
+    return file;
+}
+
 int Open(const std::vector<uint8_t>& bytes, size_t* clips = nullptr) {
     int rc = 0;
     const auto b = una::UnityBundle::Open(una::OpenMemorySource(bytes.data(), bytes.size(), false), rc);
@@ -767,6 +798,15 @@ TEST(Bundle, HostileFilesAreRefusedAtOnce) {
         two.insert(two.end(), clip.begin(), clip.end());
         EXPECT_EQ(Open(SerializedFile(83, {}, {{7, 0, uint32_t(clip.size())}, {7, clip.size(), uint32_t(clip.size())}}, two)),
                   UNA_E_FORMAT);
+    }
+
+    // 3d. An empty object placed exactly at the end of the archive: there is no block there to
+    //     read from, and nothing to read.
+    {
+        ASSERT_EQ(Open(Archive(SerializedFile(83, {}, {{1, 0, uint32_t(clip.size())}}, clip)), &clips), UNA_OK);
+        EXPECT_EQ(clips, 1u);  // the archive builder is sound
+        EXPECT_EQ(Open(Archive(SerializedFile(83, {}, {{1, clip.size(), 0}}, clip))), UNA_E_FORMAT);
+        EXPECT_EQ(Open(Archive(SerializedFile(83, {}, {{1, 0, uint32_t(clip.size())}, {2, clip.size(), 0}}, clip))), UNA_E_FORMAT);
     }
 
     // 4. 173-byte archives whose only block claims to unpack to 4 GB (LZ4, LZMA): the claim

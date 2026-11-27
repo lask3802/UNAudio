@@ -819,6 +819,7 @@ const UnityBundle::Block* UnityBundle::BlockAt(uint64_t offset) const {
 int UnityBundle::ReadGrowing(uint64_t offset, uint64_t size, std::vector<uint8_t>& out) const {
     if (offset > unpackedTotal_ || size > unpackedTotal_ - offset) return UNA_E_FORMAT;
     if (size > kMaxClipBytes) return UNA_E_OUT_OF_MEMORY;
+    if (size == 0) return UNA_OK;  // also: at the very end of the archive there is no block to look at
     const size_t base = out.size();
     const uint64_t end = offset + size;
     auto fail = [&](int rc) {
@@ -838,7 +839,7 @@ int UnityBundle::ReadGrowing(uint64_t offset, uint64_t size, std::vector<uint8_t
     if (bare_) return readChunks(offset, size) ? UNA_OK : fail(UNA_E_IO);
 
     std::vector<uint8_t> packed, unpacked;
-    for (const Block* b = BlockAt(offset); b != blocks_.data() + blocks_.size() && b->unpackedOffset < end; ++b) {
+    for (const Block* b = BlockAt(offset); b && b != blocks_.data() + blocks_.size() && b->unpackedOffset < end; ++b) {
         const uint64_t from = std::max(offset, b->unpackedOffset);
         const uint64_t to = std::min<uint64_t>(end, b->unpackedOffset + b->unpackedSize);
         const size_t n = static_cast<size_t>(to - from);
@@ -924,7 +925,7 @@ int UnityBundle::ParseSerializedFile(uint64_t base, uint64_t size) {
     h.Skip(4);
     const uint8_t bigEndian = h.U8();
     h.Skip(3);
-    // Format 22 (Unity 2020.1 to 6000.x): 64-bit sizes and offsets follow.
+    // Format 22 (what Unity 6000.3 writes): 64-bit sizes and offsets follow.
     if (version != 22 || bigEndian != 0) return UNA_E_FORMAT;
     const uint32_t metadataSize = h.U32();
     h.U64();  // file size
@@ -998,7 +999,7 @@ int UnityBundle::ParseSerializedFile(uint64_t base, uint64_t size) {
         const bool clip = o.type->classId == kClassAudioClip;
         if (!clip && o.type->classId != kClassAssetBundle) continue;
         if (start > size - dataOffset || o.size > size - dataOffset - start) return UNA_E_FORMAT;
-        if (o.size > (clip ? kMaxClipObjectBytes : kMaxBundleObjectBytes)) return UNA_E_FORMAT;
+        if (o.size == 0 || o.size > (clip ? kMaxClipObjectBytes : kMaxBundleObjectBytes)) return UNA_E_FORMAT;
         o.start = dataOffset + start;
         wanted.push_back(o);
     }

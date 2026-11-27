@@ -50,7 +50,8 @@ MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**�
 **限制**
 
 - **檔案內容不被信任**：bundle 與 bank 裡的每個大小與 offset 都先對照實際存在的壓縮資料再使用。損毀或惡意的檔案回 `UnsupportedFormat`／`IOError`，不會讀寫越界、卡住或一次配置大量記憶體（LZ4 區塊上限 64 MB 且不超過壓縮資料的 255 倍；LZMA 字典上限 256 MB，視窗與輸出緩衝區都隨實際解出的資料成長，一個 LZMA 區塊一次解完所有需要的範圍；物件表只讀 metadata 與 AudioClip／AssetBundle 物件，物件不得重疊、path id 不得重複、名稱上限 4096 bytes；type tree 的走訪有工作量預算）。這些是照兩輪獨立審查做出來的惡意檔案補的，每一項都有對應測試。
-- **不支援**：加密的 bundle（Unity 中國版的加密旗標）、serialized file 格式不是 22 的 bundle（Unity 2019 以前，或之後 Unity 改版本號時）、big-endian 目標、UnityWeb / UnityRaw 封裝、多聲道的 MP3 bank、tracker 格式（mod / xm…）、主機平台專用編碼（XMA、AT9、HEVAG 等）。遇到時載入回 `UnsupportedFormat`，不會當掉。
+- **只測過 Unity 6000.3.21f1 打的 bundle**。讀取器只接受 serialized file 格式 22（Unity 2020 起使用的版本號），其他 Unity 版本打出來的 bundle 沒有驗證。
+- **不支援**：加密的 bundle（Unity 中國版的加密旗標）、serialized file 格式不是 22 的 bundle、big-endian 目標、UnityWeb / UnityRaw 封裝、多聲道的 MP3 bank、tracker 格式（mod / xm…）、主機平台專用編碼（XMA、AT9、HEVAG 等）。遇到時載入回 `UnsupportedFormat`，不會當掉。
 - **LZMA bundle**（`BuildAssetBundleOptions.None` 的預設）沒有隨機存取：讀一個 clip 要解掉排在它前面的全部資料。36 MB 的測試 bundle 中，取一首歌 LZ4 是 2.9 ms，LZMA 是 376.2 ms。
 - **Stream 模式不從磁碟串流**：整份壓縮資料留在 native 記憶體（120 秒 Vorbis 約 3.6 MB），不像 Unity 的 Streaming Load Type 只留約 0.2 MB。
 - **`UNAudioAssetBundles` 走 Unity 檔案系統的那條路**靠「bundle 內部檔名 = `CAB-` + bundle 名稱的 MD4」這個 `BuildPipeline.BuildAssetBundles` 的規則（實測 3 個 bundle 名稱都符合）；Scriptable Build Pipeline / Addressables 打的 bundle **沒有驗證**，不符合時 `CanReadNatively` 回 false。`UNAudioBundle.Open(path)` 不依賴這個規則。
