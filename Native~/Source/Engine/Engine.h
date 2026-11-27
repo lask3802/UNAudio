@@ -254,6 +254,10 @@ public:
     void PostWorkerEvent(int type, uint32_t handle, int64_t value);
     void AddClipMemory(int64_t bytes) { clipMemory_.fetch_add(bytes, std::memory_order_relaxed); }
     int SampleRate() const { return sampleRate_.load(std::memory_order_relaxed); }
+    /// Decoder for whole-clip decodes (una_config.decoder resolved for this platform).
+    DecoderChoice DecodeChoice() const {
+        return platformDecode_.load(std::memory_order_relaxed) ? DecoderChoice::PlatformFirst : DecoderChoice::Software;
+    }
 
     // DeviceCallback (audio thread / device control thread)
     void OnRender(float* out, int frames, int channels, int64_t presentNs) override;
@@ -305,6 +309,7 @@ private:
     std::unique_ptr<AudioDevice> device_;
     DeviceInfo devInfo_{};
     std::atomic<int> sampleRate_{48000};
+    std::atomic<bool> platformDecode_{false};
     int channels_ = 2;
     bool manual_ = false;
     std::atomic<bool> initialized_{false};

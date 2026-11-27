@@ -17,7 +17,8 @@ public:
 
     /// `targetRate` <= 0 keeps the source rate. `sourceFrames`: SourceFrames() of an earlier
     /// open of the same bytes, if known. Returns a una_result code.
-    int Open(const uint8_t* data, size_t size, int targetRate, int64_t sourceFrames = 0);
+    int Open(const uint8_t* data, size_t size, int targetRate, int64_t sourceFrames = 0,
+             DecoderChoice choice = DecoderChoice::Software);
 
     int SourceRate() const { return srcFmt_.sampleRate; }
     int SourceChannels() const { return srcFmt_.channels; }

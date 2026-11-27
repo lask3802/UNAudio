@@ -168,7 +168,9 @@ bool DecodeService::Step(Clip* clip) {
             }
         }
         auto pipe = std::make_unique<DecodePipeline>();
-        const int rc = pipe->Open(clip->src, clip->srcSize, clip->targetRate);
+        const int rc = clip->mode == UNA_LOAD_STREAM
+                           ? pipe->Open(clip->src, clip->srcSize, clip->targetRate)
+                           : pipe->Open(clip->src, clip->srcSize, clip->targetRate, 0, engine_->DecodeChoice());
         if (rc != UNA_OK) return fail(rc);
 
         clip->channels = pipe->StoredChannels();

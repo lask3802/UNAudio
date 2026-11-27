@@ -626,6 +626,98 @@ TEST(Fsb, DamagedBanksNeverCrash) {
     }
 }
 
+// The operating system's decoder (AudioToolbox, MediaCodec) has to produce the clip the
+// built-in decoder produces: same length, same position in time. Sample values differ by
+// each decoder's rounding, and by the silence standing in for an MP3 decoder's first 529
+// frames. Nothing to run where the platform has no decoder (Linux, Windows).
+TEST(PlatformDecoder, KeepsTheBuiltInTimeline) {
+    const auto mobile = OpenFixture("bundles/android_lz4.bundle");
+    const auto desktop = OpenFixture("bundles/linux_lz4.bundle");
+    ASSERT_TRUE(mobile);
+    ASSERT_TRUE(desktop);
+    struct Case { std::string name; std::vector<uint8_t> stream; };
+    std::vector<Case> cases;
+    for (const char* f : {"mp3_44k_stereo_cbr.mp3", "mp3_44k_stereo_vbr.mp3", "mp3_44k_noxing.mp3", "mp3_22k_mono.mp3",
+                          "mp3_48k_id3.mp3", "tone_48k_stereo_3s.ogg", "tone_44k_mono_2s.ogg"})
+        cases.push_back({f, ReadFixture(f)});
+    for (const char* clip : {"m44s_mp3", "m22m_mp3", "m44s_vorbis", "m22m_vorbis", "x6_vorbis"}) {
+        const std::vector<uint8_t> bank = Bank(std::strstr(clip, "mp3") ? *mobile : *desktop, clip);
+        std::vector<uint8_t> standard;
+        ASSERT_EQ(una::ConvertFsb5(bank.data(), bank.size(), standard), 1) << clip;
+        cases.push_back({std::string("bundle:") + clip, standard});
+    }
+    int ran = 0;
+    for (const Case& c : cases) {
+        SCOPED_TRACE(c.name);
+        ASSERT_FALSE(c.stream.empty());
+        if (!una::PlatformDecoderName(una::DetectSourceKind(c.stream.data(), c.stream.size()))) continue;
+        auto platform = una::CreatePlatformDecoder(c.stream.data(), c.stream.size());
+        if (!platform) continue;  // a stream the platform decoder declines goes to the built-in one
+        auto builtIn = una::CreateSourceDecoder(c.stream.data(), c.stream.size());
+        ASSERT_TRUE(builtIn);
+        ++ran;
+        const int ch = builtIn->Format().channels;
+        EXPECT_EQ(platform->Format().channels, ch);
+        EXPECT_EQ(platform->Format().sampleRate, builtIn->Format().sampleRate);
+        EXPECT_EQ(platform->Format().totalFrames, builtIn->Format().totalFrames);
+        const std::vector<float> a = DecodeInterleaved(*platform);
+        const std::vector<float> b = DecodeInterleaved(*builtIn);
+        ASSERT_EQ(a.size(), b.size());
+        EXPECT_EQ(BestLag(a, b, ch, 48), 0);
+        double sq = 0.0;
+        for (size_t i = 0; i < a.size(); ++i) sq += (static_cast<double>(a[i]) - b[i]) * (static_cast<double>(a[i]) - b[i]);
+        EXPECT_LT(std::sqrt(sq / static_cast<double>(a.size())), 2e-3);
+
+        // Seeking is forward decoding from a restart: still lands on the frame.
+        const int64_t at = builtIn->Format().totalFrames / 2 + 7;
+        ASSERT_TRUE(platform->Seek(at));
+        const std::vector<float> part = DecodeInterleaved(*platform, 64);
+        ASSERT_EQ(part.size(), static_cast<size_t>(64 * ch));
+        double worst = 0.0;
+        for (size_t i = 0; i < part.size(); ++i)
+            worst = std::max(worst, std::fabs(static_cast<double>(part[i]) - a[static_cast<size_t>(at * ch) + i]));
+        EXPECT_LT(worst, 2e-3);
+    }
+#if defined(__APPLE__) || defined(__ANDROID__)
+    EXPECT_GT(ran, 0);
+#else
+    EXPECT_EQ(ran, 0);
+#endif
+}
+
+// The engine takes the platform decoder only when asked (UNA_DECODER_PLATFORM), and only for
+// whole-clip decodes; either way the clip has the same length.
+TEST(PlatformDecoder, EngineOptionLoadsTheSameClip) {
+    int64_t frames[2] = {0, 0};
+    for (int mode = 0; mode < 2; ++mode) {
+        una_config cfg{};
+        cfg.struct_size = sizeof(cfg);
+        cfg.device_type = UNA_DEVICE_MANUAL;
+        cfg.sample_rate = 44100;
+        cfg.buffer_frames = 256;
+        cfg.decoder = mode == 0 ? UNA_DECODER_SOFTWARE : UNA_DECODER_PLATFORM;
+        ASSERT_EQ(una_init(&cfg), UNA_OK);
+        una_bundle bundle = 0;
+        ASSERT_EQ(una_bundle_open_file(FixturePath("bundles/android_lz4.bundle").c_str(), 0, 0, &bundle), UNA_OK);
+        for (const char* name : {"m44s_mp3", "m44s_vorbis"}) {
+            una_clip clip = 0;
+            ASSERT_EQ(una_clip_load_bundle(bundle, una_bundle_find_clip(bundle, name), nullptr, &clip), UNA_OK);
+            ASSERT_EQ(WaitClip(clip, UNA_CLIP_LOADED), UNA_CLIP_LOADED) << name;
+            una_clip_info info{};
+            ASSERT_EQ(una_clip_get_info(clip, &info), UNA_OK);
+            frames[mode] += info.total_frames;
+        }
+        una_shutdown();
+    }
+    EXPECT_EQ(frames[0], frames[1]);
+    EXPECT_GT(frames[0], 0);
+    una_config bad{};
+    bad.struct_size = sizeof(bad);
+    bad.device_type = UNA_DEVICE_MANUAL;
+    bad.decoder = 7;
+    EXPECT_EQ(una_init(&bad), UNA_E_INVALID_ARG);
+}
+
 TEST(Compression, RejectsGarbage) {
     uint8_t out[64];
     const uint8_t lz4Bad[] = {0xF0, 0xFF, 0xFF};           // literal run longer than the input

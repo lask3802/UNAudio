@@ -18,7 +18,8 @@ namespace UNAudio.Native
         public int max_clips;
         public int decode_threads;
         public int channels;
-        public int reserved0, reserved1, reserved2, reserved3, reserved4, reserved5, reserved6;
+        public int decoder;
+        public int reserved0, reserved1, reserved2, reserved3, reserved4, reserved5;
     }
 
     [StructLayout(LayoutKind.Sequential)]

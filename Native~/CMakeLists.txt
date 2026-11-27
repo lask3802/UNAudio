@@ -57,9 +57,11 @@ set(UNA_CORE_SOURCES
 if(WIN32)
     list(APPEND UNA_CORE_SOURCES Source/Platform/Windows/WasapiDevice.cpp)
 elseif(APPLE)
-    list(APPEND UNA_CORE_SOURCES Source/Platform/Apple/CoreAudioDevice.mm)
+    list(APPEND UNA_CORE_SOURCES Source/Platform/Apple/CoreAudioDevice.mm
+        Source/Platform/Apple/AudioToolboxDecoder.cpp)
 elseif(ANDROID)
-    list(APPEND UNA_CORE_SOURCES Source/Platform/Android/OboeDevice.cpp)
+    list(APPEND UNA_CORE_SOURCES Source/Platform/Android/OboeDevice.cpp
+        Source/Platform/Android/MediaCodecDecoder.cpp)
 elseif(UNIX)
     list(APPEND UNA_CORE_SOURCES
         Source/Platform/Linux/LinuxDevice.cpp
@@ -120,7 +122,7 @@ elseif(ANDROID)
             GIT_SHALLOW TRUE)
         FetchContent_MakeAvailable(oboe)
     endif()
-    target_link_libraries(unaudio_core PUBLIC oboe log android)
+    target_link_libraries(unaudio_core PUBLIC oboe log android mediandk)
 elseif(UNIX)
     find_package(ALSA REQUIRED)
     target_link_libraries(unaudio_core PUBLIC ALSA::ALSA ${CMAKE_DL_LIBS})

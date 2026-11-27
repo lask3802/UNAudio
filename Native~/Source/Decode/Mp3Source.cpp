@@ -176,6 +176,22 @@ public:
 
     SourceFormat Format() const override { return fmt_; }
 
+    void Layout(Mp3Layout& out) const {
+        out.sampleRate = fmt_.sampleRate;
+        out.channels = fmt_.channels;
+        out.samplesPerFrame = spf_;
+        out.delay = delay_;
+        out.totalFrames = fmt_.totalFrames;
+        out.offsets = frames_;
+        out.sizes.clear();
+        out.sizes.reserve(frames_.size());
+        for (uint32_t at : frames_) {
+            FrameHeader h;
+            ParseHeader(data_ + at, h);
+            out.sizes.push_back(static_cast<uint32_t>(h.bytes));
+        }
+    }
+
     int Read(float* const* planar, int frames) override {
         if (!primed_) Prime();
         const int ch = fmt_.channels;
@@ -355,6 +371,13 @@ private:
 };
 
 std::unique_ptr<SourceDecoder> CreateMp3Source() { return std::make_unique<Mp3Source>(); }
+
+bool Mp3ReadLayout(const uint8_t* data, size_t size, Mp3Layout& out) {
+    Mp3Source source;
+    if (!source.Open(data, size)) return false;
+    source.Layout(out);
+    return true;
+}
 
 bool StripMpegFramePadding(const uint8_t* data, size_t size, std::vector<uint8_t>& out) {
     out.clear();

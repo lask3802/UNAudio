@@ -105,6 +105,7 @@ namespace UNAudio
                 max_voices = config.maxVoices,
                 max_clips = config.maxClips,
                 decode_threads = config.decodeThreads,
+                decoder = (int)config.decoder,
             };
             int r = UNAudioNative.una_init(&c);
             if (r < 0 && config.deviceType == UNAudioDeviceType.Default)

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace una {
 
@@ -45,9 +46,53 @@ protected:
 
 enum class SourceKind { Unknown, Vorbis, Wav, Flac, Mp3, Fsb };
 
+/// Which implementation decodes a compressed stream.
+enum class DecoderChoice {
+    Software,       // the built-in decoders: identical output on every platform, sample-accurate seek
+    PlatformFirst,  // the operating system's decoder when it has one for the format, else built-in
+};
+
+/// What UNA_DECODER_AUTO means on this platform. See PlatformCompatibility.md for the
+/// measurements behind each value.
+#if defined(__APPLE__)
+// AudioToolbox MP3 on an M1, macOS 26.3: 2.6 ms for a 2 s stereo clip against 1.0 ms built-in,
+// and a decode-mode clip would no longer be sample-identical to the same clip streamed.
+constexpr bool kAutoDecoderIsPlatform = false;
+#elif defined(__ANDROID__)
+// MediaCodec in Waydroid (Android 13, x86_64): 18.4 ms for a 2 s stereo Vorbis clip against
+// 1.7 ms built-in, and about 11 ms of fixed cost per clip whatever its length, which is what a
+// short sound effect pays. Not measured on a phone.
+constexpr bool kAutoDecoderIsPlatform = false;
+#else
+constexpr bool kAutoDecoderIsPlatform = false;  // no platform decoder
+#endif
+
 /// Identifies the container from its content (never the file name).
 SourceKind DetectSourceKind(const uint8_t* data, size_t size);
-std::unique_ptr<SourceDecoder> CreateSourceDecoder(const uint8_t* data, size_t size, int64_t lengthHint = 0);
+std::unique_ptr<SourceDecoder> CreateSourceDecoder(const uint8_t* data, size_t size, int64_t lengthHint = 0,
+                                                   DecoderChoice choice = DecoderChoice::Software);
+
+/// How the built-in decoder lays out an MPEG audio stream: where each frame is, and which
+/// part of the raw decode is the clip (gapless trimming from a LAME/Lavf tag). A platform
+/// decoder fed frame by frame uses it to produce the same timeline.
+struct Mp3Layout {
+    int sampleRate = 0;
+    int channels = 0;
+    int samplesPerFrame = 0;
+    int64_t delay = 0;          // raw frames dropped from the start
+    int64_t totalFrames = 0;    // clip length after trimming
+    std::vector<uint32_t> offsets;  // byte offset of every audio frame
+    std::vector<uint32_t> sizes;
+};
+bool Mp3ReadLayout(const uint8_t* data, size_t size, Mp3Layout& out);
+
+/// The operating system's decoder for this data, opened: AudioToolbox (MP3) on Apple
+/// platforms, MediaCodec (Vorbis, MP3) on Android. Null when the platform has none for the
+/// format or it refused the stream. Meant for decoding a clip from start to end: seeking
+/// restarts the decoder and is only exact to the frame the platform makes it.
+std::unique_ptr<SourceDecoder> CreatePlatformDecoder(const uint8_t* data, size_t size);
+/// Name of the platform decoder that would take this data ("AudioToolbox", "MediaCodec"), or null.
+const char* PlatformDecoderName(SourceKind kind);
 
 /// Offset of the first byte after any leading ID3v2 tags (FLAC and MP3 may carry them);
 /// `size` when a tag runs past the end.

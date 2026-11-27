@@ -37,9 +37,22 @@ SourceKind DetectSourceKind(const uint8_t* data, size_t size) {
     return SourceKind::Unknown;
 }
 
-std::unique_ptr<SourceDecoder> CreateSourceDecoder(const uint8_t* data, size_t size, int64_t lengthHint) {
+#if !defined(__APPLE__) && !defined(__ANDROID__)
+// Windows and Linux have no system decoder worth binding to: Media Foundation and GStreamer
+// are slower to open than these streams take to decode.
+std::unique_ptr<SourceDecoder> CreatePlatformDecoder(const uint8_t*, size_t) { return nullptr; }
+const char* PlatformDecoderName(SourceKind) { return nullptr; }
+#endif
+
+std::unique_ptr<SourceDecoder> CreateSourceDecoder(const uint8_t* data, size_t size, int64_t lengthHint,
+                                                   DecoderChoice choice) {
     std::unique_ptr<SourceDecoder> dec;
-    switch (DetectSourceKind(data, size)) {
+    const SourceKind kind = DetectSourceKind(data, size);
+    if (choice == DecoderChoice::PlatformFirst && PlatformDecoderName(kind)) {
+        dec = CreatePlatformDecoder(data, size);
+        if (dec) return dec;
+    }
+    switch (kind) {
         case SourceKind::Vorbis: dec = CreateVorbisSource(); break;
         case SourceKind::Wav:    dec = CreateWavSource(); break;
         case SourceKind::Flac:   dec = CreateFlacSource(); break;

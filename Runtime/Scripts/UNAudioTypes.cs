@@ -23,6 +23,24 @@ namespace UNAudio
         DecodeError = -14,
     }
 
+    /// <summary>
+    /// Which decoder turns a compressed clip into PCM when it is decoded whole. Stream clips always
+    /// use the built-in decoders (sample-accurate seek and loop, many at once).
+    /// </summary>
+    public enum UNAudioDecoder
+    {
+        /// <summary>The default for the platform: the built-in decoders everywhere (they measured faster; see PlatformCompatibility.md).</summary>
+        Auto = 0,
+        /// <summary>Built-in decoders: the same samples on every platform.</summary>
+        Software = 1,
+        /// <summary>
+        /// The operating system's decoder where it has one for the format (iOS/macOS AudioToolbox: MP3;
+        /// Android MediaCodec: Vorbis, MP3), otherwise built-in. Same length and timing as the built-in
+        /// decoders, slower to start.
+        /// </summary>
+        Platform = 2,
+    }
+
     public enum UNAudioDeviceType
     {
         /// <summary>Platform backend: WASAPI, CoreAudio, AAudio/OpenSL ES (Oboe), PipeWire, ALSA.</summary>
@@ -95,6 +113,8 @@ namespace UNAudio
         public int maxClips;
         /// <summary>0 = auto (1 or 2 decoder threads).</summary>
         public int decodeThreads;
+        /// <summary>Which decoder decodes whole clips (<see cref="UNAudioLoadMode.Decode"/>).</summary>
+        public UNAudioDecoder decoder;
 
         public static UNAudioConfig Default => default;
     }

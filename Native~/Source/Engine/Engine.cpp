@@ -113,6 +113,11 @@ int Engine::Init(const una_config& cfgIn) {
     if (cfgIn.struct_size != static_cast<int32_t>(sizeof(una_config))) return UNA_E_ABI_MISMATCH;
 
     cfg_ = cfgIn;
+    if (cfg_.decoder != UNA_DECODER_AUTO && cfg_.decoder != UNA_DECODER_SOFTWARE && cfg_.decoder != UNA_DECODER_PLATFORM)
+        return UNA_E_INVALID_ARG;
+    platformDecode_.store(cfg_.decoder == UNA_DECODER_PLATFORM ||
+                              (cfg_.decoder == UNA_DECODER_AUTO && kAutoDecoderIsPlatform),
+                          std::memory_order_relaxed);
     const int maxVoices = std::min(kMaxVoicesCap, cfg_.max_voices > 0 ? cfg_.max_voices : kDefaultVoices);
     const int maxClips = std::min(kMaxClipsCap, cfg_.max_clips > 0 ? cfg_.max_clips : kDefaultClips);
     int threads = cfg_.decode_threads;

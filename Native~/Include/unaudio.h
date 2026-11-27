@@ -77,6 +77,17 @@ typedef enum una_device_type {
     UNA_DEVICE_MANUAL  = 2  /* no thread; caller drives una_render()                  */
 } una_device_type;
 
+/* Which decoder turns a compressed clip into PCM when it is decoded whole
+ * (UNA_LOAD_DECODE). Stream clips always use the built-in decoders: a stream
+ * voice seeks and loops to the sample and many of them run at once. */
+typedef enum una_decoder {
+    UNA_DECODER_AUTO     = 0, /* the default for the platform (see PlatformCompatibility.md) */
+    UNA_DECODER_SOFTWARE = 1, /* built-in decoders: the same samples on every platform      */
+    UNA_DECODER_PLATFORM = 2  /* the operating system's decoder where it has one for the
+                                 format (AudioToolbox: MP3; MediaCodec: Vorbis, MP3), else
+                                 built-in                                                    */
+} una_decoder;
+
 typedef struct una_config {
     int32_t struct_size;      /* sizeof(una_config) — ABI guard               */
     int32_t device_type;      /* una_device_type                              */
@@ -87,7 +98,8 @@ typedef struct una_config {
     int32_t max_clips;        /* 0 = 1024                                     */
     int32_t decode_threads;   /* 0 = auto (1–2)                               */
     int32_t channels;         /* 0 = device channels (mixer is stereo)        */
-    int32_t reserved[7];
+    int32_t decoder;          /* una_decoder                                  */
+    int32_t reserved[6];
 } una_config;
 
 typedef struct una_device_info {

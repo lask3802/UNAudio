@@ -3,13 +3,18 @@
 //   una_bundle_probe list <bundle>                  AudioClips of an AssetBundle
 //   una_bundle_probe extract <bundle> <dir> <prefix> write every clip's FSB5 bank to <dir>/<prefix>__<name>.fsb
 //   una_bundle_probe fsb <file.fsb> [out.f32]       decode one FSB5 bank (interleaved float32)
+//   una_bundle_probe file <audio file> [out.f32|-] [software|platform] [repeat]   decode an .mp3/.ogg/.wav/.flac
+//   una_bundle_probe decode <bundle> <clip> [out.f32] [software|platform] [repeat]
+//                                                   read + convert + decode one clip, with timings
 
 #include "Bundle/UnityBundle.h"
 #include "Decode/Fsb.h"
 #include "Decode/SourceDecoder.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -117,12 +122,110 @@ int CmdExtract(int argc, char** argv) {
     return 0;
 }
 
+int CmdFile(int argc, char** argv) {
+    if (argc < 3) return 2;
+    std::vector<uint8_t> bytes;
+    if (!ReadFile(argv[2], bytes)) { std::fprintf(stderr, "cannot read %s\n", argv[2]); return 1; }
+    const char* outPath = argc >= 4 && std::strcmp(argv[3], "-") != 0 ? argv[3] : nullptr;
+    const bool platform = argc >= 5 && std::strcmp(argv[4], "platform") == 0;
+    const int repeat = argc >= 6 ? std::atoi(argv[5]) : 1;
+    double openMs = 1e30, decodeMs = 1e30;
+    una::SourceFormat fmt{};
+    int64_t frames = 0;
+    for (int r = 0; r < repeat; ++r) {
+        const double t0 = NowMs();
+        auto dec = una::CreateSourceDecoder(bytes.data(), bytes.size(), 0,
+                                            platform ? una::DecoderChoice::PlatformFirst : una::DecoderChoice::Software);
+        if (!dec) { std::fprintf(stderr, "open failed\n"); return 1; }
+        const double t1 = NowMs();
+        std::vector<float> pcm;
+        frames = DecodeAll(*dec, r == 0 && outPath ? &pcm : nullptr);
+        const double t2 = NowMs();
+        fmt = dec->Format();
+        openMs = std::min(openMs, t1 - t0);
+        decodeMs = std::min(decodeMs, t2 - t1);
+        if (r == 0 && outPath) {
+            FILE* f = std::fopen(outPath, "wb");
+            if (!f) return 1;
+            std::fwrite(pcm.data(), sizeof(float), pcm.size(), f);
+            std::fclose(f);
+        }
+    }
+    const double seconds = static_cast<double>(frames) / fmt.sampleRate;
+    std::printf("file=%s decoder=%s rate=%d ch=%d frames=%lld seconds=%.3f open_ms=%.3f decode_ms=%.3f realtime_x=%.1f\n", argv[2],
+                platform ? "platform-first" : "built-in", fmt.sampleRate, fmt.channels, static_cast<long long>(frames), seconds,
+                openMs, decodeMs, seconds * 1000.0 / decodeMs);
+    return 0;
+}
+
+// One clip, the way the engine's load worker does it: read the bank out of the archive,
+// rewrite it to a standard stream if it needs one, decode everything.
+int CmdDecode(int argc, char** argv) {
+    if (argc < 4) return 2;
+    const auto b = OpenBundle(argv[2]);
+    if (!b) return 1;
+    const int index = b->Find(argv[3]);
+    if (index < 0) { std::fprintf(stderr, "no clip %s\n", argv[3]); return 1; }
+    const char* outPath = argc >= 5 && std::strcmp(argv[4], "-") != 0 ? argv[4] : nullptr;
+    const bool platform = argc >= 6 && std::strcmp(argv[5], "platform") == 0;
+    const int repeat = argc >= 7 ? std::atoi(argv[6]) : 1;
+    const una::DecoderChoice choice = platform ? una::DecoderChoice::PlatformFirst : una::DecoderChoice::Software;
+
+    double readMs = 1e30, convertMs = 1e30, openMs = 1e30, decodeMs = 1e30;
+    std::vector<float> pcm;
+    una::SourceFormat fmt{};
+    int64_t frames = 0;
+    size_t bankBytes = 0, streamBytes = 0;
+    const char* decoderName = "built-in";
+    for (int r = 0; r < repeat; ++r) {
+        std::vector<uint8_t> bank, standard;
+        double t0 = NowMs();
+        if (b->ReadClip(index, bank) != 0) { std::fprintf(stderr, "read failed\n"); return 1; }
+        double t1 = NowMs();
+        const int rc = una::ConvertFsb5(bank.data(), bank.size(), standard);
+        if (rc < 0) { std::fprintf(stderr, "convert failed %d\n", rc); return 1; }
+        const std::vector<uint8_t>& stream = rc > 0 ? standard : bank;
+        double t2 = NowMs();
+        auto dec = una::CreateSourceDecoder(stream.data(), stream.size(), 0, choice);
+        if (!dec) { std::fprintf(stderr, "open failed\n"); return 1; }
+        double t3 = NowMs();
+        pcm.clear();
+        frames = DecodeAll(*dec, r == 0 && outPath ? &pcm : nullptr);
+        double t4 = NowMs();
+        fmt = dec->Format();
+        bankBytes = bank.size();
+        streamBytes = stream.size();
+        if (platform && una::PlatformDecoderName(una::DetectSourceKind(stream.data(), stream.size())) &&
+            una::CreatePlatformDecoder(stream.data(), stream.size()))
+            decoderName = una::PlatformDecoderName(una::DetectSourceKind(stream.data(), stream.size()));
+        readMs = std::min(readMs, t1 - t0);
+        convertMs = std::min(convertMs, t2 - t1);
+        openMs = std::min(openMs, t3 - t2);
+        decodeMs = std::min(decodeMs, t4 - t3);
+        if (r == 0 && outPath) {
+            FILE* f = std::fopen(outPath, "wb");
+            if (!f) return 1;
+            std::fwrite(pcm.data(), sizeof(float), pcm.size(), f);
+            std::fclose(f);
+        }
+    }
+    const double seconds = static_cast<double>(frames) / fmt.sampleRate;
+    std::printf("clip=%s decoder=%s rate=%d ch=%d frames=%lld seconds=%.3f bank_bytes=%zu stream_bytes=%zu "
+                "read_ms=%.3f convert_ms=%.3f open_ms=%.3f decode_ms=%.3f realtime_x=%.1f\n",
+                argv[3], decoderName, fmt.sampleRate, fmt.channels, static_cast<long long>(frames), seconds, bankBytes,
+                streamBytes, readMs, convertMs, openMs, decodeMs, seconds * 1000.0 / decodeMs);
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::strcmp(argv[1], "decode") == 0) return CmdDecode(argc, argv);
+    if (argc >= 2 && std::strcmp(argv[1], "file") == 0) return CmdFile(argc, argv);
     if (argc >= 2 && std::strcmp(argv[1], "fsb") == 0) return CmdFsb(argc, argv);
     if (argc >= 2 && std::strcmp(argv[1], "list") == 0) return CmdList(argc, argv);
     if (argc >= 2 && std::strcmp(argv[1], "extract") == 0) return CmdExtract(argc, argv);
-    std::fprintf(stderr, "usage: una_bundle_probe list <bundle> | extract <bundle> <dir> <prefix> | fsb <file.fsb> [out.f32]\n");
+    std::fprintf(stderr, "usage: una_bundle_probe list <bundle> | extract <bundle> <dir> <prefix> | fsb <file.fsb> [out.f32] |\n"
+                         "       decode <bundle> <clip> [out.f32|-] [software|platform] [repeat]\n");
     return 2;
 }

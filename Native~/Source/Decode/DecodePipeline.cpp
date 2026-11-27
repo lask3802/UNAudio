@@ -26,10 +26,10 @@ const Role* ChannelRoles(bool vorbisOrder, int channels) {
 
 } // namespace
 
-int DecodePipeline::Open(const uint8_t* data, size_t size, int targetRate, int64_t sourceFrames) {
+int DecodePipeline::Open(const uint8_t* data, size_t size, int targetRate, int64_t sourceFrames, DecoderChoice choice) {
     kind_ = DetectSourceKind(data, size);
     if (kind_ == SourceKind::Unknown) return UNA_E_FORMAT;
-    dec_ = CreateSourceDecoder(data, size, sourceFrames);
+    dec_ = CreateSourceDecoder(data, size, sourceFrames, choice);
     if (!dec_) return UNA_E_FORMAT;
     srcFmt_ = dec_->Format();
 
