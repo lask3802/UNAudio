@@ -2,7 +2,8 @@
 # date=2026-11-27T20:30:31Z
 # system=Linux 7.2.15-1-omarchy x86_64
 # cpu=AMD Ryzen 9 5950X 16-Core Processor
-# command=Unity 6000.3.21f1 -batchmode -nographics -runTests -testPlatform EditMode -projectPath <project with this package as a file: dependency> -testResults <xml>; one line per test-case of the result xml# libUNAudio.so in the project: Release build of this commit, sha256=8f661bbcd56d1f613f85a68de43fa67839cfc59a783b3ebff15a2bbb48755f92
+# command=Unity 6000.3.21f1 -batchmode -nographics -runTests -testPlatform EditMode -projectPath <project with this package as a file: dependency> -testResults <xml>; one line per test-case of the result xml
+# libUNAudio.so in the project: Release build of this commit, sha256=8f661bbcd56d1f613f85a68de43fa67839cfc59a783b3ebff15a2bbb48755f92
 test-run total=37 passed=37 failed=0 skipped=0 inconclusive=0 duration=8.673508
 Passed UNAudio.Tests.UNAudioAssetBundleTests.CopiedClipSurvivesBundleUnload
 Passed UNAudio.Tests.UNAudioAssetBundleTests.DecodeFromBundlePlaysSampleExact

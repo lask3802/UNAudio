@@ -2,7 +2,8 @@
 # date=2026-11-27T20:33:25Z
 # system=Linux 7.2.15-1-omarchy x86_64
 # cpu=AMD Ryzen 9 5950X 16-Core Processor
-# command=mp3_bands.py <ours.f32> <unity.f32> 48000 <bank.fsb> <scratch.mp3> | sed (plain numbers), on the outputs of compare_unity.py for the clip b48m_mp3_dol (48 kHz mono, quality 0.7) of the Android bundle "main"; the script reads the samples as one channel, so only a mono clip is meaningfulband edges (Hz) [0, 4000, 8000, 12000, 16000, 18000, 20000, 22000, 24000] ; energy in dB
+# command=mp3_bands.py <ours.f32> <unity.f32> 48000 <bank.fsb> <scratch.mp3> | sed (plain numbers), on the outputs of compare_unity.py for the clip b48m_mp3_dol (48 kHz mono, quality 0.7) of the Android bundle "main"; the script reads the samples as one channel, so only a mono clip is meaningful
+band edges (Hz) [0, 4000, 8000, 12000, 16000, 18000, 20000, 22000, 24000] ; energy in dB
 unaudio        [64.1, 69.6, 47.2, 43.7, 40.0, 39.5, 30.4, -37.7]
 unity          [64.1, 69.6, 47.2, 43.7, 17.2, 7.2, -2.5, -23.2]
 ffmpeg         [64.1, 69.6, 47.2, 43.7, 40.0, 39.5, 30.4, -37.7]

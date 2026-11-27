@@ -2,7 +2,8 @@
 # date=2026-11-27T20:33:26Z
 # system=Linux 7.2.15-1-omarchy x86_64
 # cpu=AMD Ryzen 9 5950X 16-Core Processor
-# command=vorbis_variants.py <probe> <bundle "sweep"> <source wav dir> <scratch>; Linux target, then Android target# Linux target
+# command=vorbis_variants.py <probe> <bundle "sweep"> <source wav dir> <scratch>; Linux target, then Android target
+# Linux target
 clips=238 decoded=238 bad=0 channel_counts=[1, 2, 6]
 stored_rate=8000 {"clips": 22, "max_abs_lag": 0, "min_corr": 0.944}
 stored_rate=11000 {"clips": 22, "max_abs_lag": 0, "min_corr": 0.954}

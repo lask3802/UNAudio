@@ -13,6 +13,10 @@ the field. The others:
   commit on the Mac, pushed binaries in Waydroid), so their headers carry the commit only.
 - `linux/fuzz.txt`: its header was written when the run ended; the file says when it started.
 - `linux/unity_player_bench_summary.txt` is computed from `unity_player_bench.txt`.
+- Where a log's command line names a program or several steps rather than one of the scripts
+  (the Unity runs, the APK probe, the comparisons with Unity, the bundle sweep, the fuzz run,
+  the two files `remote_macos*.sh` do not write), its header and the program's output were put
+  together by the session that ran it. Nothing in the output was edited.
 
 The commits after `1462fd4` change documentation and these logs;
 `git diff 1462fd4 HEAD -- Native~/Source Native~/ThirdParty Native~/Tests Native~/Tools Native~/Measurements/scripts Runtime Tests`
@@ -79,7 +83,7 @@ under `Native~/Tests/fixtures` are the small set; the LZMA ones are rebuilt by
 | 238 Vorbis variants decode, minimum correlation 0.667, Unity's stored sample rates | `linux/vorbis_variants.txt` |
 | the three Load Types store the same audio data; 8 header bytes differ | `linux/loadtype_banks.txt` |
 | unpack budget table, refusal times, cost of reading every clip of an LZMA archive | `linux/unpack_budget.txt` |
-| 6866 clips of a production project read and decoded; Unity versions read and refused | `linux/bundle_sweep.txt` (`undefined`) |
+| 6866 clips of a production project read and decoded; Unity versions read and refused | `linux/bundle_sweep.txt` (`files=19453 opened=11566 opened_with_clips=4016`) |
 | a bundle out of Unity's cache is read natively (28 clips, none created by Unity, 4 compared with `GetData`, 28 frame counts checked) | `linux/gate_linux_player.txt`, the `cache` and `vfs` lines |
 | an APK stores `.bundle` uncompressed and a bundle without an extension deflated; the first is read in place, the second refused | `android_build/apk_jar_probe.txt` |
 | comment header: exit 139 and 134 before; 4.4 s and 2.0 GiB for a 2 GB vendor length; 1.0 s and 179 MiB for the oversized codebook | `linux/ogg_headers.txt`, the `before` rows (`peak_rss_kb` / 2^20 and / 2^10) |
@@ -88,7 +92,7 @@ under `Native~/Tests/fixtures` are the small set; the LZMA ones are rebuilt by
 | real streams need at most 0.44 MiB of the 8 MiB setup budget; largest codebook 6561 entries, most in one stream 19391 | `linux/vorbis_setup_sizes.txt`, the three `summary` lines |
 | every fix has a test that fails without it | `linux/vorbis_setup_mutations.txt`: no line but `mutation=none` has `failed=none` |
 | fuzzing: 361036 bundle inputs, 372973 bank inputs, 324795 + 885204 Ogg inputs, 1080084 generated streams (456563 opened and decoded), no report | `linux/fuzz.txt`, the `totals` line |
-| header mutation finds nothing in the code before the fixes (1110129 and 1128799 inputs), the generator ends in a crash or a timeout | `linux/fuzz_setup_mode_check.txt` |
+| header mutation finds nothing in the code before the fixes (1110129 and 1128799 inputs in 60 s each), the generator ends each of its two 60 s runs in a crash or a timeout | `linux/fuzz_setup_mode_check.txt` |
 
 Not in any log here:
 
@@ -101,10 +105,18 @@ Not in any log here:
   constant in the code; the test `PlatformDecoder.KeepsTheBuiltInTimeline` checks the result
   of compensating for it).
 - Some figures in comments of the source and in `Native~/ThirdParty/NOTICE.md` are rounded
-  from earlier runs: "1.1 s and 177 MB" for the oversized codebook is the run of an earlier
-  commit (this one's is in the table above), and "4.2 GB", "3.2 GB" there are the
-  `peak_rss_kb` of the class-table and lookup-value files read in thousands (4199124 KB,
-  3148260 KB at the time), which the documentation gives as 4.0 and 3.0 GiB.
+  from earlier runs or in other units: "1.1 s and 177 MB" for the oversized codebook is the
+  run of an earlier commit (this one's is in the table above); "4.2 GB" and "3.2 GB" there are
+  the `peak_rss_kb` of the class-table and lookup-value files divided by a million (4199144 and
+  3147400 KB in this log), which the documentation gives as 4.0 and 3.0 GiB; "8 MB" for the
+  budget is 8 << 20 bytes.
+- Sizes of files: "149", "163", "218", "230 bytes", "7 KB" and "about 1 KB" are the sizes of the
+  fixtures `damaged_ogg_comment_count.ogg`, `…_comment_partial.ogg`, `…_residue_classdata.ogg`,
+  `…_lookup*.ogg`, `…_codebook_entries.ogg` (6597 bytes) and `…_empty_codebook.ogg` (1174 bytes)
+  under `Native~/Tests/fixtures`. The "4 GB" of the lookup table whose size wrapped is 65536 x
+  16385 floats, computed; the log shows the crash (exit 138) and ASan's report of a write past
+  a block of 262144 bytes. The "41 KB" of FMOD's packed setup table is the size of the array in
+  `Native~/ThirdParty/fsb_vorbis_setups.inc`.
 - That decoder threads have 512 KB of stack on Apple platforms: that is the documented default
   for secondary threads there, not something measured here; the test decodes on a thread
   given that size.

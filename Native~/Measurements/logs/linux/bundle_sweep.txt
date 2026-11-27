@@ -2,7 +2,8 @@
 # date=2026-11-27T20:34:15Z
 # system=Linux 7.2.15-1-omarchy x86_64
 # cpu=AMD Ryzen 9 5950X 16-Core Processor
-# command=sweep_bundles.sh <probe> <scratch> <three build-output directories of a production Unity project> ; summarize_sweep.py <scratch>/sweep.tsv /   (Android and iOS bundles, ChunkBasedCompression; the per-file lines name the project's assets and are not kept)files=19453 opened=11566 opened_with_clips=4016
+# command=sweep_bundles.sh <probe> <scratch> <three build-output directories of a production Unity project> ; summarize_sweep.py <scratch>/sweep.tsv /   (Android and iOS bundles, ChunkBasedCompression; the per-file lines name the project's assets and are not kept)
+files=19453 opened=11566 opened_with_clips=4016
 not_opened: una_result -11, not a UnityFS archive x2
 not_opened: una_result -6, a UnityFS archive x7
 not_opened: una_result -6, not a UnityFS archive x7878

@@ -2,7 +2,8 @@
 # date=2026-11-27T20:31:09Z
 # system=Linux 7.2.15-1-omarchy x86_64
 # cpu=AMD Ryzen 9 5950X 16-Core Processor
-# command=gate.x86_64 -batchmode -nographics -gateNull -gateRuns 5 -gateOut <this file>  (Linux Standalone Player, Mono, built at this commit by scripts/unity/FixtureBuilder.BuildGate -gateTarget Linux -gateCommit <this commit>; scripts/unity/DeviceGate.cs). The Null device, not a sound card; no phone.# libUNAudio.so of the Release build of this commit: sha256=8f661bbcd56d1f613f85a68de43fa67839cfc59a783b3ebff15a2bbb48755f92 (the player's own "build" line below names the one it holds)
+# command=gate.x86_64 -batchmode -nographics -gateNull -gateRuns 5 -gateOut <this file>  (Linux Standalone Player, Mono, built at this commit by scripts/unity/FixtureBuilder.BuildGate -gateTarget Linux -gateCommit <this commit>; scripts/unity/DeviceGate.cs). The Null device, not a sound card; no phone.
+# libUNAudio.so of the Release build of this commit: sha256=8f661bbcd56d1f613f85a68de43fa67839cfc59a783b3ebff15a2bbb48755f92 (the player's own "build" line below names the one it holds)
 build commit=1462fd4ed630a00925c992b6c278234d9fe536b6 target=Linux Linux/x86_64/libUNAudio.so=8f661bbcd56d1f613f85a68de43fa67839cfc59a783b3ebff15a2bbb48755f92
 unity=6000.3.21f1 platform=LinuxPlayer backend=Mono dev=True rss=proc model=PC os=Linux_7.2_Omarchy_4.5.0_64bit cpu=AMD_Ryzen_9_5950X_16-Core_Processor ram_mb=64185 streaming_assets=file
 vfs engine=manual init=Ok

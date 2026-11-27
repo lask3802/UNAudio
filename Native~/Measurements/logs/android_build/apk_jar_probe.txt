@@ -2,7 +2,8 @@
 # date=2026-11-27T20:32:22Z
 # system=Linux 7.2.15-1-omarchy x86_64
 # cpu=AMD Ryzen 9 5950X 16-Core Processor
-# command=unzip -v <gate.apk> ; una_bundle_probe cost|decode jar:file://<gate.apk>!/assets/<entry>   (the Linux build of the probe reading an APK built by Unity 6000.3.21f1, IL2CPP, arm64-v8a + x86_64, by scripts/unity/FixtureBuilder.BuildGate -gateTarget Android -gateCommit <this commit>; the app itself was not run)# gate.apk sha256=c0439561d956c4b4a0e5258b729df198fe4de22c050173930370420bfa9dce1c
+# command=unzip -v <gate.apk> ; una_bundle_probe cost|decode jar:file://<gate.apk>!/assets/<entry>   (the Linux build of the probe reading an APK built by Unity 6000.3.21f1, IL2CPP, arm64-v8a + x86_64, by scripts/unity/FixtureBuilder.BuildGate -gateTarget Android -gateCommit <this commit>; the app itself was not run)
+# gate.apk sha256=c0439561d956c4b4a0e5258b729df198fe4de22c050173930370420bfa9dce1c
 # entries of the APK (Unity leaves .bundle uncompressed; a name without one of its extensions is deflated):
 assets/gate_main method=Defl:N bytes=2649222 stored_bytes=2453467
 assets/gate_bench.bundle method=Stored bytes=41043790 stored_bytes=41043790
