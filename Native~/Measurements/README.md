@@ -90,7 +90,7 @@ under `Native~/Tests/fixtures` are the small set; the LZMA ones are rebuilt by
 | setup header: 3.0 GiB and 2.4 s to refuse (lookup values); 4.0 GiB and 16.1 s, and the file opened (residue class tables); exit 139 for the empty codebook, on 64-bit and 32-bit x86 | `linux/ogg_headers.txt` |
 | the same on arm64: exit 138 where a byte count wrapped; 12.4 s for the class tables; the heap-buffer-overflow WRITE that ASan reports | `macos_m1/ogg_headers.txt` |
 | real streams need at most 0.44 MiB of the 8 MiB setup budget; largest codebook 6561 entries, most in one stream 19391 | `linux/vorbis_setup_sizes.txt`, the three `summary` lines |
-| every fix has a test that fails without it | `linux/vorbis_setup_mutations.txt`: no line but `mutation=none` has `failed=none` |
+| eight changes of this round (the lookup table check, the budget, both, 15 submaps, the stack block, the empty codebook, the residue clamp, the float `lookup1_values`) each make a test fail when taken out | `linux/vorbis_setup_mutations.txt`: no line but `mutation=none` has `failed=none` |
 | fuzzing: 361036 bundle inputs, 372973 bank inputs, 324795 + 885204 Ogg inputs, 1080084 generated streams (456563 opened and decoded), no report | `linux/fuzz.txt`, the `totals` line |
 | header mutation finds nothing in the code before the fixes (1110129 and 1128799 inputs in 60 s each), the generator ends each of its two 60 s runs in a crash or a timeout | `linux/fuzz_setup_mode_check.txt` |
 
@@ -117,6 +117,13 @@ Not in any log here:
   16385 floats, computed; the log shows the crash (exit 138) and ASan's report of a write past
   a block of 262144 bytes. The "41 KB" of FMOD's packed setup table is the size of the array in
   `Native~/ThirdParty/fsb_vorbis_setups.inc`.
+- A mutation check for the comment header fixes, the codebook entry limits, the frees on the
+  error returns and the `dr_flac.h` guard: none was made. The entry limits have no test of
+  their own any more: with them taken out, `Vorbis.OversizedCodebookIsRefusedAtOnce` still
+  passes, because the setup budget refuses that file first. What they are for is the time an
+  open takes (every entry is sorted); that is reasoning, with one unlogged measurement behind
+  it (a codebook of 600000 entries, the most the budget lets through, took 40 ms to refuse
+  without the limits; one of 65536 entries takes 4 ms).
 - That decoder threads have 512 KB of stack on Apple platforms: that is the documented default
   for secondary threads there, not something measured here; the test decodes on a thread
   given that size.
