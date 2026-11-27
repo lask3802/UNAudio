@@ -218,8 +218,34 @@ struct Decoder {
 
 } // namespace
 
-bool LzmaDecodeRanges(const uint8_t props[5], LzmaReadFn read, void* user, uint64_t unpackedSize,
-                      const LzmaRange* ranges, size_t rangeCount, LzmaWriteFn write, void* writeUser) {
+// Everything a stream carries from one Read to the next.
+struct LzmaStream::State {
+    std::vector<uint8_t> win;
+    std::vector<uint16_t> lit;
+    Decoder dec;
+    Input in;
+    RangeDecoder rc{in};
+    uint64_t unpackedSize = 0;
+    uint64_t total = 0;      // bytes decoded so far
+    size_t winSize = 0;      // the dictionary: the last winSize bytes can be read back
+    size_t winCap = 0;       // how much of it is allocated; it grows with the output
+    size_t wpos = 0;
+    uint32_t rep0 = 0, rep1 = 0, rep2 = 0, rep3 = 0;
+    unsigned state = 0, lc = 0, posMask = 0, lpMask = 0;
+    bool failed = false;
+
+    // Before the first wrap wpos equals total, and a distance never exceeds total, so the
+    // wrapped index is only taken once the window has reached its full size.
+    uint8_t ByteAt(uint64_t dist) const {  // dist is 1-based
+        return win[wpos >= dist ? wpos - static_cast<size_t>(dist) : winSize - static_cast<size_t>(dist) + wpos];
+    }
+};
+
+LzmaStream::LzmaStream() = default;
+LzmaStream::~LzmaStream() = default;
+
+bool LzmaStream::Open(const uint8_t props[5], LzmaReadFn read, void* user, uint64_t unpackedSize) {
+    s_.reset();
     unsigned d = props[0];
     if (d >= 9 * 5 * 5) return false;
     const unsigned lc = d % 9;
@@ -234,95 +260,98 @@ bool LzmaDecodeRanges(const uint8_t props[5], LzmaReadFn read, void* user, uint6
     // Unity and xz presets stay far below this; a larger claim is damage, not data.
     if (dictSize > (256u << 20)) return false;
 
-    // Ranges: ascending, not overlapping, inside the stream. Empty ones are skipped.
-    uint64_t keepEnd = 0;
-    for (size_t i = 0; i < rangeCount; ++i) {
-        if (ranges[i].from < keepEnd || ranges[i].size > unpackedSize || ranges[i].from > unpackedSize - ranges[i].size)
-            return false;
-        if (ranges[i].size > 0) keepEnd = ranges[i].from + ranges[i].size;
-    }
-    size_t ri = 0;
-    while (ri < rangeCount && ranges[ri].size == 0) ++ri;
-    if (ri == rangeCount) return true;
-
-    // The window never needs to be larger than the data itself, and it is only grown as output
-    // is really produced: the sizes a stream declares cost nothing until its bytes back them.
-    const size_t winSize = static_cast<size_t>(std::min<uint64_t>(dictSize, unpackedSize));
-    size_t winCap = std::min<size_t>(winSize, size_t{1} << 16);
-    std::vector<uint8_t> win;
-    std::vector<uint16_t> lit;
-    std::unique_ptr<Decoder> dec;
-    std::unique_ptr<Input> in;
+    std::unique_ptr<State> s;
     try {
-        win.resize(winCap);
-        lit.assign(static_cast<size_t>(0x300) << (lc + lp), kProbInit);
-        dec = std::make_unique<Decoder>();
-        in = std::make_unique<Input>();
+        s.reset(new State);  // not value-initialized: the 32 KB input buffer need not be cleared
+        // The window never needs to be larger than the data itself, and it is only grown as
+        // output is really produced: the sizes a stream declares cost nothing until its bytes
+        // back them.
+        s->winSize = static_cast<size_t>(std::min<uint64_t>(dictSize, unpackedSize));
+        s->winCap = std::min<size_t>(s->winSize, size_t{1} << 16);
+        s->win.resize(s->winCap);
+        s->lit.assign(static_cast<size_t>(0x300) << (lc + lp), kProbInit);
     } catch (const std::exception&) {
         return false;
     }
-    in->read = read;
-    in->user = user;
-    RangeDecoder rc(*in);
-    if (!rc.Init()) return false;
+    s->unpackedSize = unpackedSize;
+    s->lc = lc;
+    s->posMask = (1u << pb) - 1;
+    s->lpMask = (1u << lp) - 1;
+    s->in.read = read;
+    s->in.user = user;
+    if (unpackedSize > 0 && !s->rc.Init()) return false;
+    s_ = std::move(s);
+    return true;
+}
 
-    Decoder& s = *dec;
-    uint64_t total = 0;
-    size_t wpos = 0;
-    uint32_t rep0 = 0, rep1 = 0, rep2 = 0, rep3 = 0;
-    unsigned state = 0;
-    const unsigned posMask = (1u << pb) - 1;
-    const unsigned lpMask = (1u << lp) - 1;
+uint64_t LzmaStream::Position() const { return s_ ? s_->total : 0; }
 
-    // Before the first wrap wpos equals total, and a distance never exceeds total, so the
-    // wrapped index is only taken once the window has reached its full size.
-    bool outOfMemory = false;
-    auto byteAt = [&](uint32_t dist) -> uint8_t {  // dist is 1-based
-        if (outOfMemory) return 0;  // the window stopped growing; the caller is about to fail
-        return win[wpos >= dist ? wpos - dist : winSize - dist + wpos];
-    };
+bool LzmaStream::Holds(uint64_t from) const {
+    return s_ && !s_->failed && from + std::min<uint64_t>(s_->total, s_->winSize) >= s_->total;
+}
+
+bool LzmaStream::Read(uint64_t from, uint64_t size, LzmaWriteFn write, void* writeUser, size_t rangeIndex) {
+    if (!s_ || s_->failed) return false;
+    State& s = *s_;
+    if (size > s.unpackedSize || from > s.unpackedSize - size || !Holds(from)) return false;
+    if (size == 0) return true;
+    const uint64_t end = from + size;
     uint8_t chunk[1 << 13];
     size_t chunkLen = 0;
     bool writeFailed = false;
-    auto put = [&](uint8_t b) {
-        win[wpos] = b;
-        if (++wpos == winSize) {
-            wpos = 0;
-        } else if (wpos == winCap) {
-            winCap = std::min(winSize, winCap * 2);
-            try {
-                win.resize(winCap);
-            } catch (const std::exception&) {
-                outOfMemory = true;
-                winCap = wpos;
-                wpos = 0;  // keeps every index valid; the loop stops on the flag
-            }
-        }
-        if (ri < rangeCount && total >= ranges[ri].from) {
-            chunk[chunkLen++] = b;
-            const bool last = total + 1 == ranges[ri].from + ranges[ri].size;
-            if (chunkLen == sizeof(chunk) || last) {
-                if (!writeFailed && !write(writeUser, ri, chunk, chunkLen)) writeFailed = true;
-                chunkLen = 0;
-            }
-            if (last) {
-                ++ri;
-                while (ri < rangeCount && ranges[ri].size == 0) ++ri;
-            }
-        }
-        ++total;
+    auto flush = [&] {
+        if (chunkLen && !writeFailed && !write(writeUser, rangeIndex, chunk, chunkLen)) writeFailed = true;
+        chunkLen = 0;
     };
 
-    while (total < keepEnd) {
-        if (in->overrun || rc.corrupted || outOfMemory || writeFailed) return false;
-        const unsigned posState = static_cast<unsigned>(total) & posMask;
-        if (rc.Bit(&s.isMatch[(state << kNumPosBitsMax) + posState]) == 0) {
-            const unsigned prev = total == 0 ? 0 : byteAt(1);
-            const unsigned litState = ((static_cast<unsigned>(total) & lpMask) << lc) + (prev >> (8 - lc));
-            uint16_t* probs = &lit[static_cast<size_t>(0x300) * litState];
+    // What an earlier Read decoded past its own range is still in the window.
+    for (uint64_t pos = from; pos < std::min(end, s.total); ++pos) {
+        chunk[chunkLen++] = s.ByteAt(s.total - pos);
+        if (chunkLen == sizeof(chunk)) flush();
+    }
+
+    bool outOfMemory = false;
+    auto put = [&](uint8_t b) {
+        s.win[s.wpos] = b;
+        if (++s.wpos == s.winSize) {
+            s.wpos = 0;
+        } else if (s.wpos == s.winCap) {
+            s.winCap = std::min(s.winSize, s.winCap * 2);
+            try {
+                s.win.resize(s.winCap);
+            } catch (const std::exception&) {
+                outOfMemory = true;
+                s.winCap = s.wpos;
+                s.wpos = 0;  // keeps every index valid; the loop stops on the flag
+            }
+        }
+        if (s.total >= from && s.total < end) {
+            chunk[chunkLen++] = b;
+            if (chunkLen == sizeof(chunk)) flush();
+        }
+        ++s.total;
+    };
+    auto byteAt = [&](uint32_t dist) -> uint8_t {
+        if (outOfMemory) return 0;  // the window stopped growing; the caller is about to fail
+        return s.ByteAt(dist);
+    };
+    RangeDecoder& rc = s.rc;
+    Decoder& p = s.dec;
+    auto bad = [&] {
+        s.failed = true;
+        return false;
+    };
+
+    while (s.total < end) {
+        if (s.in.overrun || rc.corrupted || outOfMemory || writeFailed) return bad();
+        const unsigned posState = static_cast<unsigned>(s.total) & s.posMask;
+        if (rc.Bit(&p.isMatch[(s.state << kNumPosBitsMax) + posState]) == 0) {
+            const unsigned prev = s.total == 0 ? 0 : byteAt(1);
+            const unsigned litState = ((static_cast<unsigned>(s.total) & s.lpMask) << s.lc) + (prev >> (8 - s.lc));
+            uint16_t* probs = &s.lit[static_cast<size_t>(0x300) * litState];
             unsigned symbol = 1;
-            if (state >= 7) {
-                unsigned matchByte = byteAt(rep0 + 1);
+            if (s.state >= 7) {
+                unsigned matchByte = byteAt(s.rep0 + 1);
                 do {
                     const unsigned matchBit = (matchByte >> 7) & 1u;
                     matchByte <<= 1;
@@ -333,67 +362,93 @@ bool LzmaDecodeRanges(const uint8_t props[5], LzmaReadFn read, void* user, uint6
             }
             while (symbol < 0x100) symbol = (symbol << 1) | rc.Bit(&probs[symbol]);
             put(static_cast<uint8_t>(symbol - 0x100));
-            state = state < 4 ? 0 : (state < 10 ? state - 3 : state - 6);
+            s.state = s.state < 4 ? 0 : (s.state < 10 ? s.state - 3 : s.state - 6);
             continue;
         }
 
         unsigned len;
-        if (rc.Bit(&s.isRep[state]) != 0) {
-            if (total == 0) return false;
-            if (rc.Bit(&s.isRepG0[state]) == 0) {
-                if (rc.Bit(&s.isRep0Long[(state << kNumPosBitsMax) + posState]) == 0) {
-                    state = state < 7 ? 9 : 11;
-                    put(byteAt(rep0 + 1));
+        if (rc.Bit(&p.isRep[s.state]) != 0) {
+            if (s.total == 0) return bad();
+            if (rc.Bit(&p.isRepG0[s.state]) == 0) {
+                if (rc.Bit(&p.isRep0Long[(s.state << kNumPosBitsMax) + posState]) == 0) {
+                    // A short rep copies one byte at the last distance, which a damaged stream
+                    // can leave pointing outside what has been decoded.
+                    if (s.rep0 >= s.total || s.rep0 >= s.winSize) return bad();
+                    s.state = s.state < 7 ? 9 : 11;
+                    put(byteAt(s.rep0 + 1));
                     continue;
                 }
             } else {
                 uint32_t dist;
-                if (rc.Bit(&s.isRepG1[state]) == 0) {
-                    dist = rep1;
+                if (rc.Bit(&p.isRepG1[s.state]) == 0) {
+                    dist = s.rep1;
                 } else {
-                    if (rc.Bit(&s.isRepG2[state]) == 0) {
-                        dist = rep2;
+                    if (rc.Bit(&p.isRepG2[s.state]) == 0) {
+                        dist = s.rep2;
                     } else {
-                        dist = rep3;
-                        rep3 = rep2;
+                        dist = s.rep3;
+                        s.rep3 = s.rep2;
                     }
-                    rep2 = rep1;
+                    s.rep2 = s.rep1;
                 }
-                rep1 = rep0;
-                rep0 = dist;
+                s.rep1 = s.rep0;
+                s.rep0 = dist;
             }
-            len = s.repLen.Decode(rc, posState);
-            state = state < 7 ? 8 : 11;
+            len = p.repLen.Decode(rc, posState);
+            s.state = s.state < 7 ? 8 : 11;
         } else {
-            rep3 = rep2;
-            rep2 = rep1;
-            rep1 = rep0;
-            len = s.len.Decode(rc, posState);
-            state = state < 7 ? 7 : 10;
+            s.rep3 = s.rep2;
+            s.rep2 = s.rep1;
+            s.rep1 = s.rep0;
+            len = p.len.Decode(rc, posState);
+            s.state = s.state < 7 ? 7 : 10;
             const unsigned lenState = len < kNumLenToPosStates - 1 ? len : kNumLenToPosStates - 1;
-            const unsigned slot = rc.Tree(s.posSlot[lenState], 6);
+            const unsigned slot = rc.Tree(p.posSlot[lenState], 6);
             if (slot < 4) {
-                rep0 = slot;
+                s.rep0 = slot;
             } else {
                 const int directBits = static_cast<int>((slot >> 1) - 1);
                 uint32_t dist = (2u | (slot & 1u)) << directBits;
                 if (slot < kEndPosModelIndex) {
-                    dist += rc.ReverseTree(s.posDecoders + dist - slot, directBits);
+                    dist += rc.ReverseTree(p.posDecoders + dist - slot, directBits);
                 } else {
                     dist += rc.DirectBits(directBits - kNumAlignBits) << kNumAlignBits;
-                    dist += rc.ReverseTree(s.align, kNumAlignBits);
+                    dist += rc.ReverseTree(p.align, kNumAlignBits);
                 }
-                rep0 = dist;
+                s.rep0 = dist;
             }
-            if (rep0 == 0xFFFFFFFFu) return false;  // end marker before the range was complete
+            if (s.rep0 == 0xFFFFFFFFu) return bad();  // end marker before the range was complete
         }
         // The match must lie inside what has been decoded and inside the window.
-        if (rep0 >= total || rep0 >= winSize) return false;
+        if (s.rep0 >= s.total || s.rep0 >= s.winSize) return bad();
         len += 2;
-        if (len > unpackedSize - total) return false;
-        for (unsigned i = 0; i < len; ++i) put(byteAt(rep0 + 1));
+        if (len > s.unpackedSize - s.total) return bad();
+        for (unsigned i = 0; i < len; ++i) put(byteAt(s.rep0 + 1));
     }
-    return !in->overrun && !rc.corrupted && !outOfMemory && !writeFailed;
+    flush();
+    if (s.in.overrun || rc.corrupted || outOfMemory || writeFailed) return bad();
+    return true;
+}
+
+bool LzmaDecodeRanges(const uint8_t props[5], LzmaReadFn read, void* user, uint64_t unpackedSize,
+                      const LzmaRange* ranges, size_t rangeCount, LzmaWriteFn write, void* writeUser) {
+    // Ranges: ascending, not overlapping, inside the stream. Empty ones are skipped.
+    uint64_t keepEnd = 0;
+    bool any = false;
+    for (size_t i = 0; i < rangeCount; ++i) {
+        if (ranges[i].from < keepEnd || ranges[i].size > unpackedSize || ranges[i].from > unpackedSize - ranges[i].size)
+            return false;
+        if (ranges[i].size > 0) {
+            keepEnd = ranges[i].from + ranges[i].size;
+            any = true;
+        }
+    }
+    if (!any) return true;  // nothing is wanted: the stream is not looked at
+    LzmaStream stream;
+    if (!stream.Open(props, read, user, unpackedSize)) return false;
+    for (size_t i = 0; i < rangeCount; ++i)
+        if (ranges[i].size > 0 && !stream.Read(ranges[i].from, ranges[i].size, write, writeUser, i)) return false;
+    return true;
 }
 
 namespace {

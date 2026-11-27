@@ -4655,10 +4655,13 @@ static int get_seek_page_info(stb_vorbis *f, ProbedPage *z)
    z->page_start = stb_vorbis_get_file_offset(f);
 
    // parse the header
-   getn(f, header, 27);
+   // UNAudio: both reads were unchecked. At the end of the data they leave the buffers as
+   // they were, so the caller saw whatever page an earlier call had read, and the search for
+   // a page with a position (seek_to_sample_coarse) could go round for ever.
+   if (!getn(f, header, 27)) return 0;
    if (header[0] != 'O' || header[1] != 'g' || header[2] != 'g' || header[3] != 'S')
       return 0;
-   getn(f, lacing, header[26]);
+   if (!getn(f, lacing, header[26])) return 0;
 
    // determine the length of the payload
    len = 0;
@@ -4733,7 +4736,9 @@ static int seek_to_sample_coarse(stb_vorbis *f, uint32 sample_number)
    }
 
    right = f->p_last;
-   assert(right.last_decoded_sample != ~0U);
+   // UNAudio: the four checks in this function marked "was an assert" were asserts, which a
+   // Release build drops; a damaged stream fails the seek instead.
+   if (right.last_decoded_sample == ~0U) goto error;  // was an assert
 
    // starting from the start is handled differently
    if (last_sample_limit <= left.last_decoded_sample) {
@@ -4746,7 +4751,7 @@ static int seek_to_sample_coarse(stb_vorbis *f, uint32 sample_number)
    }
 
    while (left.page_end != right.page_start) {
-      assert(left.page_end < right.page_start);
+      if (left.page_end > right.page_start) goto error;  // was an assert
       // search range in bytes
       delta = right.page_start - left.page_end;
       if (delta <= 65536) {
@@ -4788,7 +4793,7 @@ static int seek_to_sample_coarse(stb_vorbis *f, uint32 sample_number)
          if (mid.last_decoded_sample != ~0U) break;
          // (untested) no frames end on this page
          set_file_offset(f, mid.page_end);
-         assert(mid.page_start < right.page_start);
+         if (mid.page_start >= right.page_start) goto error;  // was an assert
       }
 
       // if we've just found the last page again then we're in a tricky file,
@@ -4811,7 +4816,9 @@ static int seek_to_sample_coarse(stb_vorbis *f, uint32 sample_number)
    set_file_offset(f, page_start);
    if (!start_page(f)) return error(f, VORBIS_seek_failed);
    end_pos = f->end_seg_with_known_loc;
-   assert(end_pos >= 0);
+   // No packet ends on this page (no segments, or all of them 255): the loop below would
+   // index segments[] with -2.
+   if (end_pos < 0) goto error;  // was an assert
 
    for (;;) {
       for (i = end_pos; i > 0; --i)
@@ -4893,8 +4900,10 @@ int stb_vorbis_seek_frame(stb_vorbis *f, unsigned int sample_number)
    if (!seek_to_sample_coarse(f, sample_number))
       return 0;
 
-   assert(f->current_loc_valid);
-   assert(f->current_loc <= sample_number);
+   // UNAudio: these two were asserts, which a Release build (NDEBUG) drops. A damaged stream
+   // can leave the coarse seek without a position, or past the target; that is a failed seek.
+   if (!f->current_loc_valid || f->current_loc > sample_number)
+      return error(f, VORBIS_seek_failed);
 
    // linear search for the relevant packet
    max_frame_samples = (f->blocksize_1*3 - f->blocksize_0) >> 2;
@@ -4931,8 +4940,16 @@ int stb_vorbis_seek(stb_vorbis *f, unsigned int sample_number)
       int n;
       uint32 frame_start = f->current_loc;
       stb_vorbis_get_frame_float(f, &n, NULL);
-      assert(sample_number > frame_start);
-      assert(f->channel_buffer_start + (int) (sample_number-frame_start) <= f->channel_buffer_end);
+      // UNAudio: these two were asserts, which a Release build (NDEBUG) drops. In a damaged
+      // stream the frame that should hold the sample can be shorter than the granule positions
+      // promised (or fail to decode); moving the cursor past the end of the buffer made the
+      // next read copy a negative count. Fail the seek with the buffer empty instead.
+      if (sample_number <= frame_start ||
+          f->channel_buffer_end < f->channel_buffer_start ||
+          sample_number - frame_start > (uint32) (f->channel_buffer_end - f->channel_buffer_start)) {
+         f->channel_buffer_start = f->channel_buffer_end = 0;
+         return error(f, VORBIS_seek_failed);
+      }
       f->channel_buffer_start += (sample_number - frame_start);
    }
 

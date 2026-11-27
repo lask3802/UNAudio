@@ -684,21 +684,28 @@ std::vector<uint8_t> ClipObject(const std::string& name) {
     return o;
 }
 
-// A UnityFS archive around one serialized file: a single block stored raw, directory right
-// after the header.
-std::vector<uint8_t> Archive(const std::vector<uint8_t>& serialized) {
+struct ArchiveNode { uint64_t offset; uint64_t size; uint32_t flags; std::string path; };
+
+// A UnityFS archive of one block: `packed` is stored as it is (blockFlags 0) or is an LZ4
+// block (3) that unpacks to `unpackedSize`. Node flag 4 marks a serialized file. The
+// directory follows the header, uncompressed.
+std::vector<uint8_t> ArchiveOf(const std::vector<uint8_t>& packed, uint32_t unpackedSize, int blockFlags,
+                               const std::vector<ArchiveNode>& nodes) {
+    const std::vector<uint8_t>& serialized = packed;
     std::vector<uint8_t> info(16, 0);
     PutBE32(info, 1);
-    PutBE32(info, uint32_t(serialized.size()));
-    PutBE32(info, uint32_t(serialized.size()));
+    PutBE32(info, unpackedSize);
+    PutBE32(info, uint32_t(packed.size()));
     info.push_back(0);
-    info.push_back(0);                      // block flags: stored
-    PutBE32(info, 1);
-    PutBE64(info, 0);
-    PutBE64(info, serialized.size());
-    PutBE32(info, 4);                       // a serialized file
-    const char node[] = "CAB-x";
-    info.insert(info.end(), node, node + sizeof(node));
+    info.push_back(uint8_t(blockFlags));
+    PutBE32(info, uint32_t(nodes.size()));
+    for (const ArchiveNode& n : nodes) {
+        PutBE64(info, n.offset);
+        PutBE64(info, n.size);
+        PutBE32(info, n.flags);
+        info.insert(info.end(), n.path.begin(), n.path.end());
+        info.push_back(0);
+    }
     std::vector<uint8_t> file;
     const char magic[] = "UnityFS";
     file.insert(file.end(), magic, magic + sizeof(magic));
@@ -713,6 +720,30 @@ std::vector<uint8_t> Archive(const std::vector<uint8_t>& serialized) {
     file.insert(file.end(), info.begin(), info.end());
     file.insert(file.end(), serialized.begin(), serialized.end());
     return file;
+}
+
+// A single serialized file, stored raw.
+std::vector<uint8_t> Archive(const std::vector<uint8_t>& serialized) {
+    return ArchiveOf(serialized, uint32_t(serialized.size()), 0, {{0, serialized.size(), 4, "CAB-x"}});
+}
+
+// An LZ4 block that unpacks to `unit` repeated up to `total` bytes: the unit as literals,
+// one overlapping match for the rest, and the five closing literals the format asks for.
+std::vector<uint8_t> Lz4Repeat(const std::vector<uint8_t>& unit, size_t total) {
+    std::vector<uint8_t> out;
+    auto extend = [&](size_t n) {  // a length nibble of 15 is continued in bytes
+        for (; n >= 255; n -= 255) out.push_back(255);
+        out.push_back(uint8_t(n));
+    };
+    const size_t match = total - unit.size() - 5;
+    out.push_back(0xFF);
+    extend(unit.size() - 15);
+    out.insert(out.end(), unit.begin(), unit.end());
+    Put16(out, uint32_t(unit.size()));
+    extend(match - 4 - 15);
+    out.push_back(0x50);
+    for (size_t i = total - 5; i < total; ++i) out.push_back(unit[i % unit.size()]);
+    return out;
 }
 
 int Open(const std::vector<uint8_t>& bytes, size_t* clips = nullptr) {
@@ -821,6 +852,166 @@ TEST(Bundle, HostileFilesAreRefusedAtOnce) {
     }
 }
 
+// Small files that are honest about every size and still ask for far more work or memory than
+// their bytes justify. Each case is refused (or, where the file is merely odd, read at a cost
+// that follows its size); the time limits are far below what the same file cost before.
+TEST(Bundle, WhatACallCostsFollowsTheSizeOfTheFile) {
+    using namespace hostile;
+    const std::vector<uint8_t> clip = ClipObject("c");
+
+    // 1. Three thousand directory nodes over the same serialized file of 1000 clips: every node
+    //    would be parsed, three million clips listed. Nodes never overlap in a real archive.
+    {
+        std::vector<uint8_t> data;
+        std::vector<Row> rows;
+        for (int i = 0; i < 1000; ++i) {
+            rows.push_back({i + 1, data.size(), uint32_t(clip.size())});
+            data.insert(data.end(), clip.begin(), clip.end());
+        }
+        const std::vector<uint8_t> ser = SerializedFile(83, {}, rows, data);
+        size_t clips = 0;
+        ASSERT_EQ(Open(Archive(ser), &clips), UNA_OK);
+        ASSERT_EQ(clips, 1000u);
+        const std::vector<ArchiveNode> nodes(3000, ArchiveNode{0, ser.size(), 4, "CAB-x"});
+        const auto start = std::chrono::steady_clock::now();
+        EXPECT_EQ(Open(ArchiveOf(ser, uint32_t(ser.size()), 0, nodes), &clips), UNA_E_FORMAT);
+        EXPECT_LT(Seconds(start), 0.3);
+        EXPECT_EQ(clips, 0u);
+        // Empty nodes share nothing, wherever they are.
+        std::vector<ArchiveNode> withEmpty = {{0, ser.size(), 4, "CAB-x"}, {0, 0, 0, "empty"}, {10, 0, 0, "empty2"}};
+        EXPECT_EQ(Open(ArchiveOf(ser, uint32_t(ser.size()), 0, withEmpty), &clips), UNA_OK);
+        EXPECT_EQ(clips, 1000u);
+    }
+
+    // 2. Forty thousand clips and forty thousand nodes: looking every clip's resource up in a
+    //    list is 1.6 billion string comparisons. The file is honest, so it opens; the cost is
+    //    clips + nodes.
+    {
+        const int n = 40000;
+        std::vector<uint8_t> data;
+        std::vector<Row> rows;
+        for (int i = 0; i < n; ++i) {
+            rows.push_back({i + 1, data.size(), uint32_t(clip.size())});
+            data.insert(data.end(), clip.begin(), clip.end());
+        }
+        std::vector<uint8_t> ser = SerializedFile(83, {}, rows, data);
+        std::vector<ArchiveNode> nodes = {{0, ser.size(), 4, "CAB-x"}};
+        for (int i = 0; i < n; ++i) nodes.push_back({0, 0, 0, "CAB-x.resourc" + std::string(1, char('f' + i % 16))});
+        nodes.push_back({ser.size(), 2000, 0, "CAB-x.resource"});
+        ser.resize(ser.size() + 2000, 0);
+        int rc = 0;
+        const std::vector<uint8_t> bytes = ArchiveOf(ser, uint32_t(ser.size()), 0, nodes);
+        const auto start = std::chrono::steady_clock::now();
+        const auto b = una::UnityBundle::Open(una::OpenMemorySource(bytes.data(), bytes.size(), false), rc);
+        EXPECT_LT(Seconds(start), 1.0);
+        ASSERT_TRUE(b) << rc;
+        ASSERT_EQ(b->Clips().size(), size_t(n));
+        EXPECT_EQ(b->Clips()[size_t(n) - 1].node, n + 1);  // the last node: the one with that exact name
+    }
+
+    // 3. Thirty thousand one-byte objects whose type has thirty thousand empty fields: each
+    //    walk is within what one object may cost, the file as a whole is 900 million visits.
+    {
+        const int n = 30000;
+        std::vector<Node> nodes = {{0, 0, -1}};
+        nodes.insert(nodes.end(), n, Node{1, 0, 0});
+        std::vector<Row> rows;
+        for (int i = 0; i < n; ++i) rows.push_back({i + 1, uint64_t(i), 1});
+        const std::vector<uint8_t> ser = SerializedFile(142, nodes, rows, std::vector<uint8_t>(size_t(n), 0));
+        const auto start = std::chrono::steady_clock::now();
+        EXPECT_EQ(Open(ser), UNA_E_FORMAT);
+        EXPECT_LT(Seconds(start), 1.0);
+    }
+
+    // 4. An LZ4 block of 8 MB that is 87381 empty serialized files, 8000 of them listed: every
+    //    one costs unpacking the whole block again, twice (128 GB in all). An Open may unpack
+    //    16 bytes per byte of the file (see UnpackBudget in UnityBundle.h), 3.5 MB here: not
+    //    even the first 8 MB.
+    {
+        const std::vector<uint8_t> unit = SerializedFile(83, {}, {}, {});
+        ASSERT_EQ(Open(Archive(unit)), UNA_OK);  // an empty serialized file is fine by itself
+        const size_t total = (8u << 20) / unit.size() * unit.size();
+        const std::vector<uint8_t> packed = Lz4Repeat(unit, total);
+        std::vector<ArchiveNode> nodes;
+        for (size_t i = 0; i < 8000; ++i) nodes.push_back({i * unit.size(), unit.size(), 4, "f" + std::to_string(i)});
+        // An honest version of the same thing: 2000 files listed in a block of 1 MB. The block
+        // is unpacked once for all of them, which is all a file this small may spend twice.
+        {
+            const size_t oneMb = (1u << 20) / unit.size() * unit.size();
+            const std::vector<uint8_t> honest = ArchiveOf(Lz4Repeat(unit, oneMb), uint32_t(oneMb), 3,
+                                                          std::vector<ArchiveNode>(nodes.begin(), nodes.begin() + 2000));
+            int rc = 0;
+            const auto b = una::UnityBundle::Open(una::OpenMemorySource(honest.data(), honest.size(), false), rc);
+            ASSERT_TRUE(b) << rc;
+            EXPECT_EQ(b->UnpackBudget(), 2u << 20);
+            EXPECT_EQ(b->OpenCost(), oneMb);
+        }
+        const std::vector<uint8_t> bytes = ArchiveOf(packed, uint32_t(total), 3, nodes);
+        EXPECT_LT(bytes.size(), 300u << 10);
+        const auto start = std::chrono::steady_clock::now();
+        EXPECT_EQ(Open(bytes), UNA_E_FORMAT);
+        EXPECT_LT(Seconds(start), 1.0);
+    }
+
+    // 5. LZMA, built by Native~/Tools/gen_hostile_bundle_fixtures.py. 480 KB that really hold
+    //    3.4 GB: the clip object is 1.5 GB into the block, its data is 1.9 GB. Getting to the
+    //    object alone is over the budget, so the archive is refused before anything is decoded
+    //    for it.
+    {
+        const std::vector<uint8_t> bytes = ReadFixture("bundles/hostile_lzma_bomb_3gb.bin");
+        ASSERT_EQ(bytes.size(), 479962u);
+        const auto start = std::chrono::steady_clock::now();
+        EXPECT_EQ(Open(bytes), UNA_E_FORMAT);
+        EXPECT_LT(Seconds(start), 0.3);
+    }
+    //    15 KB whose clip really is 100 MB of zeros: the table opens, the clip is refused (a
+    //    file this small may unpack 2 MB per call), and the caller's buffer holds nothing
+    //    afterwards.
+    {
+        int rc = 0;
+        const std::vector<uint8_t> bytes = ReadFixture("bundles/hostile_lzma_clip_100mb.bin");
+        ASSERT_FALSE(bytes.empty());
+        const auto b = una::UnityBundle::Open(una::OpenMemorySource(bytes.data(), bytes.size(), false), rc);
+        ASSERT_TRUE(b) << rc;
+        ASSERT_EQ(b->Clips().size(), 1u);
+        EXPECT_EQ(b->Clips()[0].size, 100000000u);
+        std::vector<uint8_t> bank(123);
+        const auto start = std::chrono::steady_clock::now();
+        EXPECT_EQ(b->ReadClip(0, bank), UNA_E_FORMAT);
+        EXPECT_LT(Seconds(start), 0.1);
+        EXPECT_EQ(bank.capacity(), 0u);
+    }
+    //    400 serialized files 37.5 KB apart in one 15 MB block, listed last file first. Read
+    //    in that order, one range at a time, each needs passes over all that is stored before
+    //    it: 9 GB of decoding. Open reads them in the order they lie in the block, with a
+    //    decoder that goes on from where the last range ended, so the whole thing is one pass.
+    {
+        std::vector<uint8_t> bytes = ReadFixture("bundles/lzma_many_files.bin");
+        ASSERT_FALSE(bytes.empty());
+        // 14 KB that unpack to 15 MB: as it is, even the one pass is over what a call may unpack.
+        auto start = std::chrono::steady_clock::now();
+        EXPECT_EQ(Open(bytes), UNA_E_FORMAT);
+        EXPECT_LT(Seconds(start), 1.0);
+        // Inside a file of 1 MB the budget is 16 MB: one pass fits, a second would not.
+        bytes.resize(1u << 20, 0);
+        int rc = 0;
+        start = std::chrono::steady_clock::now();
+        const auto b = una::UnityBundle::Open(una::OpenMemorySource(bytes.data(), bytes.size(), false), rc);
+        EXPECT_LT(Seconds(start), 3.0);
+        ASSERT_TRUE(b) << rc;
+        ASSERT_EQ(b->Clips().size(), 400u);
+        EXPECT_GT(b->OpenCost(), 14u << 20);
+        EXPECT_LT(b->OpenCost(), 15u << 20);
+        // The clips are listed in the order of the directory, not the order they were read in.
+        EXPECT_EQ(b->Clips()[0].name, "clip399");
+        EXPECT_EQ(b->Clips()[399].name, "clip000");
+        std::vector<uint8_t> bank;
+        ASSERT_EQ(b->ReadClip(7, bank), UNA_OK);
+        EXPECT_EQ(bank.size(), 16u);
+        EXPECT_EQ(std::memcmp(bank.data(), "FSB5", 4), 0);
+    }
+}
+
 // LZMA archives built by Native~/Tools/gen_hostile_bundle_fixtures.py.
 TEST(Bundle, LzmaArchivesAreReadInOnePassAndGrowWithTheData) {
     // 270 bytes: a valid archive whose clip claims 1.9 GB the stream does not hold. The table
@@ -844,14 +1035,22 @@ TEST(Bundle, LzmaArchivesAreReadInOnePassAndGrowWithTheData) {
     // can only be decoded from its start. One pass serves them all.
     {
         int rc = 0;
-        const std::vector<uint8_t> bytes = ReadFixture("bundles/lzma_spread_clips.bin");
+        std::vector<uint8_t> bytes = ReadFixture("bundles/lzma_spread_clips.bin");
         ASSERT_FALSE(bytes.empty());
+        // 4 KB that unpack to 14 MB: as it is, the file is over what a call may unpack.
+        EXPECT_EQ(hostile::Open(bytes), UNA_E_FORMAT);
+        // Inside a file of 1 MB (the bytes after the archive are not read) the budget is
+        // 16 MB: enough for one pass over the block, far too little for one pass per read.
+        bytes.resize(1u << 20, 0);
         const auto start = std::chrono::steady_clock::now();
         const auto b = una::UnityBundle::Open(una::OpenMemorySource(bytes.data(), bytes.size(), false), rc);
         const double seconds = hostile::Seconds(start);
         ASSERT_TRUE(b) << rc;
         EXPECT_LT(seconds, 2.0) << "an LZMA block decoded once per run takes tens of seconds here";
         ASSERT_EQ(b->Clips().size(), 200u);
+        EXPECT_EQ(b->UnpackBudget(), 16u << 20);
+        EXPECT_GT(b->OpenCost(), 13u << 20);  // the whole serialized file (14.3 MB), once
+        EXPECT_LT(b->OpenCost(), 15u << 20);
         for (int i : {0, 1, 57, 199}) {
             EXPECT_EQ(b->Clips()[static_cast<size_t>(i)].name, "clip" + std::string(i < 10 ? "00" : i < 100 ? "0" : "") + std::to_string(i));
             std::vector<uint8_t> bank;
@@ -994,6 +1193,123 @@ TEST(PlatformDecoder, EngineOptionLoadsTheSameClip) {
     bad.device_type = UNA_DEVICE_MANUAL;
     bad.decoder = 7;
     EXPECT_EQ(una_init(&bad), UNA_E_INVALID_ARG);
+}
+
+// Seeks to many targets in a damaged stream, each with a fresh decoder, as a new stream voice
+// would. A seek may fail; it may not corrupt. A failed seek leaves the decoder at the start
+// of the stream: what it reads next is what a fresh decoder reads. Returns how many failed.
+int SeekEverywhere(const std::vector<uint8_t>& bytes, int64_t denseUntil, int64_t step) {
+    int64_t total = 0;
+    std::vector<float> fromStart;
+    {
+        auto dec = una::CreateSourceDecoder(bytes.data(), bytes.size());
+        if (!dec) {
+            ADD_FAILURE() << "the stream does not open";
+            return 0;
+        }
+        total = dec->Format().totalFrames;
+        fromStart = DecodeInterleaved(*dec, 4 * 2048);
+    }
+    int failed = 0;
+    for (int64_t at = 0; at <= total; at += (at < denseUntil ? 1 : step)) {
+        auto dec = una::CreateSourceDecoder(bytes.data(), bytes.size());
+        if (!dec) {
+            ADD_FAILURE() << "the stream does not open";
+            return failed;
+        }
+        const bool ok = dec->Seek(at);
+        const std::vector<float> after = DecodeInterleaved(*dec, 4 * 2048);
+        if (!ok) {
+            ++failed;
+            EXPECT_EQ(after, fromStart) << "after a failed seek to " << at;
+            EXPECT_TRUE(dec->Seek(0));
+        }
+    }
+    return failed;
+}
+
+// stb_vorbis guarded its state after a seek with asserts only, which a Release build drops.
+// A damaged Vorbis bank found by fuzzing (and the Ogg stream it converts to): seeking to frame
+// 129 left the buffer cursor past the end, and the next Read copied a negative count.
+TEST(Fsb, SeekingInADamagedVorbisStreamNeverReadsOutOfBounds) {
+    for (const char* file : {"bundles/damaged_vorbis_seek.fsb", "bundles/damaged_vorbis_seek.ogg"}) {
+        SCOPED_TRACE(file);
+        const std::vector<uint8_t> bytes = ReadFixture(file);
+        ASSERT_FALSE(bytes.empty());
+        EXPECT_GT(SeekEverywhere(bytes, 2048, 61), 0) << "frame 129 of this stream cannot be reached";
+    }
+}
+
+// Ogg page checksum (polynomial 0x04C11DB7, not reflected), computed with the field zeroed.
+void SetOggChecksum(uint8_t* page, size_t size) {
+    std::memset(page + 22, 0, 4);
+    uint32_t crc = 0;
+    for (size_t i = 0; i < size; ++i) {
+        crc ^= uint32_t(page[i]) << 24;
+        for (int k = 0; k < 8; ++k) crc = (crc & 0x80000000u) ? (crc << 1) ^ 0x04C11DB7u : crc << 1;
+    }
+    for (int i = 0; i < 4; ++i) page[22 + i] = uint8_t(crc >> (8 * i));
+}
+
+// Every audio page claims the position 0x1FFFFFFFF, whose low half is the value stb_vorbis
+// uses for "no position". The search for a page that has one then ran off the end of the data,
+// where two unchecked reads left it looking at the previous page for ever (seen at -O0, -O1
+// and -Os; at -O3 the stale bytes happened to end the loop). Found by review.
+TEST(Fsb, SeekingWhereNoOggPageHasAPositionEnds) {
+    std::vector<uint8_t> bytes = ReadFixture("tone_48k_stereo_3s.ogg");
+    ASSERT_FALSE(bytes.empty());
+    int page = 0;
+    for (size_t at = 0; at + 27 <= bytes.size(); ++page) {
+        ASSERT_EQ(std::memcmp(bytes.data() + at, "OggS", 4), 0);
+        const size_t segments = bytes[at + 26];
+        size_t size = 27 + segments;
+        for (size_t i = 0; i < segments; ++i) size += bytes[at + 27 + i];
+        if (page >= 2) {  // after the two header pages
+            const uint8_t position[8] = {0xFF, 0xFF, 0xFF, 0xFF, 1, 0, 0, 0};
+            std::memcpy(bytes.data() + at + 6, position, 8);
+            SetOggChecksum(bytes.data() + at, size);
+        }
+        at += size;
+    }
+    auto dec = una::CreateSourceDecoder(bytes.data(), bytes.size());
+    ASSERT_TRUE(dec);
+    for (int64_t at : {int64_t{1000}, int64_t{100000}, dec->Format().totalFrames}) {
+        EXPECT_FALSE(dec->Seek(at));
+        EXPECT_FALSE(DecodeInterleaved(*dec, 2048).empty());  // back at the start, still decoding
+    }
+}
+
+// The same for the page search: an Ogg page that carries a position but ends no packet (it
+// has no segments at all) made the seek index its segment table with -2. Built here from a
+// good file by inserting such a page after page `after`; found by review, seen under UBSan.
+TEST(Fsb, SeekingPastAnOggPageThatEndsNoPacketIsSafe) {
+    const std::vector<uint8_t> good = ReadFixture("tone_48k_stereo_3s.ogg");
+    ASSERT_FALSE(good.empty());
+    std::vector<size_t> pages;  // offsets
+    for (size_t at = 0; at + 27 <= good.size();) {
+        ASSERT_EQ(std::memcmp(good.data() + at, "OggS", 4), 0);
+        pages.push_back(at);
+        const size_t segments = good[at + 26];
+        size_t body = 0;
+        for (size_t i = 0; i < segments; ++i) body += good[at + 27 + i];
+        at += 27 + segments + body;
+    }
+    ASSERT_GE(pages.size(), 5u);  // two header pages, then audio
+    EXPECT_EQ(SeekEverywhere(good, 0, 997), 0);  // the good file seeks everywhere
+    for (size_t after : {size_t{2}, size_t{3}}) {
+        SCOPED_TRACE(after);
+        uint64_t granule = 0;
+        std::memcpy(&granule, good.data() + pages[after] + 6, 8);
+        ++granule;
+        std::vector<uint8_t> empty = {'O', 'g', 'g', 'S', 0, 0};
+        for (int i = 0; i < 8; ++i) empty.push_back(uint8_t(granule >> (8 * i)));
+        empty.insert(empty.end(), good.begin() + std::ptrdiff_t(pages[after] + 14), good.begin() + std::ptrdiff_t(pages[after] + 18));  // serial
+        empty.insert(empty.end(), {0x0F, 0x27, 0, 0, 0, 0, 0, 0, 0});  // sequence, checksum (not checked here), no segments
+        std::vector<uint8_t> bytes(good.begin(), good.begin() + std::ptrdiff_t(pages[after + 1]));
+        bytes.insert(bytes.end(), empty.begin(), empty.end());
+        bytes.insert(bytes.end(), good.begin() + std::ptrdiff_t(pages[after + 1]), good.end());
+        SeekEverywhere(bytes, 0, 997);
+    }
 }
 
 TEST(Compression, RejectsGarbage) {

@@ -6,6 +6,13 @@
 | `dr_mp3.h`, `dr_flac.h` | David Reid, https://github.com/mackron/dr_libs | public domain / MIT-0 |
 | `fsb_vorbis_setups.inc` | The 161 Vorbis setup headers of FMOD's FSB5 format, as collected in python-fsb5 (`fsb5/vorbis_headers.py`, https://github.com/HearthSim/python-fsb5, Copyright (c) 2016 Simon Pinfold), repacked with LZMA by `Native~/Tools/gen_fsb_vorbis_setups.py` | MIT |
 
+`stb_vorbis.c` carries local changes, each marked `UNAudio:` in the file: the CRC table can be
+built once by the host (`UNA_STB_CRC_INIT_ONCE`), and the eight asserts that guarded the seek state
+in `seek_to_sample_coarse`, `stb_vorbis_seek_frame` and `stb_vorbis_seek` are run-time checks that
+fail the seek, because a Release build compiles asserts out and a damaged stream then read out of
+bounds; `get_seek_page_info` checks its two reads, which at the end of the data left the page
+search looping on stale bytes. The asserts elsewhere in the file are unchanged.
+
 The FSB5, UnityFS and serialized-file readers under `Native~/Source` are original code written
 from the format descriptions in vgmstream (ISC), python-fsb5 (MIT) and UnityPy (MIT). The LZMA
 decoder follows the public-domain LZMA specification by Igor Pavlov.

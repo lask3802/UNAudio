@@ -52,16 +52,17 @@ enum class DecoderChoice {
     PlatformFirst,  // the operating system's decoder when it has one for the format, else built-in
 };
 
-/// What UNA_DECODER_AUTO means on this platform. See PlatformCompatibility.md for the
-/// measurements behind each value.
+/// What UNA_DECODER_AUTO means on this platform. The figures behind each value are the
+/// decoder=platform and decoder=built-in rows of Native~/Measurements (native_bench.txt of
+/// macos_m1 and waydroid); PlatformCompatibility.md quotes them.
 #if defined(__APPLE__)
-// AudioToolbox MP3 on an M1, macOS 26.3: 155 ms for a 120 s stereo clip against 62 ms built-in,
+// AudioToolbox decoded a long MP3 several times slower than the built-in decoder on an M1,
 // and a decode-mode clip would no longer be sample-identical to the same clip streamed.
 constexpr bool kAutoDecoderIsPlatform = false;
 #elif defined(__ANDROID__)
-// MediaCodec in Waydroid (Android 13, x86_64): about 700 ms for a 120 s stereo Vorbis clip
-// against 110 ms built-in, and a fixed cost per clip whatever its length (3.8 to 13 ms measured
-// for a 0.25 s effect, against 0.24 ms). Not measured on a phone.
+// MediaCodec in Waydroid (Android 13, x86_64) decoded long Vorbis and MP3 clips several
+// times slower than the built-in decoders and adds a cost per clip, whatever its length,
+// that dwarfs the decode of a short effect. Not measured on a phone.
 constexpr bool kAutoDecoderIsPlatform = false;
 #else
 constexpr bool kAutoDecoderIsPlatform = false;  // no platform decoder

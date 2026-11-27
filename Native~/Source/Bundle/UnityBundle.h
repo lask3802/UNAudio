@@ -6,9 +6,15 @@
 //
 // Supported: UnityFS format 6-8, blocks stored raw, LZ4/LZ4HC (ChunkBasedCompression) or
 // LZMA (the BuildAssetBundleOptions.None default), serialized file format 22, with or
-// without type trees. Tested with bundles built by Unity 6000.3.21f1 only: format 22 has
-// been in use since Unity 2020, but older editors' bundles are unverified. Not supported: encrypted archives
-// (Unity China), big-endian targets, UnityWeb/UnityRaw archives.
+// without type trees. Read here: bundles built by Unity 6000.3.21f1 (the test fixtures) and
+// by 6000.0.47f1 to 6000.0.60f1 (a production project's Android and iOS bundles; see
+// Native~/Measurements). Any other serialized file format, or UnityFS format, is refused
+// with UNA_E_FORMAT; which editors write which is not established here. Not supported:
+// encrypted archives (Unity China), big-endian targets, UnityWeb/UnityRaw archives.
+//
+// A file is not trusted: see the limits at the top of UnityBundle.cpp and UnpackBudget below.
+
+#include "Core/Compression.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -61,8 +67,19 @@ public:
     /// case-insensitive like AssetBundle.LoadAsset; -1 when there is none.
     int Find(const char* name) const;
     /// Reads one clip's FSB5 bank, decompressing only the archive blocks it lies in.
-    /// Thread-safe. Returns a una_result.
+    /// Thread-safe. Returns a una_result: UNA_E_FORMAT also when the clip lies in an LZMA
+    /// block and reaching it takes more than UnpackBudget(), UNA_E_OUT_OF_MEMORY when the
+    /// bank is larger than 512 MB. (Any clip over the budget is refused, LZ4 too.)
     int ReadClip(int index, std::vector<uint8_t>& out) const;
+
+    /// What one call (Open, ReadClip) may run through the decompressors, in unpacked bytes:
+    /// 2 MB, or 16 bytes per byte of the file when that is more, and at most 4 GB. Every
+    /// LZ4 block unpacked and every LZMA byte decoded counts, including what an LZMA block
+    /// holds before the range that is wanted. A call that would go over fails with
+    /// UNA_E_FORMAT before unpacking what it cannot afford.
+    uint64_t UnpackBudget() const;
+    /// What Open spent of that budget on this archive.
+    uint64_t OpenCost() const { return openCost_; }
 
 private:
     struct Block {
@@ -80,24 +97,41 @@ private:
     };
 
     int OpenArchive();
+    /// What one call carries through its reads. The readers take what they are about to
+    /// unpack out of `budget` first and fail with UNA_E_FORMAT when it does not cover it.
+    struct ReadState {
+        uint64_t budget = 0;
+        const Block* held = nullptr;       // the LZ4 block `block` holds unpacked
+        std::vector<uint8_t> block, packed;
+        const Block* lzmaBlock = nullptr;  // the LZMA block `lzma` is part way through
+        struct LzmaInput {
+            ByteSource* source;
+            uint64_t pos, end;
+        } lzmaIn{};
+        LzmaStream lzma;
+    };
+    int UnpackLz4(const Block& b, ReadState& st) const;
+    int ReadLzma(const Block& b, uint64_t inBlock, uint64_t n, LzmaWriteFn write, void* user, ReadState& st) const;
     /// Copies [offset, offset + size) of the unpacked archive to `dst`.
-    int ReadRange(uint64_t offset, uint64_t size, uint8_t* dst) const;
+    int ReadRange(uint64_t offset, uint64_t size, uint8_t* dst, ReadState& st) const;
     /// Appends that range to `out`, which grows only as data really arrives.
-    int ReadGrowing(uint64_t offset, uint64_t size, std::vector<uint8_t>& out) const;
+    int ReadGrowing(uint64_t offset, uint64_t size, std::vector<uint8_t>& out, ReadState& st) const;
     struct Run {
         uint64_t offset = 0;
         uint64_t size = 0;
     };
-    /// Reads several ascending ranges, one buffer each; ranges in one LZMA block share a pass.
-    int ReadRuns(const std::vector<Run>& runs, std::vector<std::vector<uint8_t>>& outs) const;
+    /// Reads several ascending ranges, one buffer each.
+    int ReadRuns(const std::vector<Run>& runs, std::vector<std::vector<uint8_t>>& outs, ReadState& st) const;
     const Block* BlockAt(uint64_t offset) const;
-    int ParseSerializedFile(uint64_t base, uint64_t size);
+    int ParseSerializedFile(uint64_t base, uint64_t size, ReadState& st);
 
     std::unique_ptr<ByteSource> source_;
     bool bare_ = false;              // the source is a serialized file, not an archive
     std::vector<Block> blocks_;
     std::vector<Node> nodes_;
+    std::vector<uint32_t> nodesByPath_;  // node indices, sorted by path
     uint64_t unpackedTotal_ = 0;
+    uint64_t openCost_ = 0;
     std::vector<BundleClip> clips_;
 };
 

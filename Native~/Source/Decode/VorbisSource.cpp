@@ -78,7 +78,11 @@ public:
         if (!v_) return false;
         if (frame <= 0) return stb_vorbis_seek_start(v_) != 0;
         if (frame >= fmt_.totalFrames) frame = fmt_.totalFrames;
-        return stb_vorbis_seek(v_, static_cast<unsigned int>(frame)) != 0;
+        if (stb_vorbis_seek(v_, static_cast<unsigned int>(frame)) != 0) return true;
+        // A damaged stream can make a seek fail part way. Leave the decoder at the start, in a
+        // state every later Read and Seek can rely on, and report the failure.
+        stb_vorbis_seek_start(v_);
+        return false;
     }
 
 private:

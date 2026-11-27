@@ -9,6 +9,10 @@
 //                                                   open bundle, load, ready, first mixed frame, loaded, memory
 //   una_bundle_probe decode <bundle> <clip> [out.f32] [software|platform] [repeat]
 //                                                   read + convert + decode one clip, with timings
+//   una_bundle_probe cost <bundle>                  what the file costs: time of Open and of reading every
+//                                                   clip, the unpack budget and how much of it Open used
+//   una_bundle_probe sweep <bundle>...              open, read and decode every clip of every file; one
+//                                                   line per file, no clip names
 
 #include "Bundle/UnityBundle.h"
 #include "Decode/Fsb.h"
@@ -103,9 +107,99 @@ int CmdList(int argc, char** argv) {
     if (!b) return 1;
     for (size_t i = 0; i < b->Clips().size(); ++i) {
         const una::BundleClip& c = b->Clips()[i];
-        std::printf("%zu\t%s\t%s\tformat=%d\tload=%d\t%dHz\tch=%d\t%.4fs\tbytes=%llu\tavailable=%d\n", i,
+        std::printf("%zu\t%s\t%s\tformat=%d\tload=%d\t%dHz\tch=%d\t%.4fs\tbytes=%llu\tavailable=%d\tresource=%s\n", i,
                     c.name.c_str(), c.path.c_str(), c.compressionFormat, c.loadType, c.frequency, c.channels,
-                    static_cast<double>(c.lengthSeconds), static_cast<unsigned long long>(c.size), c.node >= 0 ? 1 : 0);
+                    static_cast<double>(c.lengthSeconds), static_cast<unsigned long long>(c.size), c.node >= 0 ? 1 : 0,
+                    c.resource.c_str());
+    }
+    return 0;
+}
+
+// Peak resident set size in KiB (Linux and Android), 0 elsewhere.
+long PeakRssKb() {
+    long peak = 0;
+    if (FILE* f = std::fopen("/proc/self/status", "r")) {
+        char line[256];
+        while (std::fgets(line, sizeof line, f))
+            if (std::sscanf(line, "VmHWM: %ld", &peak) == 1) break;
+        std::fclose(f);
+    }
+    return peak;
+}
+
+long long FileBytes(const char* path) {
+    long long n = -1;
+    if (FILE* f = std::fopen(path, "rb")) {
+        if (std::fseek(f, 0, SEEK_END) == 0) n = static_cast<long long>(std::ftell(f));
+        std::fclose(f);
+    }
+    return n;
+}
+
+int64_t DecodeAll(una::SourceDecoder& dec, std::vector<float>* keep);
+
+int CmdCost(int argc, char** argv) {
+    if (argc < 3) return 2;
+    int rc = 0;
+    const double t0 = NowMs();
+    const auto b = una::UnityBundle::Open(una::OpenFileSource(argv[2], 0, 0), rc);
+    const double openMs = NowMs() - t0;
+    size_t ok = 0, maxBytes = 0;
+    double readMs = 0.0, maxReadMs = 0.0;
+    if (b) {
+        for (size_t i = 0; i < b->Clips().size(); ++i) {
+            std::vector<uint8_t> bank;
+            const double t1 = NowMs();
+            const int r = b->ReadClip(static_cast<int>(i), bank);
+            const double ms = NowMs() - t1;
+            readMs += ms;
+            maxReadMs = std::max(maxReadMs, ms);
+            maxBytes = std::max(maxBytes, bank.size());
+            if (r == 0) ++ok;
+        }
+    }
+    std::printf("file=%s file_bytes=%lld open_rc=%d open_ms=%.1f budget_bytes=%llu open_cost_bytes=%llu clips=%zu read_ok=%zu "
+                "read_total_ms=%.1f read_max_ms=%.1f max_bank_bytes=%zu peak_rss_kb=%ld\n",
+                argv[2], FileBytes(argv[2]), rc, openMs, static_cast<unsigned long long>(b ? b->UnpackBudget() : 0),
+                static_cast<unsigned long long>(b ? b->OpenCost() : 0), b ? b->Clips().size() : 0, ok, readMs, maxReadMs,
+                maxBytes, PeakRssKb());
+    return 0;
+}
+
+int CmdSweep(int argc, char** argv) {
+    for (int a = 2; a < argc; ++a) {
+        int rc = 0;
+        const auto b = una::UnityBundle::Open(una::OpenFileSource(argv[a], 0, 0), rc);
+        if (!b) {
+            std::printf("%s\topen=%d\tfile_bytes=%lld\n", argv[a], rc, FileBytes(argv[a]));
+            continue;
+        }
+        size_t readOk = 0, decoded = 0, lengthOk = 0, outside = 0, cab = 0;
+        size_t codec[4] = {0, 0, 0, 0};  // vorbis, pcm, adpcm, mpeg
+        for (size_t i = 0; i < b->Clips().size(); ++i) {
+            const una::BundleClip& c = b->Clips()[i];
+            if (c.resource.find("/CAB-") != std::string::npos) ++cab;
+            if (c.node < 0) { ++outside; continue; }
+            std::vector<uint8_t> bank;
+            if (b->ReadClip(static_cast<int>(i), bank) != 0) continue;
+            ++readOk;
+            una::FsbInfo info;
+            if (una::ParseFsb5(bank.data(), bank.size(), info))
+                ++codec[info.codec == 15 ? 0 : info.codec == 2 ? 1 : info.codec == 7 ? 2 : 3];
+            auto dec = una::CreateSourceDecoder(bank.data(), bank.size(), 0, una::DecoderChoice::Software);
+            if (!dec) continue;
+            const int64_t frames = DecodeAll(*dec, nullptr);
+            if (frames != dec->Format().totalFrames) continue;
+            ++decoded;
+            // AudioClip.length times the rate is the frame count Unity reports.
+            const double expect = static_cast<double>(c.lengthSeconds) * c.frequency;
+            if (std::abs(static_cast<double>(frames) - expect) <= 1.0) ++lengthOk;
+        }
+        std::printf("%s\topen=0\tfile_bytes=%lld\tbudget=%llu\topen_cost=%llu\tclips=%zu\toutside=%zu\tread_ok=%zu\t"
+                    "decoded=%zu\tlength_ok=%zu\tcab_named=%zu\tvorbis=%zu\tpcm=%zu\tadpcm=%zu\tmpeg=%zu\n",
+                    argv[a], FileBytes(argv[a]), static_cast<unsigned long long>(b->UnpackBudget()),
+                    static_cast<unsigned long long>(b->OpenCost()), b->Clips().size(), outside, readOk, decoded, lengthOk, cab,
+                    codec[0], codec[1], codec[2], codec[3]);
     }
     return 0;
 }
@@ -337,8 +431,11 @@ int main(int argc, char** argv) {
     if (argc >= 2 && std::strcmp(argv[1], "fsb") == 0) return CmdFsb(argc, argv);
     if (argc >= 2 && std::strcmp(argv[1], "list") == 0) return CmdList(argc, argv);
     if (argc >= 2 && std::strcmp(argv[1], "extract") == 0) return CmdExtract(argc, argv);
+    if (argc >= 2 && std::strcmp(argv[1], "cost") == 0) return CmdCost(argc, argv);
+    if (argc >= 2 && std::strcmp(argv[1], "sweep") == 0) return CmdSweep(argc, argv);
     std::fprintf(stderr, "usage: una_bundle_probe list <bundle> | extract <bundle> <dir> <prefix> | fsb <file.fsb> [out.f32] |\n"
                          "       decode <bundle> <clip> [out.f32|-] [software|platform] [repeat] | file <audio file> [out.f32|-] [software|platform] [repeat] |\n"
-                         "       engine <bundle> <clip> <decode16|decode32|stream> [software|platform] [repeat]\n");
+                         "       engine <bundle> <clip> <decode16|decode32|stream> [software|platform] [repeat] |\n"
+                         "       cost <bundle> | sweep <bundle>...\n");
     return 2;
 }
