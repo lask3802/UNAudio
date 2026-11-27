@@ -36,16 +36,24 @@ namespace UNAudio
         /// Opens a bundle file and reads its directory (not the audio). <paramref name="offset"/> and
         /// <paramref name="length"/> select a bundle stored inside a larger file; leave them 0 for a
         /// plain file. On Android a <c>jar:file://...apk!/assets/...</c> path (a file under
-        /// StreamingAssets) is opened in place when the APK stores it uncompressed, which is what
-        /// Unity's build does.
+        /// StreamingAssets) is opened in place when the APK stores it uncompressed. Unity's Android
+        /// build only does that for a few extensions (<c>.bundle</c>, <c>.unity3d</c>, <c>.resource</c>,
+        /// <c>.ress</c>, <c>.obb</c>, <c>.unityexp</c>): a bundle named without one of them is deflated
+        /// in the APK and cannot be opened this way (<see cref="UNAudioResult.IOError"/>).
         /// </summary>
         public static unsafe UNAudioBundle Open(string path, long offset = 0, long length = 0)
         {
             if (string.IsNullOrEmpty(path)) throw new ArgumentException("No path", nameof(path));
             var utf8 = Encoding.UTF8.GetBytes(path + "\0");
             uint handle;
+            int rc;
             fixed (byte* p = utf8)
-                UNAudioException.ThrowIfFailed(UNAudioNative.una_bundle_open_file(p, offset, length, &handle), $"Open bundle '{path}'");
+                rc = UNAudioNative.una_bundle_open_file(p, offset, length, &handle);
+            if (rc == (int)UNAudioResult.IOError && path.StartsWith("jar:", StringComparison.Ordinal))
+                throw new UNAudioException(UNAudioResult.IOError,
+                    $"Open bundle '{path}' (only an entry the APK stores without compression can be read in place: give the bundle file " +
+                    "the extension .bundle, or load it with AssetBundle.LoadFromFile and UNAudioAssetBundles)");
+            UNAudioException.ThrowIfFailed(rc, $"Open bundle '{path}'");
             return new UNAudioBundle(handle, System.IO.Path.GetFileName(path));
         }
 

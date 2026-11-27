@@ -222,6 +222,40 @@ namespace UNAudio.Tests
         }
 
         [UnityTest]
+        public IEnumerator BundleThatCannotBeReadNativelySaysWhyBeforeUnityLoadsTheClip()
+        {
+            StartManual(44100);
+            var ab = AssetBundle.LoadFromFile(BundlePath);
+            Assert.IsNotNull(ab);
+            // Unity mounted the bundle under the name it was built with; under another name the
+            // native route does not find it, as with a bundle whose internal file is not CAB-<md4>.
+            ab.name = "renamed_after_loading";
+            Assert.IsFalse(UNAudioAssetBundles.CanReadNatively(ab));
+            StringAssert.Contains("CAB-<MD4 of the bundle name 'renamed_after_loading'>", UNAudioAssetBundles.GetNativeReadError(ab));
+            Assert.AreEqual(0, UNAudioAssetBundles.GetAudioClips(ab).Length);
+
+            var sync = Assert.Throws<UNAudioException>(() => UNAudioAssetBundles.LoadClip(ab, "clip_vorbis"));
+            Assert.AreEqual(UNAudioResult.UnsupportedFormat, sync.Result);
+            StringAssert.Contains("cannot be read natively", sync.Message);
+
+            var task = UNAudioAssetBundles.LoadClipAsync(ab, "clip_vorbis");
+            yield return Wait(() => task.IsCompleted);
+            Assert.IsTrue(task.IsFaulted);
+            var failure = task.Exception.GetBaseException() as UNAudioException;
+            Assert.IsNotNull(failure, task.Exception.ToString());
+            Assert.AreEqual(UNAudioResult.UnsupportedFormat, failure.Result);
+            StringAssert.Contains("cannot be read natively", failure.Message);
+
+            // Saying so did not cost a load of the clip by Unity.
+            CollectionAssert.DoesNotContain(Resources.FindObjectsOfTypeAll<AudioClip>().Select(c => c.name).ToArray(), "clip_vorbis");
+
+            // A name the bundle does not have is still "not found".
+            var missing = Assert.Throws<UNAudioException>(() => UNAudioAssetBundles.LoadClip(ab, "nope"));
+            Assert.AreEqual(UNAudioResult.InvalidArgument, missing.Result);
+            ab.Unload(true);
+        }
+
+        [UnityTest]
         public IEnumerator BundleLoadedFromMemoryStreamsNatively()
         {
             StartManual(44100);

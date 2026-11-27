@@ -16,7 +16,9 @@ def fields(row):
 
 
 opened = [r for r in rows if r[1] == 'open=0']
-refused = collections.Counter(r[1] for r in rows if r[1] != 'open=0')
+# A file that did not open: was it a UnityFS archive at all?
+refused = collections.Counter((r[1].replace('open=', 'una_result '), 'a UnityFS archive' if 'unityfs=1' in r else 'not a UnityFS archive')
+                              for r in rows if r[1] != 'open=0')
 keys = ('clips', 'outside', 'read_ok', 'decoded', 'length_ok', 'cab_named', 'vorbis', 'pcm', 'adpcm', 'mpeg')
 total = collections.Counter()
 use = []
@@ -38,7 +40,8 @@ for r in opened:
                 versions['not an archive'] += 1
 use.sort(key=lambda u: u[0], reverse=True)
 print('files=%d opened=%d opened_with_clips=%d' % (len(rows), len(opened), with_clips))
-print('not_opened: ' + ' '.join('%s x%d' % (k.replace('open=', 'una_result '), v) for k, v in sorted(refused.items())))
+for (result, kind), v in sorted(refused.items()):
+    print('not_opened: %s, %s x%d' % (result, kind, v))
 print(' '.join('%s=%d' % (k, total[k]) for k in keys))
 worst = use[0][1]
 print('open_cost/budget: max=%.4f (file_bytes=%d budget=%d open_cost=%d) p99=%.4f median=%.4f'

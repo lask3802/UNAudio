@@ -1581,12 +1581,38 @@ static int get8_packet(vorb *f)
 
 static int get32_packet(vorb *f)
 {
+   // UNAudio: each byte is widened before it is shifted. At the end of a packet
+   // get8_packet returns -1, and shifting a negative int is undefined.
    uint32 x;
-   x = get8_packet(f);
-   x += get8_packet(f) << 8;
-   x += get8_packet(f) << 16;
+   x = (uint32) get8_packet(f);
+   x += (uint32) get8_packet(f) << 8;
+   x += (uint32) get8_packet(f) << 16;
    x += (uint32) get8_packet(f) << 24;
    return x;
+}
+
+// UNAudio: how many bytes of input are left, as a bound for the lengths a header declares.
+// Without the whole input in memory there is no such figure, and a fixed limit stands in.
+static uint32 unaudio_input_left(vorb *f)
+{
+   if (USE_MEMORY(f)) return (uint32) (f->stream_end - f->stream);
+   return 1 << 20;
+}
+
+// UNAudio: reads `len` bytes of the current packet into a new string. NULL when the packet
+// ends first or there is no memory.
+static char *unaudio_read_string(vorb *f, int len)
+{
+   int i;
+   char *s = (char*) setup_malloc(f, len+1);
+   if (s == NULL) return NULL;
+   for (i=0; i < len; ++i) {
+      int c = get8_packet(f);
+      if (c == EOP) { setup_free(f, s); return NULL; }
+      s[i] = (char) c;
+   }
+   s[len] = (char)'\0';
+   return s;
 }
 
 static void flush_packet(vorb *f)
@@ -1696,7 +1722,8 @@ static int codebook_decode_scalar_raw(vorb *f, Codebook *c)
    assert(!c->sparse);
    for (i=0; i < c->entries; ++i) {
       if (c->codeword_lengths[i] == NO_CODE) continue;
-      if (c->codewords[i] == (f->acc & ((1 << c->codeword_lengths[i])-1))) {
+      // UNAudio: the mask is built unsigned; a length of 31 made (1 << 31) - 1 overflow an int.
+      if (c->codewords[i] == (f->acc & (((uint32) 1 << c->codeword_lengths[i])-1))) {
          if (f->valid_bits >= c->codeword_lengths[i]) {
             f->acc >>= c->codeword_lengths[i];
             f->valid_bits -= c->codeword_lengths[i];
@@ -3584,6 +3611,7 @@ static int start_decoder(vorb *f)
    uint8 header[6], x,y;
    int len,i,j,k, max_submaps = 0;
    int longest_floorlist=0;
+   int unaudio_entries = 0;  // UNAudio: codebook entries declared so far (see the codebook loop)
 
    // first page, first packet
    f->first_decode = TRUE;
@@ -3650,32 +3678,35 @@ static int start_decoder(vorb *f)
    if (get8_packet(f) != VORBIS_packet_comment)            return error(f, VORBIS_invalid_setup);
    for (i=0; i < 6; ++i) header[i] = get8_packet(f);
    if (!vorbis_validate(header))                    return error(f, VORBIS_invalid_setup);
+   // UNAudio: the lengths and the count in this header come from the file. They used to be
+   // allocated as given (a 2 GB vendor string was filled a byte at a time before the open
+   // failed), and when an allocation failed part way the count stayed while the list was
+   // missing or half set, so vorbis_deinit freed pointers that had never been written. Now
+   // nothing may claim more than the input still holds, the list is zeroed, and the count
+   // only ever covers entries that exist.
    //file vendor
    len = get32_packet(f);
-   f->vendor = (char*)setup_malloc(f, sizeof(char) * (len+1));
-   if (f->vendor == NULL)                           return error(f, VORBIS_outofmem);
-   for(i=0; i < len; ++i) {
-      f->vendor[i] = get8_packet(f);
-   }
-   f->vendor[len] = (char)'\0';
+   if (len < 0 || (uint32) len > unaudio_input_left(f)) return error(f, VORBIS_invalid_setup);
+   f->vendor = unaudio_read_string(f, len);
+   if (f->vendor == NULL)                           return error(f, VORBIS_invalid_setup);
    //user comments
-   f->comment_list_length = get32_packet(f);
    f->comment_list = NULL;
-   if (f->comment_list_length > 0)
+   f->comment_list_length = 0;
+   len = get32_packet(f);                                  // the count: every comment takes at least its 4-byte length
+   if (len < 0 || len > (1 << 24) || (uint32) len > unaudio_input_left(f) / 4) return error(f, VORBIS_invalid_setup);
+   if (len > 0)
    {
-      f->comment_list = (char**) setup_malloc(f, sizeof(char*) * (f->comment_list_length));
+      f->comment_list = (char**) setup_malloc(f, sizeof(char*) * len);
       if (f->comment_list == NULL)                  return error(f, VORBIS_outofmem);
+      memset(f->comment_list, 0, sizeof(char*) * len);
    }
-
-   for(i=0; i < f->comment_list_length; ++i) {
+   j = len;
+   for(i=0; i < j; ++i) {
       len = get32_packet(f);
-      f->comment_list[i] = (char*)setup_malloc(f, sizeof(char) * (len+1));
-      if (f->comment_list[i] == NULL)               return error(f, VORBIS_outofmem);
-
-      for(j=0; j < len; ++j) {
-         f->comment_list[i][j] = get8_packet(f);
-      }
-      f->comment_list[i][len] = (char)'\0';
+      if (len < 0 || (uint32) len > unaudio_input_left(f)) return error(f, VORBIS_invalid_setup);
+      f->comment_list[i] = unaudio_read_string(f, len);
+      if (f->comment_list[i] == NULL)               return error(f, VORBIS_invalid_setup);
+      f->comment_list_length = i+1;
    }
 
    // framing_flag
@@ -3737,6 +3768,13 @@ static int start_decoder(vorb *f)
       x = get_bits(f, 8);
       y = get_bits(f, 8);
       c->entries = (get_bits(f, 8)<<16) + (y<<8) + x;
+      // UNAudio: a codebook may declare 16 million entries in a few bytes, and each entry is
+      // allocated for and sorted: a 7 KB file took a second and 180 MB to refuse. The largest
+      // book in the streams this was checked against (libvorbis output by way of Unity/FMOD
+      // and ffmpeg: 252 streams, 8917 books) has 6561 entries, the most in one stream 13411.
+      if (c->entries > 65536)                        return error(f, VORBIS_invalid_setup);
+      unaudio_entries += c->entries;
+      if (unaudio_entries > 262144)                  return error(f, VORBIS_invalid_setup);
       ordered = get_bits(f,1);
       c->sparse = ordered ? 0 : get_bits(f,1);
 
@@ -4216,8 +4254,10 @@ static void vorbis_deinit(stb_vorbis *p)
    int i,j;
 
    setup_free(p, p->vendor);
-   for (i=0; i < p->comment_list_length; ++i) {
-      setup_free(p, p->comment_list[i]);
+   if (p->comment_list) {  // UNAudio: never walk a list that is not there (see start_decoder)
+      for (i=0; i < p->comment_list_length; ++i) {
+         setup_free(p, p->comment_list[i]);
+      }
    }
    setup_free(p, p->comment_list);
 

@@ -290,6 +290,52 @@ public static unsafe class FixtureBuilder
         if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
     }
 
+    // The device gate player (Assets/Gate/DeviceGate.cs) with the two bundles of its platform in
+    // StreamingAssets: -gateTarget Linux|Android|iOS -gateBundles <dir holding main and bench> -playerOut <path>
+    public static void BuildGate()
+    {
+        string which = Arg("-gateTarget", "Linux");
+        string bundles = Arg("-gateBundles");
+        Directory.CreateDirectory("Assets/StreamingAssets");
+        File.Copy(bundles + "/main", "Assets/StreamingAssets/gate_main", true);
+        File.Copy(bundles + "/main", "Assets/StreamingAssets/gate_main.bundle", true);
+        if (File.Exists("Assets/StreamingAssets/gate_bench")) AssetDatabase.DeleteAsset("Assets/StreamingAssets/gate_bench");
+        File.Copy(bundles + "/bench", "Assets/StreamingAssets/gate_bench.bundle", true);
+        AssetDatabase.Refresh();
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var go = new GameObject("gate");
+        go.AddComponent(Type.GetType("DeviceGate, Assembly-CSharp"));
+        Directory.CreateDirectory("Assets/Gate");
+        EditorSceneManager.SaveScene(scene, "Assets/Gate/Gate.unity");
+        BuildTarget target = BuildTarget.StandaloneLinux64;
+        if (which == "Android")
+        {
+            target = BuildTarget.Android;
+            var android = UnityEditor.Build.NamedBuildTarget.Android;
+            PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64 | AndroidArchitecture.X86_64;
+            PlayerSettings.SetApplicationIdentifier(android, "com.unaudio.gate");
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
+            EditorUserBuildSettings.buildAppBundle = false;
+        }
+        else if (which == "iOS")
+        {
+            target = BuildTarget.iOS;
+            PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS, Arg("-gateBundleId", "com.unaudio.gate"));
+        }
+        PlayerSettings.productName = "UNAudioGate";
+        var opts = new BuildPlayerOptions
+        {
+            scenes = new[] { "Assets/Gate/Gate.unity" },
+            locationPathName = Arg("-playerOut"),
+            target = target,
+            options = BuildOptions.Development,
+        };
+        var report = BuildPipeline.BuildPlayer(opts);
+        Debug.Log("[fix] gate player build (" + which + "): " + report.summary.result + " " + report.summary.totalErrors + " errors, " + report.summary.totalSize + " bytes");
+        if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
+    }
+
     public static void All()
     {
         Import();

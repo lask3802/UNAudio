@@ -982,9 +982,10 @@ TEST(Bundle, WhatACallCostsFollowsTheSizeOfTheFile) {
         EXPECT_EQ(bank.capacity(), 0u);
     }
     //    400 serialized files 37.5 KB apart in one 15 MB block, listed last file first. Read
-    //    in that order, one range at a time, each needs passes over all that is stored before
-    //    it: 9 GB of decoding. Open reads them in the order they lie in the block, with a
-    //    decoder that goes on from where the last range ended, so the whole thing is one pass.
+    //    in that order, one range at a time, each file needs a pass over all that is stored
+    //    before it (3 GB of decoding for one pass per file, 9 GB for the three ranges each
+    //    file is read in). Open reads them in the order they lie in the block, with a decoder
+    //    that goes on from where the last range ended, so the whole thing is one pass.
     {
         std::vector<uint8_t> bytes = ReadFixture("bundles/lzma_many_files.bin");
         ASSERT_FALSE(bytes.empty());
@@ -1237,6 +1238,65 @@ TEST(Fsb, SeekingInADamagedVorbisStreamNeverReadsOutOfBounds) {
         const std::vector<uint8_t> bytes = ReadFixture(file);
         ASSERT_FALSE(bytes.empty());
         EXPECT_GT(SeekEverywhere(bytes, 2048, 61), 0) << "frame 129 of this stream cannot be reached";
+    }
+}
+
+// The comment header of a plain Ogg Vorbis file (a bundled clip's is written by UNAudio, so
+// this is about .ogg files from disk or a download). Its lengths come straight from the file:
+// stb_vorbis allocated whatever they said, and when that failed part way it later freed
+// pointers it had never set (SIGSEGV or abort in vorbis_deinit, in Release too), or filled
+// two gigabytes one byte at a time before giving up. Found by fuzzing during review.
+TEST(Vorbis, DamagedCommentHeaderFailsToOpen) {
+    // Three inputs kept from the fuzzing: a comment count with no list behind it, a comment
+    // whose allocation fails after others succeeded, a negative comment length.
+    for (const char* file : {"damaged_ogg_comment_count.ogg", "damaged_ogg_comment_partial.ogg", "damaged_ogg_comment_negative.ogg"}) {
+        SCOPED_TRACE(file);
+        const std::vector<uint8_t> bytes = ReadFixture(file);
+        ASSERT_FALSE(bytes.empty());
+        EXPECT_FALSE(una::CreateSourceDecoder(bytes.data(), bytes.size()));
+    }
+
+}
+
+// The setup header: a codebook that declares millions of entries (kept from fuzzing; 7 KB that
+// took a second and 180 MB to refuse). Real codebooks are thousands of times smaller.
+TEST(Vorbis, OversizedCodebookIsRefusedAtOnce) {
+    const std::vector<uint8_t> bytes = ReadFixture("damaged_ogg_codebook_entries.ogg");
+    ASSERT_FALSE(bytes.empty());
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_FALSE(una::CreateSourceDecoder(bytes.data(), bytes.size()));
+    EXPECT_LT(hostile::Seconds(start), 0.2);
+}
+
+// The same header fields, set to every kind of lie in a file that is otherwise good (it has a
+// vendor string and one comment).
+TEST(Vorbis, CommentHeaderLengthsAreBoundedByTheInput) {
+    const std::vector<uint8_t> good = ReadFixture("tone_44k_mono_2s.ogg");
+    ASSERT_FALSE(good.empty());
+    ASSERT_TRUE(una::CreateSourceDecoder(good.data(), good.size()));
+    // The comment packet starts the second page: "\x03vorbis", vendor length, vendor, count.
+    size_t at = 0;
+    for (int page = 0; page < 1; ++page) at += 27 + good[at + 26] + [&] { size_t n = 0; for (size_t i = 0; i < good[at + 26]; ++i) n += good[at + 27 + i]; return n; }();
+    ASSERT_EQ(std::memcmp(good.data() + at, "OggS", 4), 0);
+    const size_t packet = at + 27 + good[at + 26];
+    ASSERT_EQ(std::memcmp(good.data() + packet, "\x03vorbis", 7), 0);
+    const size_t vendorLen = packet + 7;
+    uint32_t vendorBytes = 0;
+    std::memcpy(&vendorBytes, good.data() + vendorLen, 4);
+    const size_t count = vendorLen + 4 + vendorBytes;
+    ASSERT_LT(count + 8, good.size());
+    const uint32_t lies[] = {0xFFFFFFFFu, 0x80000000u, 0x7FFFFFFFu, 0x7FFFFFF0u, 0x20000000u, 0x00FFFFFFu, uint32_t(good.size())};
+    for (size_t field : {vendorLen, count, count + 4}) {  // vendor length, comment count, first comment's length
+        for (uint32_t lie : lies) {
+            SCOPED_TRACE(testing::Message() << "field at " << field - packet << " = " << lie);
+            std::vector<uint8_t> bytes = good;
+            std::memcpy(bytes.data() + field, &lie, 4);
+            const auto start = std::chrono::steady_clock::now();
+            // Most of these cannot be a valid file; none may crash or take long to refuse.
+            auto dec = una::CreateSourceDecoder(bytes.data(), bytes.size());
+            if (dec) DecodeInterleaved(*dec, 2048);
+            EXPECT_LT(hostile::Seconds(start), 0.5);
+        }
     }
 }
 

@@ -55,11 +55,16 @@ namespace UNAudio
             }
             else
             {
-                var obj = await LoadAssetAsync(bundle, assetName);
+                // Without the native table an untyped request would have Unity load the AudioClip
+                // only to be told it cannot be used: ask for the two types that can be played.
+                UnityEngine.Object obj = table != 0
+                    ? await LoadAssetAsync(bundle, assetName)
+                    : (UnityEngine.Object)await LoadTypedAsync<UNAudioAsset>(bundle, assetName) ?? await LoadTypedAsync<TextAsset>(bundle, assetName);
                 clip = obj switch
                 {
                     UNAudioAsset a => a.Load(options),
                     TextAsset t => UNAudioClip.Load(t, o),
+                    null when table == 0 && bundle.Contains(assetName) => throw NotReadableNatively(bundle, assetName),
                     null => throw new UNAudioException(UNAudioResult.InvalidArgument, $"'{assetName}' not found in bundle '{bundle.name}'"),
                     _ => throw new UNAudioException(UNAudioResult.InvalidArgument, $"'{assetName}' is a {obj.GetType().Name}, not audio"),
                 };
@@ -112,6 +117,7 @@ namespace UNAudio
             if (a != null) return a.Load(options);
             var t = bundle.LoadAsset<TextAsset>(assetName);
             if (t != null) return UNAudioClip.Load(t, o);
+            if (table == 0 && bundle.Contains(assetName)) throw NotReadableNatively(bundle, assetName);
             throw new UNAudioException(UNAudioResult.InvalidArgument, $"'{assetName}' not found in bundle '{bundle.name}'");
         }
 
@@ -141,6 +147,20 @@ namespace UNAudio
         /// </summary>
         public static bool CanReadNatively(AssetBundle bundle) => bundle != null && Mount(bundle) != 0;
 
+        /// <summary>
+        /// Why <see cref="CanReadNatively"/> is false for this bundle, in words; null when it can be read.
+        /// </summary>
+        public static string GetNativeReadError(AssetBundle bundle)
+        {
+            if (bundle == null) throw new ArgumentNullException(nameof(bundle));
+            if (Mount(bundle) != 0) return null;
+            return s_MountErrors.TryGetValue(bundle, out string why) ? why : "the bundle could not be read";
+        }
+
+        static UNAudioException NotReadableNatively(AssetBundle bundle, string assetName) =>
+            new UNAudioException(UNAudioResult.UnsupportedFormat,
+                $"'{assetName}' in bundle '{bundle.name}' is neither a UNAudioAsset nor a TextAsset, and the bundle's AudioClips cannot be read natively: {GetNativeReadError(bundle)}");
+
         // ── Bundles Unity has mounted ────────────────────────────────
 
         // Unity mounts a loaded bundle as archive:/CAB-<md4 of the bundle name>/, with the object
@@ -152,6 +172,7 @@ namespace UNAudio
         const long kMaxBankBytes = int.MaxValue;
 
         static readonly Dictionary<AssetBundle, uint> s_Tables = new Dictionary<AssetBundle, uint>();
+        static readonly Dictionary<AssetBundle, string> s_MountErrors = new Dictionary<AssetBundle, string>();  // for tables that are 0
         static readonly List<AssetBundle> s_Gone = new List<AssetBundle>();
 
         static bool TryGetTable(AssetBundle bundle, out uint table)
@@ -163,6 +184,7 @@ namespace UNAudio
             {
                 UNAudioNative.una_bundle_close(s_Tables[gone]);
                 s_Tables.Remove(gone);
+                s_MountErrors.Remove(gone);
             }
             s_Gone.Clear();
             if (s_Tables.TryGetValue(bundle, out table))
@@ -186,13 +208,15 @@ namespace UNAudio
             if (TryGetTable(bundle, out uint table)) return table;
             string path = TablePath(bundle);
             long size = FileSize(path);
-            if (size > 0 && size <= kMaxTableBytes)
+            string why = SizeProblem(bundle, path, size);
+            if (why == null)
             {
                 var read = new VfsRead(path, 0, size);
                 read.Complete();
-                table = OpenTable(read);
+                table = OpenTable(read, path, out why);
             }
             s_Tables[bundle] = table;
+            if (table == 0) s_MountErrors[bundle] = why;
             return table;
         }
 
@@ -201,7 +225,8 @@ namespace UNAudio
             if (TryGetTable(bundle, out uint table)) return table;
             string path = TablePath(bundle);
             long size = FileSize(path);
-            if (size > 0 && size <= kMaxTableBytes)
+            string why = SizeProblem(bundle, path, size);
+            if (why == null)
             {
                 var read = new VfsRead(path, 0, size);
                 try
@@ -213,7 +238,7 @@ namespace UNAudio
                     read.Abandon();
                     throw;
                 }
-                table = OpenTable(read);
+                table = OpenTable(read, path, out why);
             }
             // While the read was in flight the bundle may have been unloaded, or another load
             // of the same bundle may have mounted it first: either way this table is surplus.
@@ -228,14 +253,44 @@ namespace UNAudio
                 return existing;
             }
             s_Tables[bundle] = table;
+            if (table == 0) s_MountErrors[bundle] = why;
             return table;
         }
 
-        // 0 when the native reader does not understand the table (the caller falls back to Unity).
-        static unsafe uint OpenTable(VfsRead read)
+        // Null when the object table at `path` can be read whole; otherwise why not.
+        static string SizeProblem(AssetBundle bundle, string path, long size)
+        {
+            if (size <= 0)
+                return $"Unity has no file '{path}' mounted for it. The bundle's internal file name is not CAB-<MD4 of the bundle name '{bundle.name}'>, " +
+                       "as with scene bundles and bundles not built by BuildPipeline.BuildAssetBundles. UNAudioBundle.Open(path) reads the bundle file whatever its internal names are";
+            if (size > kMaxTableBytes)
+                return $"its serialized file is {size} bytes, more than the {kMaxTableBytes >> 20} MB that are read natively";
+            return null;
+        }
+
+        // 0 when the native reader does not understand the table (the caller falls back to Unity
+        // for the asset types Unity can hand over), with the reason in `why`.
+        static unsafe uint OpenTable(VfsRead read, string path, out string why)
         {
             uint table = 0;
-            if (read.Failed || UNAudioNative.una_bundle_open_memory((void*)read.Buffer, read.Size, 1, &table) < 0) table = 0;
+            why = null;
+            if (read.Failed)
+            {
+                why = $"reading '{path}' through Unity's file system failed";
+            }
+            else
+            {
+                int rc = UNAudioNative.una_bundle_open_memory((void*)read.Buffer, read.Size, 1, &table);
+                if (rc < 0)
+                {
+                    table = 0;
+                    // The serialized file format version: big-endian, 8 bytes into the file.
+                    byte* b = (byte*)read.Buffer;
+                    string version = read.Size >= 12 ? ((b[8] << 24) | (b[9] << 16) | (b[10] << 8) | b[11]).ToString() : "unknown";
+                    why = $"the native reader refused its serialized file ({(UNAudioResult)rc}). The file's format version is {version}; UNAudio reads version 22 " +
+                          "(written by the Unity 6000.0 and 6000.3 editors it was tested with)";
+                }
+            }
             read.Abandon();  // the native side copied what it keeps
             return table;
         }
@@ -381,6 +436,24 @@ namespace UNAudio
                 catch (Exception e)
                 {
                     tcs.TrySetException(e);
+                }
+            };
+            return tcs.Task;
+        }
+
+        static Task<T> LoadTypedAsync<T>(AssetBundle bundle, string assetName) where T : UnityEngine.Object
+        {
+            var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var request = bundle.LoadAssetAsync<T>(assetName);
+            request.completed += _ =>
+            {
+                try
+                {
+                    tcs.TrySetResult(request.asset as T);
+                }
+                catch (Exception e)
+                {
+                    tcs.TrySetException(e);  // e.g. the bundle was unloaded before the request completed
                 }
             };
             return tcs.Task;

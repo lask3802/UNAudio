@@ -171,7 +171,14 @@ int CmdSweep(int argc, char** argv) {
         int rc = 0;
         const auto b = una::UnityBundle::Open(una::OpenFileSource(argv[a], 0, 0), rc);
         if (!b) {
-            std::printf("%s\topen=%d\tfile_bytes=%lld\n", argv[a], rc, FileBytes(argv[a]));
+            // Tell "not an archive at all" from "an archive that was refused".
+            char magic[8] = {0};
+            if (FILE* f = std::fopen(argv[a], "rb")) {
+                if (std::fread(magic, 1, 7, f) != 7) magic[0] = 0;
+                std::fclose(f);
+            }
+            std::printf("%s\topen=%d\tfile_bytes=%lld\tunityfs=%d\n", argv[a], rc, FileBytes(argv[a]),
+                        std::strcmp(magic, "UnityFS") == 0 ? 1 : 0);
             continue;
         }
         size_t readOk = 0, decoded = 0, lengthOk = 0, outside = 0, cab = 0;

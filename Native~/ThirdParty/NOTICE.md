@@ -11,7 +11,14 @@ built once by the host (`UNA_STB_CRC_INIT_ONCE`), and the eight asserts that gua
 in `seek_to_sample_coarse`, `stb_vorbis_seek_frame` and `stb_vorbis_seek` are run-time checks that
 fail the seek, because a Release build compiles asserts out and a damaged stream then read out of
 bounds; `get_seek_page_info` checks its two reads, which at the end of the data left the page
-search looping on stale bytes. The asserts elsewhere in the file are unchanged.
+search looping on stale bytes. In `start_decoder`, the lengths and the count of the comment
+header are bounded by the input and its list is zeroed before use (a failed allocation used to
+leave `vorbis_deinit` freeing pointers that were never set: the crashes reported as
+CVE-2023-45679 and CVE-2023-45680, by the description of those reports; not checked against
+upstream's own fix), and a codebook may declare at most 65536 entries, all codebooks of a
+stream 262144. `get32_packet` and one mask in the codebook decode no longer shift a negative
+or overflowing int. The other asserts in the file are unchanged, and the rest of the setup
+header is parsed as upstream parses it.
 
 The FSB5, UnityFS and serialized-file readers under `Native~/Source` are original code written
 from the format descriptions in vgmstream (ISC), python-fsb5 (MIT) and UnityPy (MIT). The LZMA
