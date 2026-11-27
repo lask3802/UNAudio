@@ -6086,7 +6086,16 @@ static drflac_bool32 drflac__seek_to_pcm_frame__binary_search_internal(drflac* p
                             byteRangeHi = byteRangeLo;
                         }
 
-                        targetByte = lastSuccessfulSeekOffset + (drflac_uint64)(((drflac_int64)((pcmFrameIndex-pcmRangeLo) * pFlac->channels * pFlac->bitsPerSample)/8.0) * approxCompressionRatio);
+                        /*
+                        UNAudio: with pcmRangeLo == 0 the ratio above is a division by zero, and converting the
+                        infinity or NaN that follows to an integer is undefined (x86 and arm64 give different
+                        values). The clamp below made byteRangeHi of it on x86; say so directly.
+                        */
+                        if (pcmRangeLo == 0) {
+                            targetByte = byteRangeHi;
+                        } else {
+                            targetByte = lastSuccessfulSeekOffset + (drflac_uint64)(((drflac_int64)((pcmFrameIndex-pcmRangeLo) * pFlac->channels * pFlac->bitsPerSample)/8.0) * approxCompressionRatio);
+                        }
                         if (targetByte > byteRangeHi) {
                             targetByte = byteRangeHi;
                         }

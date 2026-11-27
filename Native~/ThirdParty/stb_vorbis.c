@@ -514,6 +514,13 @@ enum STBVorbisError
 //     space for time by defining this symbol.
 // #define STB_VORBIS_DIVIDES_IN_RESIDUE
 
+// UNAudio: not in this copy. With it, decode_residue writes its classifications past the end
+// of each row when the class book has more than one dimension (upstream does too, on the
+// stack); the local changes were made for and checked with the option off.
+#ifdef STB_VORBIS_DIVIDES_IN_RESIDUE
+#error "STB_VORBIS_DIVIDES_IN_RESIDUE is not supported in this copy of stb_vorbis (see the comment above)"
+#endif
+
 // STB_VORBIS_DIVIDES_IN_CODEBOOK
 //     vorbis VQ codebooks can be encoded two ways: with every case explicitly
 //     stored, or with all elements being chosen from a small range of values,
@@ -755,8 +762,10 @@ typedef struct
    uint16 coupling_steps;
    MappingChannel *chan;
    uint8  submaps;
-   uint8  submap_floor[15]; // varies
-   uint8  submap_residue[15]; // varies
+   // UNAudio: these two held 15, and a mapping may have 16 submaps (4 bits + 1): the 16th
+   // floor number landed on submap_residue[0], where it had only been checked as a floor.
+   uint8  submap_floor[16]; // varies
+   uint8  submap_residue[16]; // varies
 } Mapping;
 
 typedef struct
@@ -791,6 +800,15 @@ struct stb_vorbis
    unsigned int setup_memory_required;
    unsigned int temp_memory_required;
    unsigned int setup_temp_memory_required;
+
+   // UNAudio: what the setup header may still allocate, once start_decoder has turned the
+   // budget on (see setup_malloc)
+   uint8  unaudio_setup_budget;
+   uint32 unaudio_setup_left;
+
+   // UNAudio: the block decode_residue keeps its classifications in (see there)
+   void  *unaudio_classify;
+   uint32 unaudio_classify_bytes;
 
    char *vendor;
    int comment_list_length;
@@ -947,9 +965,23 @@ static void *make_block_array(void *mem, int count, int size)
    return p;
 }
 
+// UNAudio: what one stream may allocate from its setup header on: codebooks, floors,
+// residues, mappings and the decoder's own buffers. Every size in that header comes from the
+// file, and a few hundred bytes could ask for gigabytes. What real streams need is in
+// Native~/Measurements/logs/linux/vorbis_setup_sizes.txt. The comment header is not counted:
+// it is bounded by the size of the input (see start_decoder).
+#ifndef UNAUDIO_SETUP_BYTES
+#define UNAUDIO_SETUP_BYTES  (8 << 20)
+#endif
+
 static void *setup_malloc(vorb *f, int sz)
 {
+   if (sz < 0 || sz > INT_MAX - 7) return NULL; // UNAudio: a size that did not fit an int
    sz = (sz+7) & ~7; // round up to nearest 8 for alignment of future allocs.
+   if (f->unaudio_setup_budget) {                // UNAudio: see UNAUDIO_SETUP_BYTES
+      if ((uint32) sz > f->unaudio_setup_left) return NULL;
+      f->unaudio_setup_left -= sz;
+   }
    f->setup_memory_required += sz;
    if (f->alloc.alloc_buffer) {
       void *p = (char *) f->alloc.alloc_buffer + f->setup_offset;
@@ -968,6 +1000,7 @@ static void setup_free(vorb *f, void *p)
 
 static void *setup_temp_malloc(vorb *f, int sz)
 {
+   if (sz < 0 || sz > UNAUDIO_SETUP_BYTES) return NULL; // UNAudio: temporary blocks are bounded one by one
    sz = (sz+7) & ~7; // round up to nearest 8 for alignment of future allocs.
    if (f->alloc.alloc_buffer) {
       if (f->temp_offset - sz < f->setup_offset) return NULL;
@@ -1238,16 +1271,22 @@ static int vorbis_validate(uint8 *data)
 
 // called from setup only, once per code book
 // (formula implied by specification)
+// UNAudio: this was computed in floating point and converted with (int) floor(pow(r, dim)),
+// which is undefined once the power is outside an int: x86 gave INT_MIN and arm64 INT_MAX, so
+// one file was refused on the first and overran a buffer on the second. Integers only now:
+// the largest r with r^dim <= entries (Vorbis I, 9.2.3), the same on every platform.
 static int lookup1_values(int entries, int dim)
 {
-   int r = (int) floor(exp((float) log((float) entries) / dim));
-   if ((int) floor(pow((float) r+1, dim)) <= entries)   // (int) cast for MinGW warning;
-      ++r;                                              // floor() to avoid _ftol() when non-CRT
-   if (pow((float) r+1, dim) <= entries)
-      return -1;
-   if ((int) floor(pow((float) r, dim)) > entries)
-      return -1;
-   return r;
+   int r = 0;
+   if (entries < 0 || dim < 1) return -1;
+   for (;;) {
+      // is (r+1)^dim <= entries? p never exceeds entries, so nothing here can overflow
+      int base = r+1, i, p = 1;
+      for (i=0; i < dim && p <= entries / base; ++i)
+         p *= base;
+      if (i < dim) return r;
+      ++r;
+   }
 }
 
 // called twice per file
@@ -1914,8 +1953,14 @@ static int codebook_decode_deinterleave_repeat(vorb *f, Codebook *c, float **out
       // we check by computing the length of the virtual interleaved
       // buffer (len*ch), our current offset within it (p_inter*ch)+(c_inter),
       // and the length we'll be using (effective)
+      // UNAudio: the offset is p_inter*ch + c_inter, as the comment says; this subtracted
+      // c_inter instead of adding it, so near the end of the buffers "effective" could come
+      // out larger than the book's dimensions and the loops below read past the entry in
+      // c->multiplicands (and wrote up to two frames past len). Nothing is left to decode
+      // once the end is reached.
       if (c_inter + p_inter*ch + effective > len * ch) {
-         effective = len*ch - (p_inter*ch - c_inter);
+         effective = len*ch - (p_inter*ch + c_inter);
+         if (effective <= 0) break;
       }
 
    #ifdef STB_VORBIS_DIVIDES_IN_CODEBOOK
@@ -2143,10 +2188,31 @@ static void decode_residue(vorb *f, float *residue_buffers[], int ch, int n, int
    int n_read = limit_r_end - limit_r_begin;
    int part_read = n_read / r->part_size;
    int temp_alloc_point = temp_alloc_save(f);
+   // UNAudio: this block came from alloca() on every call. Its size is the residue's own
+   // doing (end, begin and partition size are setup-header fields): a type 2 residue of an
+   // 8-channel stream with partitions of 1 asked for 2 MB of stack, on decoder threads that
+   // may have 512 KB. start_decoder now allocates it once, for the largest residue of the
+   // stream and out of the setup budget; with a caller's buffer it comes from there as before.
    #ifndef STB_VORBIS_DIVIDES_IN_RESIDUE
-   uint8 ***part_classdata = (uint8 ***) temp_block_array(f,f->channels, part_read * sizeof(**part_classdata));
+   uint8 ***part_classdata;
+   #define UNAUDIO_CLASSIFY_ITEM sizeof(**part_classdata)
    #else
-   int **classifications = (int **) temp_block_array(f,f->channels, part_read * sizeof(**classifications));
+   int **classifications;
+   #define UNAUDIO_CLASSIFY_ITEM sizeof(**classifications)
+   #endif
+   void *unaudio_block;
+   if (f->alloc.alloc_buffer) {
+      unaudio_block = temp_block_array(f,f->channels, part_read * UNAUDIO_CLASSIFY_ITEM);
+   } else {
+      // start_decoder sized the block for every residue, so this never trims anything
+      if (part_read < 0 || array_size_required(f->channels, part_read * UNAUDIO_CLASSIFY_ITEM) > f->unaudio_classify_bytes) part_read = 0;
+      unaudio_block = make_block_array(f->unaudio_classify, f->channels, part_read * UNAUDIO_CLASSIFY_ITEM);
+   }
+   #undef UNAUDIO_CLASSIFY_ITEM
+   #ifndef STB_VORBIS_DIVIDES_IN_RESIDUE
+   part_classdata = (uint8 ***) unaudio_block;
+   #else
+   classifications = (int **) unaudio_block;
    #endif
 
    CHECK(f);
@@ -3747,6 +3813,11 @@ static int start_decoder(vorb *f)
    for (i=0; i < 6; ++i) header[i] = get8_packet(f);
    if (!vorbis_validate(header))                    return error(f, VORBIS_invalid_setup);
 
+   // UNAudio: from here on every size comes from the setup header, and all of it is
+   // allocated out of one budget (see UNAUDIO_SETUP_BYTES)
+   f->unaudio_setup_budget = 1;
+   f->unaudio_setup_left = UNAUDIO_SETUP_BYTES;
+
    // codebooks
 
    f->codebook_count = get_bits(f,8) + 1;
@@ -3769,9 +3840,10 @@ static int start_decoder(vorb *f)
       y = get_bits(f, 8);
       c->entries = (get_bits(f, 8)<<16) + (y<<8) + x;
       // UNAudio: a codebook may declare 16 million entries in a few bytes, and each entry is
-      // allocated for and sorted: a 7 KB file took a second and 180 MB to refuse. The largest
-      // book in the streams this was checked against (libvorbis output by way of Unity/FMOD
-      // and ffmpeg: 250 streams, 8917 books) has 6561 entries, the most in one stream 13411.
+      // allocated for and sorted: a 7 KB file took 1.1 s and 177 MB to refuse. The largest
+      // book in the streams this was checked against (FMOD's 161 setup headers and libvorbis
+      // output by way of Unity and ffmpeg) has 6561 entries, the most in one stream 19391:
+      // Native~/Measurements/logs/linux/vorbis_setup_sizes.txt.
       if (c->entries > 65536)                        return error(f, VORBIS_invalid_setup);
       unaudio_entries += c->entries;
       if (unaudio_entries > 262144)                  return error(f, VORBIS_invalid_setup);
@@ -3805,8 +3877,10 @@ static int start_decoder(vorb *f)
             if (present) {
                lengths[j] = get_bits(f, 5) + 1;
                ++total;
-               if (lengths[j] == 32)
+               if (lengths[j] == 32) {
+                  if (c->sparse) setup_temp_free(f, lengths, c->entries); // UNAudio: was left allocated
                   return error(f, VORBIS_invalid_setup);
+               }
             } else {
                lengths[j] = NO_CODE;
             }
@@ -3819,7 +3893,7 @@ static int start_decoder(vorb *f)
             f->setup_temp_memory_required = c->entries;
 
          c->codeword_lengths = (uint8 *) setup_malloc(f, c->entries);
-         if (c->codeword_lengths == NULL) return error(f, VORBIS_outofmem);
+         if (c->codeword_lengths == NULL) { setup_temp_free(f, lengths, c->entries); return error(f, VORBIS_outofmem); } // UNAudio: frees lengths
          memcpy(c->codeword_lengths, lengths, c->entries);
          setup_temp_free(f, lengths, c->entries); // note this is only safe if there have been no intervening temp mallocs!
          lengths = c->codeword_lengths;
@@ -3848,12 +3922,14 @@ static int start_decoder(vorb *f)
       } else {
          unsigned int size;
          if (c->sorted_entries) {
+            // UNAudio: the three error returns here left the temporary lengths allocated.
+            // c->codewords is released by vorbis_deinit.
             c->codeword_lengths = (uint8 *) setup_malloc(f, c->sorted_entries);
-            if (!c->codeword_lengths)           return error(f, VORBIS_outofmem);
+            if (!c->codeword_lengths)           { setup_temp_free(f, lengths, c->entries); return error(f, VORBIS_outofmem); }
             c->codewords = (uint32 *) setup_temp_malloc(f, sizeof(*c->codewords) * c->sorted_entries);
-            if (!c->codewords)                  return error(f, VORBIS_outofmem);
+            if (!c->codewords)                  { setup_temp_free(f, lengths, c->entries); return error(f, VORBIS_outofmem); }
             values = (uint32 *) setup_temp_malloc(f, sizeof(*values) * c->sorted_entries);
-            if (!values)                        return error(f, VORBIS_outofmem);
+            if (!values)                        { setup_temp_free(f, lengths, c->entries); return error(f, VORBIS_outofmem); }
          }
          size = c->entries + (sizeof(*c->codewords) + sizeof(*values)) * c->sorted_entries;
          if (size > f->setup_temp_memory_required)
@@ -3862,20 +3938,32 @@ static int start_decoder(vorb *f)
 
       if (!compute_codewords(c, lengths, c->entries, values)) {
          if (c->sparse) setup_temp_free(f, values, 0);
+         if (c->sparse) setup_temp_free(f, lengths, c->entries); // UNAudio: was left allocated
          return error(f, VORBIS_invalid_setup);
       }
 
       if (c->sorted_entries) {
          // allocate an extra slot for sentinels
+         // UNAudio: the two error returns here left the temporary values and lengths allocated
          c->sorted_codewords = (uint32 *) setup_malloc(f, sizeof(*c->sorted_codewords) * (c->sorted_entries+1));
-         if (c->sorted_codewords == NULL) return error(f, VORBIS_outofmem);
+         if (c->sorted_codewords == NULL) { if (c->sparse) { setup_temp_free(f, values, 0); setup_temp_free(f, lengths, c->entries); } return error(f, VORBIS_outofmem); }
          // allocate an extra slot at the front so that c->sorted_values[-1] is defined
          // so that we can catch that case without an extra if
          c->sorted_values    = ( int   *) setup_malloc(f, sizeof(*c->sorted_values   ) * (c->sorted_entries+1));
-         if (c->sorted_values == NULL) return error(f, VORBIS_outofmem);
+         if (c->sorted_values == NULL) { if (c->sparse) { setup_temp_free(f, values, 0); setup_temp_free(f, lengths, c->entries); } return error(f, VORBIS_outofmem); }
          ++c->sorted_values;
          c->sorted_values[-1] = -1;
          compute_sorted_huffman(c, lengths, values);
+      } else if (c->sparse) {
+         // UNAudio: a sparse book none of whose entries is in use got no sorted_values at
+         // all, and DECODE reads sorted_values[-1] of a sparse book whenever a decode from
+         // it fails, which from this book is always: a floor or residue that named such a
+         // book made the decoder read at address -4. It gets the slot the comment above
+         // describes, so that decoding from it ends like the end of a packet.
+         c->sorted_values = (int *) setup_malloc(f, sizeof(*c->sorted_values));
+         if (c->sorted_values == NULL) { setup_temp_free(f, lengths, c->entries); return error(f, VORBIS_outofmem); }
+         ++c->sorted_values;
+         c->sorted_values[-1] = -1;
       }
 
       if (c->sparse) {
@@ -3901,9 +3989,24 @@ static int start_decoder(vorb *f)
             if (values < 0) return error(f, VORBIS_invalid_setup);
             c->lookup_values = (uint32) values;
          } else {
-            c->lookup_values = c->entries * c->dimensions;
+            c->lookup_values = (uint32) c->entries * (uint32) c->dimensions; // UNAudio: unsigned; at most 65536 * 65535
          }
          if (c->lookup_values == 0) return error(f, VORBIS_invalid_setup);
+         // UNAudio: nothing below was bounded. A book of 65536 entries and 8191 dimensions
+         // (230 bytes of file) had 3.2 GB allocated and filled before the open failed, and
+         // with 16385 dimensions the byte count of the expanded table no longer fit the int
+         // setup_malloc takes: 256 KB were allocated and 4 GB written. Now the table must fit
+         // what the setup budget has left. That bounds the values read below as well: lookup
+         // type 2 has as many as the table has floats, type 1 at most one per entry.
+         {
+            uint32 expanded = c->lookup_values;  // floats c->multiplicands will hold
+            #ifndef STB_VORBIS_DIVIDES_IN_CODEBOOK
+            if (c->lookup_type == 1)
+               expanded = (uint32) (c->sparse ? c->sorted_entries : c->entries) * (uint32) c->dimensions;
+            #endif
+            if (expanded > f->unaudio_setup_left / sizeof(c->multiplicands[0]))
+               return error(f, VORBIS_invalid_setup);
+         }
          mults = (uint16 *) setup_temp_malloc(f, sizeof(mults[0]) * c->lookup_values);
          if (mults == NULL) return error(f, VORBIS_outofmem);
          for (j=0; j < (int) c->lookup_values; ++j) {
@@ -4090,6 +4193,9 @@ static int start_decoder(vorb *f)
       }
       // precompute the classifications[] array to avoid inner-loop mod/divide
       // call it 'classdata' since we already have r->classifications
+      // UNAudio: one block per entry of the class book, each as long as that book has
+      // dimensions: 65536 entries of 65535 dimensions made 4.2 GB of them. The setup budget
+      // ends that after 8 MB (setup_malloc returns NULL).
       r->classdata = (uint8 **) setup_malloc(f, sizeof(*r->classdata) * f->codebooks[r->classbook].entries);
       if (!r->classdata) return error(f, VORBIS_outofmem);
       memset(r->classdata, 0, sizeof(*r->classdata) * f->codebooks[r->classbook].entries);
@@ -4205,7 +4311,9 @@ static int start_decoder(vorb *f)
       int i,max_part_read=0;
       for (i=0; i < f->residue_count; ++i) {
          Residue *r = f->residue_config + i;
-         unsigned int actual_size = f->blocksize_1 / 2;
+         // UNAudio: a type 2 residue covers all channels interleaved, as decode_residue
+         // has it; this left the channels out and came out smaller than what is used.
+         unsigned int actual_size = (f->blocksize_1 / 2) * (f->residue_types[i] == 2 ? f->channels : 1);
          unsigned int limit_r_begin = r->begin < actual_size ? r->begin : actual_size;
          unsigned int limit_r_end   = r->end   < actual_size ? r->end   : actual_size;
          int n_read = limit_r_end - limit_r_begin;
@@ -4224,6 +4332,13 @@ static int start_decoder(vorb *f)
       f->temp_memory_required = classify_mem;
       if (imdct_mem > f->temp_memory_required)
          f->temp_memory_required = imdct_mem;
+
+      // UNAudio: decode_residue's block, allocated here instead of on its stack
+      if (!f->alloc.alloc_buffer) {
+         f->unaudio_classify = setup_malloc(f, classify_mem);
+         if (f->unaudio_classify == NULL) return error(f, VORBIS_outofmem);
+         f->unaudio_classify_bytes = classify_mem;
+      }
    }
 
 
@@ -4288,6 +4403,7 @@ static void vorbis_deinit(stb_vorbis *p)
    }
    setup_free(p, p->floor_config);
    setup_free(p, p->residue_config);
+   setup_free(p, p->unaudio_classify);  // UNAudio
    if (p->mapping) {
       for (i=0; i < p->mapping_count; ++i)
          setup_free(p, p->mapping[i].chan);

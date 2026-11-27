@@ -33,10 +33,11 @@ the device's own output, time to ready, time to the first mixed frame and memory
 
 ```
 Unity -batchmode -nographics -quit -projectPath <proj> [-buildTarget Android|iOS] -executeMethod FixtureBuilder.BuildGate \
-      -gateTarget Linux|Android|iOS -gateBundles <out>/<Linux|Android|iOS>/lz4 -playerOut <player path>
+      -gateTarget Linux|Android|iOS -gateBundles <out>/<Linux|Android|iOS>/lz4 -gateCommit <commit> -playerOut <player path>
 <player>.x86_64 -batchmode -nographics -gateNull -gateOut <file>     # Linux, headless, Null device
 sh ../gate_android.sh <gate.apk> <file>                               # a phone on adb
 sh ../gate_ios.sh <Xcode project> <team id> <device name> <file>      # on the Mac, in its own Terminal
+sh ../gate_selftest.sh <scratch dir>                                  # the two scripts against stand-ins for adb, xcodebuild and devicectl
 ```
 
 The Android build wants `libUNAudio.so` under `Assets/Plugins/Android/libs/<abi>/`, the iOS
@@ -44,3 +45,25 @@ build `libUNAudio.a` under `Assets/Plugins/iOS/`. `BuildGate` puts the bundle `m
 StreamingAssets twice, as `gate_main` and as `gate_main.bundle`: Unity's Android build
 stores only a few extensions uncompressed in the APK (`.bundle` among them), so the first
 copy is deflated and can only be read through Unity, the second can be read in place.
+
+Reading a result:
+
+- The first line, `build`, is what the player was built from: the commit given as
+  `-gateCommit` and the SHA-256 of each native library that went in. The scripts' own header
+  only says where and when they ran.
+- The last line is `gate=done`, or `gate=aborted ...` when an exception stopped the player.
+  The player deletes an earlier result when it starts and writes its file whole before it logs
+  that line; the scripts remove the app before they install it (reinstalling keeps an app's
+  data) and exit non-zero unless the result begins with `build` and ends with `gate=done`.
+- `gate=done` says the run reached its end, not that every check passed: a section that
+  could not run says so in its own line, and the scripts print the lines that report an
+  error. On Android `file name=no_extension open=error` is expected (the deflated copy).
+- `vfs clip=...` lines: `compared=yes` is a sample-by-sample comparison with
+  `AudioClip.GetData`, made only for 44.1 kHz stereo Decompress On Load clips (4 of the 28
+  in the `main` bundle); the other lines check that the clip loads and, in `frames_match`,
+  that its length is Unity's (converted to the engine's rate where the clip has another).
+- Memory: `rss_delta_kb` is read from `/proc` and says `unavailable` on iOS, where the only
+  memory figure is `clip_bytes`, UNAudio's own count of what its clips hold.
+- The player is a Development build (the Android script reads its file with `run-as`).
+  UNAudio's native timings are not affected; Unity's own `AudioClip` load times, printed for
+  scale, and managed overhead may differ from a release build of a game.

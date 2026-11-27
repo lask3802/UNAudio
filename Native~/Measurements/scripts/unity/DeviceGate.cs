@@ -15,7 +15,10 @@ using UnityEngine.Profiling;
 // take), the bundle file inside the APK, and what loading costs on the device's own output.
 // Bundles: StreamingAssets/gate_main (short clips of every format) and gate_bench (a 120 s
 // song and effects), built for the player's platform. One line per result, to the log
-// ("[gate] ...") and to <persistentDataPath>/gate.txt (or -gateOut <file>).
+// ("[gate] ...") and to <persistentDataPath>/gate.txt (or -gateOut <file>). The file is written
+// whole, and only then is its last line logged: a file that exists is a finished run. The last
+// line is "gate=done" when the run reached its end (which is not every check passing: a
+// section that could not run says so in its own line) or "gate=aborted ..." after an exception.
 public class DeviceGate : MonoBehaviour
 {
     static string Arg(string name, string def = null)
@@ -31,6 +34,8 @@ public class DeviceGate : MonoBehaviour
     static string Url(string path) => path.Contains("://") ? path : "file://" + path;
 
     readonly StringBuilder m_Out = new StringBuilder();
+    string m_OutPath;
+    bool m_Finished;
 
     void Line(string s)
     {
@@ -38,30 +43,79 @@ public class DeviceGate : MonoBehaviour
         UnityEngine.Debug.Log("[gate] " + s);
     }
 
-    // Resident set size in KiB (Linux, Android), 0 elsewhere.
+    // Resident set size in KiB (Linux, Android); -1 where /proc is not there (iOS), and the
+    // lines then say rss_delta_kb=unavailable rather than a zero that looks like a measurement.
     static long RssKb()
     {
         try
         {
             string[] p = File.ReadAllText("/proc/self/statm").Split(' ');
-            return long.Parse(p[1]) * 4;
+            return long.Parse(p[1]) * Environment.SystemPageSize / 1024;  // pages are 4 KB or 16 KB
         }
         catch
         {
-            return 0;
+            return -1;
         }
+    }
+
+    // Writes the result whole (to a temporary name, then renamed) and only then logs the last
+    // line, so a result file that exists is a finished run.
+    void Finish(string lastLine)
+    {
+        if (m_Finished) return;
+        m_Finished = true;
+        lastLine = lastLine.Replace('\n', '_').Replace('\r', '_');  // the last line is one line
+        m_Out.AppendLine(lastLine);
+        try
+        {
+            File.WriteAllText(m_OutPath + ".part", m_Out.ToString());
+            if (File.Exists(m_OutPath)) File.Delete(m_OutPath);
+            File.Move(m_OutPath + ".part", m_OutPath);
+        }
+        catch (Exception e)
+        {
+            lastLine = "gate=aborted could_not_write_the_result=" + e.Message.Replace(' ', '_').Replace('\n', '_');
+            if (Application.isBatchMode) Application.Quit(2);
+        }
+        UnityEngine.Debug.Log("[gate] " + lastLine);
+    }
+
+    // An exception in a coroutine ends it without a word: say so in the result and stop,
+    // rather than leave the scripts waiting for a line that will not come.
+    // Only an exception out of this class is the end of the run: UNAudio itself logs the
+    // exceptions of event handlers it has caught, and goes on.
+    void OnLog(string condition, string stackTrace, LogType type)
+    {
+        if (type != LogType.Exception || m_Finished) return;
+        string where = (stackTrace ?? "").Split('\n').FirstOrDefault(l => l.Length > 0) ?? "";
+        if (!(stackTrace ?? "").Contains("DeviceGate"))
+        {
+            m_Out.AppendLine("exception_logged=" + condition.Replace(' ', '_').Replace('\n', '_') + " at=" + where.Trim().Replace(' ', '_'));
+            return;
+        }
+        Finish("gate=aborted exception=" + condition.Replace(' ', '_') + " at=" + where.Trim().Replace(' ', '_'));
+        if (Application.isBatchMode || Flag("-gateQuit")) Application.Quit(1);
     }
 
     IEnumerator Start()
     {
         Application.targetFrameRate = 60;
+        // A result left by an earlier run (reinstalling an app keeps its data) must not be
+        // taken for this one.
+        m_OutPath = Arg("-gateOut", Path.Combine(Application.persistentDataPath, "gate.txt"));
+        Application.logMessageReceived += OnLog;
+        if (File.Exists(m_OutPath)) File.Delete(m_OutPath);
+        if (File.Exists(m_OutPath + ".part")) File.Delete(m_OutPath + ".part");
         string dir = Application.streamingAssetsPath;
 #if ENABLE_IL2CPP
         const string backend = "IL2CPP";
 #else
         const string backend = "Mono";
 #endif
-        Line($"unity={Application.unityVersion} platform={Application.platform} backend={backend} dev={UnityEngine.Debug.isDebugBuild} " +
+        // What this player was built from: written by FixtureBuilder.BuildGate.
+        var build = Resources.Load<TextAsset>("gate_build");
+        Line("build " + (build != null ? build.text.Trim() : "commit=unknown"));
+        Line($"unity={Application.unityVersion} platform={Application.platform} backend={backend} dev={UnityEngine.Debug.isDebugBuild} rss={(RssKb() >= 0 ? "proc" : "unavailable")} " +
              $"model={SystemInfo.deviceModel.Replace(' ', '_')} os={SystemInfo.operatingSystem.Replace(' ', '_')} " +
              $"cpu={SystemInfo.processorType.Replace(' ', '_')} ram_mb={SystemInfo.systemMemorySize} streaming_assets={(dir.Contains("://") ? dir.Substring(0, dir.IndexOf(':')) : "file")}");
         // gate_main has no extension, so an APK stores it deflated; gate_main.bundle is the same
@@ -70,9 +124,7 @@ public class DeviceGate : MonoBehaviour
         yield return BundleFile(dir + "/gate_main", "no_extension");
         yield return BundleFile(dir + "/gate_main.bundle", "dot_bundle");
         yield return OnTheDevice(dir + "/gate_bench.bundle");
-        Line("gate=done");
-        string outPath = Arg("-gateOut", Path.Combine(Application.persistentDataPath, "gate.txt"));
-        File.WriteAllText(outPath, m_Out.ToString());
+        Finish("gate=done");
         UNAudioEngine.Shutdown();
         if (Application.isBatchMode || Flag("-gateQuit")) Application.Quit(0);
     }
@@ -125,7 +177,7 @@ public class DeviceGate : MonoBehaviour
     {
         var listed = UNAudioAssetBundles.GetAudioClips(ab);
         Line($"vfs clips={listed.Length}");
-        int ok = 0, compared = 0;
+        int ok = 0, compared = 0, framesChecked = 0, framesMatched = 0;
         foreach (var info in listed)
         {
             string n = info.Name;
@@ -172,14 +224,24 @@ public class DeviceGate : MonoBehaviour
                 cmp = $"compared=yes gain={F(gain)} rel_err={Math.Sqrt(error / energy).ToString("E2", CultureInfo.InvariantCulture)}";
                 compared++;
             }
-            bool framesOk = unity != null && clip.IsLoaded && (unity.frequency != 44100 || clip.Frames == unity.samples);
+            // The clip is in the engine's rate: the same count as Unity's when the rates are
+            // equal, otherwise Unity's length converted to it, give or take a frame.
+            string framesMatch = "not_checked";
+            if (unity != null && clip.IsLoaded)
+            {
+                double expected = unity.samples * (double)clip.SampleRate / unity.frequency;
+                bool same = unity.frequency == clip.SampleRate ? clip.Frames == unity.samples : Math.Abs(clip.Frames - expected) <= 1.0;
+                framesMatch = same ? "True" : "False";
+                framesChecked++;
+                if (same) framesMatched++;
+            }
             if (clip.IsLoaded) ok++;
             Line($"vfs clip={n} format={info.Format} load_type={info.LoadType} loaded={clip.IsLoaded} frames={clip.Frames} rate={clip.SampleRate} " +
-                 $"unity_samples={(unity != null ? unity.samples : -1)} unity_rate={(unity != null ? unity.frequency : -1)} frames_match={framesOk} " +
+                 $"unity_samples={(unity != null ? unity.samples : -1)} unity_rate={(unity != null ? unity.frequency : -1)} frames_match={framesMatch} " +
                  $"unity_had_clip_after_unaudio_load={unityHasIt} {cmp}");
             clip.Dispose();
         }
-        Line($"vfs loaded={ok}/{listed.Length} compared_with_getdata={compared}");
+        Line($"vfs loaded={ok}/{listed.Length} frames_match={framesMatched}/{framesChecked} compared_with_getdata={compared}");
     }
 
     // 2. The bundle file itself, read natively: on Android this is jar:file://<apk>!/assets/...
@@ -319,7 +381,8 @@ public class DeviceGate : MonoBehaviour
                 }
                 double loaded = Ms(t0);
                 long clipMem = UNAudioEngine.GetStats().ClipMemoryBytes - clipMem0;
-                long rss = RssKb() - rss0;
+                long rssNow = RssKb();
+                string rss = rss0 >= 0 && rssNow >= 0 ? (rssNow - rss0).ToString(CultureInfo.InvariantCulture) : "unavailable";
                 var stats = UNAudioEngine.GetStats();
                 started.Stop();
                 Line($"device way=unaudio_file clip={c.clip} mode={c.mode} run={r} block_ms={F(block)} ready_ms={F(ready)} first_mix_ms={F(firstMix)} loaded_ms={F(loaded)} " +

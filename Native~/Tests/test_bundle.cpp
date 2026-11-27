@@ -26,6 +26,11 @@
 #include <thread>
 #include <vector>
 
+#if !defined(_WIN32)
+#  include <pthread.h>
+#  include <sys/mman.h>
+#endif
+
 using namespace test;
 
 namespace {
@@ -1259,7 +1264,7 @@ TEST(Vorbis, DamagedCommentHeaderFailsToOpen) {
 }
 
 // The setup header: a codebook that declares millions of entries (kept from fuzzing; 7 KB that
-// took a second and 180 MB to refuse). Real codebooks are thousands of times smaller.
+// took 1.1 s and 177 MB to refuse). Real codebooks are thousands of times smaller.
 TEST(Vorbis, OversizedCodebookIsRefusedAtOnce) {
     const std::vector<uint8_t> bytes = ReadFixture("damaged_ogg_codebook_entries.ogg");
     ASSERT_FALSE(bytes.empty());
@@ -1298,6 +1303,152 @@ TEST(Vorbis, CommentHeaderLengthsAreBoundedByTheInput) {
             EXPECT_LT(hostile::Seconds(start), 0.5);
         }
     }
+}
+
+// The rest of the setup header. Its tables are sized by products of fields of the file, and
+// stb_vorbis allocated and filled whatever came out (found by review, and the residue by
+// reading on from there). Each of these files is a little over 200 bytes, written by
+// Native~/Tools/gen_ogg_setup_fixtures.py; what they cost before is in
+// Native~/Measurements/logs/linux/ogg_headers.txt.
+void ExpectRefusedAtOnce(const char* file) {
+    const std::vector<uint8_t> bytes = ReadFixture(file);
+    ASSERT_FALSE(bytes.empty());
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_FALSE(una::CreateSourceDecoder(bytes.data(), bytes.size()));
+    EXPECT_LT(hostile::Seconds(start), 0.5);
+}
+
+// A codebook of 65536 entries and 16385 dimensions with lookup type 1: the byte count of its
+// expanded table (4 GB) wrapped to 256 KB in the int the allocator takes. Where the
+// float-to-int conversion in lookup1_values saturates (arm64) the whole table was then
+// written into those 256 KB. On x86 the same conversion gave another value, which happened
+// to end the open early: there the code before the fix refuses this file and the next one
+// too, and what these two tests catch is a sanitizer build of lookup1_values as it was
+// (logs/linux/vorbis_setup_mutations.txt) or the table check gone.
+TEST(Vorbis, LookupTableWhoseSizeOverflowsIsRefused) {
+    ExpectRefusedAtOnce("damaged_ogg_lookup1_overflow.ogg");
+}
+
+// The same with 8191 dimensions: 2 GB, a size that fits the int, allocated and filled on
+// arm64 (logs/macos_m1/ogg_headers.txt).
+TEST(Vorbis, LookupTableOfTwoGigabytesIsRefused) {
+    ExpectRefusedAtOnce("damaged_ogg_lookup1_table.ogg");
+}
+
+// The same as lookup type 2, which reads one value per float: 3.2 GB and two seconds for
+// values the file does not contain.
+TEST(Vorbis, LookupValuesByTheGigabyteAreRefused) {
+    ExpectRefusedAtOnce("damaged_ogg_lookup2_values.ogg");
+}
+
+// A residue whose class book has 65536 entries of 65535 dimensions: one table per entry,
+// 4.2 GB and 16 seconds in all, after which the file opened.
+TEST(Vorbis, ResidueClassTablesByTheGigabyteAreRefused) {
+    ExpectRefusedAtOnce("damaged_ogg_residue_classdata.ogg");
+}
+
+// Everything the setup header allocates comes out of one budget (8 MB; the streams measured
+// need under half a megabyte). Two complete, decodable streams: one has a codebook whose
+// expanded lookup table takes 6.3 MB and opens; the other has two of them, each within the
+// budget, and is refused.
+TEST(Vorbis, SetupHeaderAllocatesOutOfOneBudget) {
+    const std::vector<uint8_t> within = ReadFixture("ogg_setup_within_budget.ogg");
+    const std::vector<uint8_t> over = ReadFixture("ogg_setup_over_budget.ogg");
+    ASSERT_FALSE(within.empty());
+    ASSERT_FALSE(over.empty());
+    auto dec = una::CreateSourceDecoder(within.data(), within.size());
+    ASSERT_TRUE(dec);
+    EXPECT_EQ(DecodeInterleaved(*dec, 2048).size(), 384u);
+    EXPECT_FALSE(una::CreateSourceDecoder(over.data(), over.size()));
+}
+
+// A mapping may have 16 submaps; stb_vorbis kept 15 floor and 15 residue numbers, so the
+// 16th floor number was written over the first residue number, where it had only been checked
+// against the number of floors. In this stream that made the decoder read a residue that
+// does not exist. With room for 16 it decodes: 384 frames of silence.
+TEST(Vorbis, MappingWithSixteenSubmapsDecodes) {
+    const std::vector<uint8_t> bytes = ReadFixture("ogg_sixteen_submaps.ogg");
+    ASSERT_FALSE(bytes.empty());
+    auto dec = una::CreateSourceDecoder(bytes.data(), bytes.size());
+    ASSERT_TRUE(dec);
+    EXPECT_EQ(dec->Format().channels, 1);
+    EXPECT_EQ(dec->Format().totalFrames, 384);
+    const std::vector<float> pcm = DecodeInterleaved(*dec, 2048);
+    ASSERT_EQ(pcm.size(), 384u);
+    for (float s : pcm) ASSERT_EQ(s, 0.0f);
+}
+
+// What a residue asks of the decoder while it decodes: stb_vorbis took a block from the stack
+// (alloca) on every packet, sized by the residue's begin, end and partition size. For a type 2
+// residue of an 8-channel stream with partitions of one value that is 2 MB, and UNAudio
+// decodes on threads that have 512 KB on Apple platforms. Found by review. The stream is
+// decoded here on a thread with that much stack and 4 MB of inaccessible memory below it: a
+// block that large does not stop at a guard page, it lands wherever the stack pointer was
+// moved to, and without the inaccessible range that was other mapped memory and no crash.
+// (Decoded on the calling thread on Windows.)
+TEST(Vorbis, ResidueScratchMemoryIsNotTakenFromTheStack) {
+    struct Job {
+        std::vector<uint8_t> bytes;
+        bool opened = false, silent = true;
+        int channels = 0;
+        size_t samples = 0;
+    } job;
+    job.bytes = ReadFixture("ogg_residue_partitions.ogg");
+    ASSERT_FALSE(job.bytes.empty());
+    auto run = [](void* p) -> void* {
+        Job& j = *static_cast<Job*>(p);
+        auto dec = una::CreateSourceDecoder(j.bytes.data(), j.bytes.size());  // decodes the first packet already
+        if (!dec) return nullptr;
+        j.opened = true;
+        j.channels = dec->Format().channels;
+        const std::vector<float> pcm = DecodeInterleaved(*dec);
+        j.samples = pcm.size();
+        for (float s : pcm) j.silent = j.silent && s == 0.0f;
+        return nullptr;
+    };
+#if defined(_WIN32)
+    run(&job);
+#else
+    const size_t below = size_t(4) << 20, stack = size_t(512) << 10;
+    void* const region = mmap(nullptr, below + stack, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    ASSERT_NE(region, MAP_FAILED);
+    ASSERT_EQ(mprotect(static_cast<char*>(region) + below, stack, PROT_READ | PROT_WRITE), 0);
+    pthread_attr_t attr;
+    ASSERT_EQ(pthread_attr_init(&attr), 0);
+    ASSERT_EQ(pthread_attr_setstack(&attr, static_cast<char*>(region) + below, stack), 0);
+    pthread_t thread;
+    ASSERT_EQ(pthread_create(&thread, &attr, run, &job), 0);
+    pthread_join(thread, nullptr);
+    pthread_attr_destroy(&attr);
+    munmap(region, below + stack);
+#endif
+    EXPECT_TRUE(job.opened);
+    EXPECT_EQ(job.channels, 8);
+    EXPECT_EQ(job.samples, size_t(3 * 4096 * 8));  // four long blocks of 8192
+    EXPECT_TRUE(job.silent);
+}
+
+// Two streams the generator of Native~/Measurements/scripts/fuzz_mutate.cpp (its setup mode)
+// made, kept as it wrote them. Both get through the setup header and fail while decoding.
+void DecodeWhatOpens(const char* file) {
+    const std::vector<uint8_t> bytes = ReadFixture(file);
+    ASSERT_FALSE(bytes.empty());
+    auto dec = una::CreateSourceDecoder(bytes.data(), bytes.size());  // decodes the first packet already
+    if (dec) DecodeInterleaved(*dec, 1 << 16);
+}
+
+// A sparse codebook none of whose entries is in use, named by a floor: stb_vorbis had no
+// table for such a book and read at address -4 when asked to decode from it (a crash on
+// every platform, in the open).
+TEST(Vorbis, DecodingFromACodebookWithNoEntriesInUseEnds) {
+    DecodeWhatOpens("damaged_ogg_empty_codebook.ogg");
+}
+
+// A residue of type 2 whose partitions are not a multiple of its codebook's dimensions: at
+// the end of a block stb_vorbis computed how much was left with a sign wrong, and read past
+// the codebook entry it was copying from (a sanitizer build is what sees it).
+TEST(Vorbis, ResidueAtTheEndOfABlockStaysInsideItsCodebookEntry) {
+    DecodeWhatOpens("damaged_ogg_residue_overrun.ogg");
 }
 
 // Ogg page checksum (polynomial 0x04C11DB7, not reflected), computed with the field zeroed.

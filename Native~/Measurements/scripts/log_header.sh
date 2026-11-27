@@ -4,7 +4,7 @@
 # this file is in).
 log_header() {
     repo="${UNA_REPO:-$(cd "$(dirname "$0")/../../.." 2>/dev/null && pwd)}"
-    if [ -n "$UNA_COMMIT" ]; then
+    if [ -n "${UNA_COMMIT:-}" ]; then
         echo "# commit=$UNA_COMMIT"
     elif git -C "$repo" rev-parse HEAD >/dev/null 2>&1; then
         dirty=$(git -C "$repo" status --porcelain | wc -l | tr -d ' ')

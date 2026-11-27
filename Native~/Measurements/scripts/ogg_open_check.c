@@ -39,5 +39,6 @@ int main(int argc, char** argv) {
     printf("opened=%d error=%d open_ms=%.1f peak_rss_kb=%ld\n", v != NULL, err,
            (t1.tv_sec - t0.tv_sec) * 1000.0 + (t1.tv_nsec - t0.tv_nsec) / 1e6, peak);
     if (v) stb_vorbis_close(v);
+    free(d);
     return 0;
 }

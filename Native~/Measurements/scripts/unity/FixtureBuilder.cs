@@ -292,10 +292,22 @@ public static unsafe class FixtureBuilder
 
     // The device gate player (Assets/Gate/DeviceGate.cs) with the two bundles of its platform in
     // StreamingAssets: -gateTarget Linux|Android|iOS -gateBundles <dir holding main and bench> -playerOut <path>
+    // -gateCommit <commit the native library and this package are at>: goes into the player with
+    // the SHA-256 of each native library of the target, and comes back as the "build" line.
     public static void BuildGate()
     {
         string which = Arg("-gateTarget", "Linux");
         string bundles = Arg("-gateBundles");
+        string[] libraries = which == "Android"
+            ? new[] { "Assets/Plugins/Android/libs/arm64-v8a/libUNAudio.so", "Assets/Plugins/Android/libs/x86_64/libUNAudio.so" }
+            : which == "iOS" ? new[] { "Assets/Plugins/iOS/libUNAudio.a" } : new[] { "Assets/Plugins/Linux/x86_64/libUNAudio.so" };
+        string info = "commit=" + Arg("-gateCommit", "unknown") + " target=" + which;
+        using (var sha = System.Security.Cryptography.SHA256.Create())
+            foreach (string library in libraries)
+                info += " " + library.Substring("Assets/Plugins/".Length) + "=" +
+                        (File.Exists(library) ? BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(library))).Replace("-", "").ToLowerInvariant() : "missing");
+        Directory.CreateDirectory("Assets/Gate/Resources");
+        File.WriteAllText("Assets/Gate/Resources/gate_build.txt", info + "\n");
         Directory.CreateDirectory("Assets/StreamingAssets");
         File.Copy(bundles + "/main", "Assets/StreamingAssets/gate_main", true);
         File.Copy(bundles + "/main", "Assets/StreamingAssets/gate_main.bundle", true);
