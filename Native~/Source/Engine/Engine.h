@@ -223,7 +223,9 @@ public:
     int GetClock(una_clock& out);
     double AudibleFrameAt(int64_t hostNs);
 
-    int ClipLoad(const void* data, int64_t size, const char* path, const una_clip_params* p, una_clip* out);
+    /// One of: memory (data, size), a file (path), or clip `bundleIndex` of an open bundle.
+    int ClipLoad(const void* data, int64_t size, const char* path, const una_clip_params* p, una_clip* out,
+                 std::shared_ptr<UnityBundle> bundle = nullptr, int bundleIndex = -1);
     int ClipRelease(una_clip h);
     int ClipInfo(una_clip h, una_clip_info& out);
     int ClipSetPriority(una_clip h, int priority);

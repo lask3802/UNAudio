@@ -10,6 +10,7 @@ std::unique_ptr<SourceDecoder> CreateVorbisSource();
 std::unique_ptr<SourceDecoder> CreateWavSource();
 std::unique_ptr<SourceDecoder> CreateFlacSource();
 std::unique_ptr<SourceDecoder> CreateMp3Source();
+std::unique_ptr<SourceDecoder> CreateFsbSource();
 
 size_t SkipId3v2(const uint8_t* data, size_t size) {
     size_t p = 0;
@@ -28,6 +29,7 @@ size_t SkipId3v2(const uint8_t* data, size_t size) {
 SourceKind DetectSourceKind(const uint8_t* data, size_t size) {
     if (!data || size < 12) return SourceKind::Unknown;
     if (std::memcmp(data, "OggS", 4) == 0) return SourceKind::Vorbis;
+    if (std::memcmp(data, "FSB5", 4) == 0) return SourceKind::Fsb;
     if (std::memcmp(data, "RIFF", 4) == 0 && std::memcmp(data + 8, "WAVE", 4) == 0) return SourceKind::Wav;
     const size_t tagEnd = SkipId3v2(data, size);
     if (size - tagEnd >= 4 && std::memcmp(data + tagEnd, "fLaC", 4) == 0) return SourceKind::Flac;
@@ -42,6 +44,7 @@ std::unique_ptr<SourceDecoder> CreateSourceDecoder(const uint8_t* data, size_t s
         case SourceKind::Wav:    dec = CreateWavSource(); break;
         case SourceKind::Flac:   dec = CreateFlacSource(); break;
         case SourceKind::Mp3:    dec = CreateMp3Source(); break;
+        case SourceKind::Fsb:    dec = CreateFsbSource(); break;
         default: return nullptr;
     }
     dec->SetLengthHint(lengthHint);

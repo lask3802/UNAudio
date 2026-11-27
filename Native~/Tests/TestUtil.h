@@ -10,6 +10,8 @@
 namespace test {
 
 std::vector<uint8_t> ReadFixture(const std::string& name);
+/// Full path of a fixture file (UNA_TEST_FIXTURES_DIR overrides the build-time directory).
+std::string FixturePath(const std::string& name);
 
 /// Float32 WAV in memory; gen(frame, channel) -> sample.
 std::vector<uint8_t> MakeWavFloat(int rate, int channels, int frames,

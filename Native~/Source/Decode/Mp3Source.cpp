@@ -6,6 +6,7 @@
 // the encoder padding - 529 at the end; without such a tag nothing is trimmed.
 
 #include "SourceDecoder.h"
+#include "Fsb.h"
 
 #include <algorithm>
 #include <cstring>
@@ -354,5 +355,31 @@ private:
 };
 
 std::unique_ptr<SourceDecoder> CreateMp3Source() { return std::make_unique<Mp3Source>(); }
+
+bool StripMpegFramePadding(const uint8_t* data, size_t size, std::vector<uint8_t>& out) {
+    out.clear();
+    if (!data) return false;
+    out.reserve(size);
+    size_t pos = 0;
+    FrameHeader first;
+    bool haveFirst = false;
+    while (size - pos >= 4) {
+        FrameHeader h;
+        if (ParseHeader(data + pos, h) && (!haveFirst || SameStream(first, h))) {
+            if (static_cast<size_t>(h.bytes) > size - pos) break;  // truncated last frame
+            if (!haveFirst) {
+                first = h;
+                haveFirst = true;
+            }
+            out.insert(out.end(), data + pos, data + pos + h.bytes);
+            pos += static_cast<size_t>(h.bytes);
+            continue;
+        }
+        // FMOD pads every frame with zeros (to 4 bytes, 16 for multichannel banks).
+        if (data[pos] != 0) break;
+        ++pos;
+    }
+    return haveFirst;
+}
 
 } // namespace una

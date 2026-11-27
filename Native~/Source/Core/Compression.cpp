@@ -1,0 +1,379 @@
+// LZ4 block and LZMA1 decoders. The LZMA decoder follows the public-domain LZMA
+// specification (Igor Pavlov, "LZMA specification", reference decoder LzmaSpec.cpp).
+
+#include "Compression.h"
+
+#include <algorithm>
+#include <cstring>
+#include <memory>
+#include <new>
+#include <vector>
+
+namespace una {
+
+uint32_t Crc32(const uint8_t* data, size_t size) {
+    static uint32_t table[256];
+    static const bool init = [] {
+        for (uint32_t i = 0; i < 256; ++i) {
+            uint32_t c = i;
+            for (int k = 0; k < 8; ++k) c = (c & 1u) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            table[i] = c;
+        }
+        return true;
+    }();
+    (void)init;
+    uint32_t crc = 0xFFFFFFFFu;
+    for (size_t i = 0; i < size; ++i) crc = table[(crc ^ data[i]) & 0xFFu] ^ (crc >> 8);
+    return crc ^ 0xFFFFFFFFu;
+}
+
+bool Lz4Decode(const uint8_t* src, size_t srcSize, uint8_t* dst, size_t dstSize) {
+    const uint8_t* ip = src;
+    const uint8_t* const iend = src + srcSize;
+    uint8_t* op = dst;
+    uint8_t* const oend = dst + dstSize;
+    while (ip < iend) {
+        const unsigned token = *ip++;
+        size_t lit = token >> 4;
+        if (lit == 15) {
+            uint8_t b;
+            do {
+                if (ip >= iend) return false;
+                b = *ip++;
+                lit += b;
+            } while (b == 255);
+        }
+        if (lit > static_cast<size_t>(iend - ip) || lit > static_cast<size_t>(oend - op)) return false;
+        std::memcpy(op, ip, lit);
+        op += lit;
+        ip += lit;
+        if (ip >= iend) break;  // the last sequence is literals only
+        if (iend - ip < 2) return false;
+        const size_t offset = static_cast<size_t>(ip[0]) | (static_cast<size_t>(ip[1]) << 8);
+        ip += 2;
+        if (offset == 0 || offset > static_cast<size_t>(op - dst)) return false;
+        size_t len = token & 15u;
+        if (len == 15) {
+            uint8_t b;
+            do {
+                if (ip >= iend) return false;
+                b = *ip++;
+                len += b;
+            } while (b == 255);
+        }
+        len += 4;
+        if (len > static_cast<size_t>(oend - op)) return false;
+        const uint8_t* m = op - offset;
+        for (size_t i = 0; i < len; ++i) op[i] = m[i];  // may overlap: byte order matters
+        op += len;
+    }
+    return op == oend;
+}
+
+namespace {
+
+constexpr int kNumStates = 12;
+constexpr int kNumPosBitsMax = 4;
+constexpr int kNumLenToPosStates = 4;
+constexpr int kEndPosModelIndex = 14;
+constexpr int kNumFullDistances = 1 << (kEndPosModelIndex >> 1);
+constexpr int kNumAlignBits = 4;
+constexpr uint16_t kProbInit = 1024;  // half of 1 << 11
+constexpr int kMoveBits = 5;
+
+struct Input {
+    LzmaReadFn read;
+    void* user;
+    uint8_t buf[1 << 15];
+    size_t pos = 0, len = 0;
+    bool ended = false;
+    bool overrun = false;  // the decoder asked for bytes past the end
+
+    uint8_t Byte() {
+        if (pos == len) {
+            if (!ended) {
+                len = read(user, buf, sizeof(buf));
+                pos = 0;
+                if (len == 0) ended = true;
+            }
+            if (ended) {
+                overrun = true;
+                return 0;
+            }
+        }
+        return buf[pos++];
+    }
+};
+
+struct RangeDecoder {
+    Input& in;
+    uint32_t range = 0xFFFFFFFFu;
+    uint32_t code = 0;
+    bool corrupted = false;
+
+    explicit RangeDecoder(Input& i) : in(i) {}
+
+    bool Init() {
+        const uint8_t first = in.Byte();
+        for (int i = 0; i < 4; ++i) code = (code << 8) | in.Byte();
+        return first == 0 && code != range;
+    }
+    void Normalize() {
+        if (range < (1u << 24)) {
+            range <<= 8;
+            code = (code << 8) | in.Byte();
+        }
+    }
+    unsigned Bit(uint16_t* prob) {
+        unsigned v = *prob;
+        const uint32_t bound = (range >> 11) * v;
+        unsigned bit;
+        if (code < bound) {
+            v += ((1u << 11) - v) >> kMoveBits;
+            range = bound;
+            bit = 0;
+        } else {
+            v -= v >> kMoveBits;
+            code -= bound;
+            range -= bound;
+            bit = 1;
+        }
+        *prob = static_cast<uint16_t>(v);
+        Normalize();
+        return bit;
+    }
+    uint32_t DirectBits(int n) {
+        uint32_t res = 0;
+        do {
+            range >>= 1;
+            code -= range;
+            const uint32_t t = 0u - (code >> 31);
+            code += range & t;
+            if (code == range) corrupted = true;
+            Normalize();
+            res = (res << 1) + t + 1;
+        } while (--n);
+        return res;
+    }
+    unsigned Tree(uint16_t* probs, int bits) {
+        unsigned m = 1;
+        for (int i = 0; i < bits; ++i) m = (m << 1) + Bit(&probs[m]);
+        return m - (1u << bits);
+    }
+    unsigned ReverseTree(uint16_t* probs, int bits) {
+        unsigned m = 1, sym = 0;
+        for (int i = 0; i < bits; ++i) {
+            const unsigned bit = Bit(&probs[m]);
+            m = (m << 1) + bit;
+            sym |= bit << i;
+        }
+        return sym;
+    }
+};
+
+void InitProbs(uint16_t* p, size_t n) {
+    for (size_t i = 0; i < n; ++i) p[i] = kProbInit;
+}
+
+struct LenDecoder {
+    uint16_t choice = kProbInit, choice2 = kProbInit;
+    uint16_t low[1 << kNumPosBitsMax][8];
+    uint16_t mid[1 << kNumPosBitsMax][8];
+    uint16_t high[256];
+
+    LenDecoder() {
+        InitProbs(&low[0][0], sizeof(low) / sizeof(uint16_t));
+        InitProbs(&mid[0][0], sizeof(mid) / sizeof(uint16_t));
+        InitProbs(high, 256);
+    }
+    unsigned Decode(RangeDecoder& rc, unsigned posState) {
+        if (rc.Bit(&choice) == 0) return rc.Tree(low[posState], 3);
+        if (rc.Bit(&choice2) == 0) return 8 + rc.Tree(mid[posState], 3);
+        return 16 + rc.Tree(high, 8);
+    }
+};
+
+struct Decoder {
+    uint16_t isMatch[kNumStates << kNumPosBitsMax];
+    uint16_t isRep[kNumStates], isRepG0[kNumStates], isRepG1[kNumStates], isRepG2[kNumStates];
+    uint16_t isRep0Long[kNumStates << kNumPosBitsMax];
+    uint16_t posSlot[kNumLenToPosStates][64];
+    uint16_t posDecoders[1 + kNumFullDistances - kEndPosModelIndex];
+    uint16_t align[1 << kNumAlignBits];
+    LenDecoder len, repLen;
+
+    Decoder() {
+        InitProbs(isMatch, sizeof(isMatch) / sizeof(uint16_t));
+        InitProbs(isRep, kNumStates);
+        InitProbs(isRepG0, kNumStates);
+        InitProbs(isRepG1, kNumStates);
+        InitProbs(isRepG2, kNumStates);
+        InitProbs(isRep0Long, sizeof(isRep0Long) / sizeof(uint16_t));
+        InitProbs(&posSlot[0][0], sizeof(posSlot) / sizeof(uint16_t));
+        InitProbs(posDecoders, sizeof(posDecoders) / sizeof(uint16_t));
+        InitProbs(align, sizeof(align) / sizeof(uint16_t));
+    }
+};
+
+} // namespace
+
+bool LzmaDecode(const uint8_t props[5], LzmaReadFn read, void* user, uint64_t unpackedSize,
+                uint64_t keepFrom, uint8_t* out, size_t keepSize) {
+    unsigned d = props[0];
+    if (d >= 9 * 5 * 5) return false;
+    const unsigned lc = d % 9;
+    d /= 9;
+    const unsigned pb = d / 5;
+    const unsigned lp = d % 5;
+    // xz and Unity never exceed lc + lp = 4; larger values only inflate the literal table.
+    if (lc + lp > 4) return false;
+    uint32_t dictSize = static_cast<uint32_t>(props[1]) | (static_cast<uint32_t>(props[2]) << 8) |
+                        (static_cast<uint32_t>(props[3]) << 16) | (static_cast<uint32_t>(props[4]) << 24);
+    if (dictSize < 4096) dictSize = 4096;
+
+    const uint64_t keepEnd = keepFrom + keepSize;
+    if (keepEnd < keepFrom || keepEnd > unpackedSize) return false;
+    if (keepSize == 0) return true;
+
+    // The window never needs to be larger than the data itself.
+    const size_t winSize = static_cast<size_t>(std::min<uint64_t>(dictSize, unpackedSize));
+    std::vector<uint8_t> win;
+    std::vector<uint16_t> lit;
+    std::unique_ptr<Decoder> dec;
+    std::unique_ptr<Input> in;
+    try {
+        win.resize(winSize);
+        lit.assign(static_cast<size_t>(0x300) << (lc + lp), kProbInit);
+        dec = std::make_unique<Decoder>();
+        in = std::make_unique<Input>();
+    } catch (const std::bad_alloc&) {
+        return false;
+    }
+    in->read = read;
+    in->user = user;
+    RangeDecoder rc(*in);
+    if (!rc.Init()) return false;
+
+    Decoder& s = *dec;
+    uint64_t total = 0;
+    size_t wpos = 0;
+    uint32_t rep0 = 0, rep1 = 0, rep2 = 0, rep3 = 0;
+    unsigned state = 0;
+    const unsigned posMask = (1u << pb) - 1;
+    const unsigned lpMask = (1u << lp) - 1;
+
+    auto byteAt = [&](uint32_t dist) -> uint8_t {  // dist is 1-based
+        return win[wpos >= dist ? wpos - dist : winSize - dist + wpos];
+    };
+    auto put = [&](uint8_t b) {
+        win[wpos] = b;
+        if (++wpos == winSize) wpos = 0;
+        if (total >= keepFrom && total < keepEnd) out[total - keepFrom] = b;
+        ++total;
+    };
+
+    while (total < keepEnd) {
+        if (in->overrun || rc.corrupted) return false;
+        const unsigned posState = static_cast<unsigned>(total) & posMask;
+        if (rc.Bit(&s.isMatch[(state << kNumPosBitsMax) + posState]) == 0) {
+            const unsigned prev = total == 0 ? 0 : byteAt(1);
+            const unsigned litState = ((static_cast<unsigned>(total) & lpMask) << lc) + (prev >> (8 - lc));
+            uint16_t* probs = &lit[static_cast<size_t>(0x300) * litState];
+            unsigned symbol = 1;
+            if (state >= 7) {
+                unsigned matchByte = byteAt(rep0 + 1);
+                do {
+                    const unsigned matchBit = (matchByte >> 7) & 1u;
+                    matchByte <<= 1;
+                    const unsigned bit = rc.Bit(&probs[((1 + matchBit) << 8) + symbol]);
+                    symbol = (symbol << 1) | bit;
+                    if (matchBit != bit) break;
+                } while (symbol < 0x100);
+            }
+            while (symbol < 0x100) symbol = (symbol << 1) | rc.Bit(&probs[symbol]);
+            put(static_cast<uint8_t>(symbol - 0x100));
+            state = state < 4 ? 0 : (state < 10 ? state - 3 : state - 6);
+            continue;
+        }
+
+        unsigned len;
+        if (rc.Bit(&s.isRep[state]) != 0) {
+            if (total == 0) return false;
+            if (rc.Bit(&s.isRepG0[state]) == 0) {
+                if (rc.Bit(&s.isRep0Long[(state << kNumPosBitsMax) + posState]) == 0) {
+                    state = state < 7 ? 9 : 11;
+                    put(byteAt(rep0 + 1));
+                    continue;
+                }
+            } else {
+                uint32_t dist;
+                if (rc.Bit(&s.isRepG1[state]) == 0) {
+                    dist = rep1;
+                } else {
+                    if (rc.Bit(&s.isRepG2[state]) == 0) {
+                        dist = rep2;
+                    } else {
+                        dist = rep3;
+                        rep3 = rep2;
+                    }
+                    rep2 = rep1;
+                }
+                rep1 = rep0;
+                rep0 = dist;
+            }
+            len = s.repLen.Decode(rc, posState);
+            state = state < 7 ? 8 : 11;
+        } else {
+            rep3 = rep2;
+            rep2 = rep1;
+            rep1 = rep0;
+            len = s.len.Decode(rc, posState);
+            state = state < 7 ? 7 : 10;
+            const unsigned lenState = len < kNumLenToPosStates - 1 ? len : kNumLenToPosStates - 1;
+            const unsigned slot = rc.Tree(s.posSlot[lenState], 6);
+            if (slot < 4) {
+                rep0 = slot;
+            } else {
+                const int directBits = static_cast<int>((slot >> 1) - 1);
+                uint32_t dist = (2u | (slot & 1u)) << directBits;
+                if (slot < kEndPosModelIndex) {
+                    dist += rc.ReverseTree(s.posDecoders + dist - slot, directBits);
+                } else {
+                    dist += rc.DirectBits(directBits - kNumAlignBits) << kNumAlignBits;
+                    dist += rc.ReverseTree(s.align, kNumAlignBits);
+                }
+                rep0 = dist;
+            }
+            if (rep0 == 0xFFFFFFFFu) return false;  // end marker before the range was complete
+        }
+        // The match must lie inside what has been decoded and inside the window.
+        if (rep0 >= total || rep0 >= winSize) return false;
+        len += 2;
+        if (len > unpackedSize - total) return false;
+        for (unsigned i = 0; i < len; ++i) put(byteAt(rep0 + 1));
+    }
+    return !in->overrun && !rc.corrupted;
+}
+
+namespace {
+struct MemReader {
+    const uint8_t* p;
+    size_t left;
+};
+size_t ReadMem(void* user, uint8_t* dst, size_t cap) {
+    auto* m = static_cast<MemReader*>(user);
+    const size_t n = std::min(cap, m->left);
+    std::memcpy(dst, m->p, n);
+    m->p += n;
+    m->left -= n;
+    return n;
+}
+} // namespace
+
+bool LzmaDecode(const uint8_t props[5], const uint8_t* src, size_t srcSize, uint64_t unpackedSize,
+                uint64_t keepFrom, uint8_t* out, size_t keepSize) {
+    MemReader m{src, srcSize};
+    return LzmaDecode(props, ReadMem, &m, unpackedSize, keepFrom, out, keepSize);
+}
+
+} // namespace una

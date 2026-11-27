@@ -1,0 +1,568 @@
+// Unity AssetBundles and FSB5 banks. The bundles under fixtures/bundles were built by Unity
+// 6000.3.21f1 from short test signals (an impulse, a chirp and noise) with every import
+// format; manifest.tsv and the *.s16 files are Unity's own decode of the same clips
+// (AudioClip.GetData on the Decompress On Load clips, which Unity keeps as 16-bit PCM).
+//   linux_lz4     ChunkBasedCompression | AssetBundleStripUnityVersion
+//   linux_lzma    BuildAssetBundleOptions.None
+//   linux_raw     UncompressedAssetBundle
+//   linux_notree  ChunkBasedCompression | DisableWriteTypeTree
+//   android_lz4   as linux_lz4, built for Android: the only target here that stores MP3
+
+#include "Bundle/UnityBundle.h"
+#include "Core/Compression.h"
+#include "Decode/Fsb.h"
+#include "Decode/SourceDecoder.h"
+#include "TestUtil.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <map>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace test;
+
+namespace {
+
+const char* const kLinuxBundles[] = {"bundles/linux_lz4.bundle", "bundles/linux_lzma.bundle",
+                                     "bundles/linux_raw.bundle", "bundles/linux_notree.bundle"};
+
+struct Ref {
+    int channels = 0, rate = 0;
+    int64_t frames = 0;
+    uint32_t crc = 0;
+    bool lossy = false;
+};
+
+std::map<std::string, Ref> Manifest() {
+    std::map<std::string, Ref> out;
+    const std::vector<uint8_t> raw = ReadFixture("bundles/manifest.tsv");
+    std::istringstream in(std::string(raw.begin(), raw.end()));
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        std::istringstream cols(line);
+        std::string name, crc, kind;
+        Ref r;
+        cols >> name >> r.channels >> r.rate >> r.frames >> crc >> kind;
+        r.crc = static_cast<uint32_t>(std::stoul(crc, nullptr, 16));
+        r.lossy = kind == "lossy";
+        out[name] = r;
+    }
+    return out;
+}
+
+std::shared_ptr<una::UnityBundle> OpenFixture(const std::string& name, int* error = nullptr) {
+    int rc = 0;
+    auto b = una::UnityBundle::Open(una::OpenFileSource(FixturePath(name).c_str(), 0, 0), rc);
+    if (error) *error = rc;
+    return b;
+}
+
+std::vector<uint8_t> Bank(const una::UnityBundle& b, const char* clip) {
+    std::vector<uint8_t> bank;
+    const int index = b.Find(clip);
+    if (index < 0 || b.ReadClip(index, bank) != UNA_OK) bank.clear();
+    return bank;
+}
+
+// Interleaved float decode of everything the decoder has.
+std::vector<float> DecodeInterleaved(una::SourceDecoder& d, int64_t limit = INT64_MAX) {
+    const int ch = d.Format().channels;
+    std::vector<std::vector<float>> buf(static_cast<size_t>(ch), std::vector<float>(1000));
+    float* pl[una::kMaxSourceChannels];
+    for (int c = 0; c < ch; ++c) pl[c] = buf[static_cast<size_t>(c)].data();
+    std::vector<float> out;
+    int64_t got = 0;
+    while (got < limit) {
+        const int n = d.Read(pl, static_cast<int>(std::min<int64_t>(1000, limit - got)));
+        if (n <= 0) break;
+        for (int i = 0; i < n; ++i)
+            for (int c = 0; c < ch; ++c) out.push_back(pl[c][i]);
+        got += n;
+    }
+    return out;
+}
+
+std::vector<uint8_t> ToInt16Bytes(const std::vector<float>& pcm) {
+    std::vector<uint8_t> out(pcm.size() * 2);
+    for (size_t i = 0; i < pcm.size(); ++i) {
+        const int16_t s = static_cast<int16_t>(std::lround(pcm[i] * 32768.0f));
+        out[2 * i] = static_cast<uint8_t>(s & 0xFF);
+        out[2 * i + 1] = static_cast<uint8_t>((s >> 8) & 0xFF);
+    }
+    return out;
+}
+
+std::vector<float> ReadS16(const std::string& name) {
+    const std::vector<uint8_t> raw = ReadFixture(name);
+    std::vector<float> out(raw.size() / 2);
+    for (size_t i = 0; i < out.size(); ++i)
+        out[i] = static_cast<float>(static_cast<int16_t>(raw[2 * i] | (raw[2 * i + 1] << 8))) / 32768.0f;
+    return out;
+}
+
+// Lag (in frames, within +-range) at which `a` lines up best with `b`; 0 = aligned.
+int BestLag(const std::vector<float>& a, const std::vector<float>& b, int ch, int range) {
+    const int64_t frames = static_cast<int64_t>(std::min(a.size(), b.size())) / ch;
+    double best = -1e30;
+    int bestLag = 0;
+    for (int lag = -range; lag <= range; ++lag) {
+        double sum = 0.0;
+        for (int64_t i = range; i < frames - range; ++i)
+            sum += static_cast<double>(a[static_cast<size_t>((i + lag) * ch)]) * b[static_cast<size_t>(i * ch)];
+        if (sum > best) {
+            best = sum;
+            bestLag = lag;
+        }
+    }
+    return bestLag;
+}
+
+} // namespace
+
+TEST(Bundle, ListsTheClipsOfEveryArchiveKind) {
+    for (const char* file : kLinuxBundles) {
+        SCOPED_TRACE(file);
+        int rc = 0;
+        const auto b = OpenFixture(file, &rc);
+        ASSERT_TRUE(b) << "una_result " << rc;
+        ASSERT_EQ(b->Clips().size(), 9u);  // the bundle also holds a TextAsset, which is not a clip
+
+        const int i = b->Find("assets/fix/mini/m44s_vorbis_cim.wav");
+        ASSERT_GE(i, 0);
+        const una::BundleClip& c = b->Clips()[static_cast<size_t>(i)];
+        EXPECT_EQ(c.name, "m44s_vorbis_cim");
+        EXPECT_EQ(c.path, "assets/fix/mini/m44s_vorbis_cim.wav");
+        EXPECT_EQ(c.loadType, 1);           // Compressed In Memory
+        EXPECT_EQ(c.compressionFormat, 1);  // Vorbis
+        EXPECT_EQ(c.channels, 2);
+        EXPECT_EQ(c.frequency, 44100);
+        EXPECT_NEAR(c.lengthSeconds, 0.25f, 1e-3f);
+        EXPECT_GE(c.node, 0);
+        EXPECT_GT(c.size, 0u);
+
+        // Like AssetBundle.LoadAsset: path, file name, name without extension; any case.
+        EXPECT_EQ(b->Find("m44s_vorbis_cim.wav"), i);
+        EXPECT_EQ(b->Find("m44s_vorbis_cim"), i);
+        EXPECT_EQ(b->Find("Assets/Fix/Mini/M44S_Vorbis_CIM.wav"), i);
+        EXPECT_EQ(b->Find("no_such_clip"), -1);
+        EXPECT_EQ(b->Find(""), -1);
+        EXPECT_EQ(b->Find("raw_ogg"), -1);  // a TextAsset
+
+        const int s = b->Find("m22m_pcm_str");
+        ASSERT_GE(s, 0);
+        EXPECT_EQ(b->Clips()[static_cast<size_t>(s)].loadType, 2);           // Streaming
+        EXPECT_EQ(b->Clips()[static_cast<size_t>(s)].compressionFormat, 0);  // PCM
+    }
+}
+
+TEST(Bundle, EveryArchiveKindYieldsTheSameBanks) {
+    const auto first = OpenFixture(kLinuxBundles[0]);
+    ASSERT_TRUE(first);
+    for (size_t k = 1; k < 4; ++k) {
+        SCOPED_TRACE(kLinuxBundles[k]);
+        const auto other = OpenFixture(kLinuxBundles[k]);
+        ASSERT_TRUE(other);
+        for (const una::BundleClip& c : first->Clips()) {
+            const std::vector<uint8_t> a = Bank(*first, c.path.c_str());
+            const std::vector<uint8_t> b = Bank(*other, c.path.c_str());
+            ASSERT_FALSE(a.empty()) << c.name;
+            EXPECT_TRUE(una::IsFsb5(a.data(), a.size())) << c.name;
+            EXPECT_EQ(a, b) << c.name;
+        }
+    }
+}
+
+TEST(Bundle, OpensFromMemoryAndFromAnOffsetInsideAFile) {
+    const std::vector<uint8_t> raw = ReadFixture("bundles/linux_lz4.bundle");
+    ASSERT_FALSE(raw.empty());
+    int rc = 0;
+    const auto mem = una::UnityBundle::Open(una::OpenMemorySource(raw.data(), raw.size(), false), rc);
+    ASSERT_TRUE(mem) << rc;
+    EXPECT_EQ(mem->Clips().size(), 9u);
+
+    // A bundle stored inside a larger file (an APK entry, a pack file): offset and length.
+    const std::string packed = ::testing::TempDir() + "/una_bundle_packed.bin";
+    FILE* f = std::fopen(packed.c_str(), "wb");
+    ASSERT_TRUE(f);
+    const std::vector<uint8_t> junk(777, 0xAB);
+    std::fwrite(junk.data(), 1, junk.size(), f);
+    std::fwrite(raw.data(), 1, raw.size(), f);
+    std::fwrite(junk.data(), 1, junk.size(), f);
+    std::fclose(f);
+    const auto inside = una::UnityBundle::Open(una::OpenFileSource(packed.c_str(), 777, raw.size()), rc);
+    ASSERT_TRUE(inside) << rc;
+    EXPECT_EQ(Bank(*inside, "m22m_vorbis"), Bank(*mem, "m22m_vorbis"));
+    EXPECT_FALSE(una::UnityBundle::Open(una::OpenFileSource(packed.c_str(), 0, 0), rc));  // junk first
+    std::remove(packed.c_str());
+
+    EXPECT_FALSE(una::UnityBundle::Open(una::OpenFileSource("/no/such/bundle", 0, 0), rc));
+    EXPECT_EQ(rc, UNA_E_IO);
+}
+
+TEST(Fsb, DecodesWhatUnityDecodes) {
+    const auto desktop = OpenFixture("bundles/linux_lz4.bundle");
+    const auto mobile = OpenFixture("bundles/android_lz4.bundle");
+    ASSERT_TRUE(desktop);
+    ASSERT_TRUE(mobile);
+    EXPECT_EQ(mobile->Clips().size(), 11u);
+    const std::map<std::string, Ref> manifest = Manifest();
+    ASSERT_EQ(manifest.size(), 10u);
+    for (const auto& [name, ref] : manifest) {
+        SCOPED_TRACE(name);
+        const bool mp3 = name.find("mp3") != std::string::npos;
+        const std::vector<uint8_t> bank = Bank(mp3 ? *mobile : *desktop, name.c_str());
+        ASSERT_FALSE(bank.empty());
+        una::FsbInfo info;
+        ASSERT_TRUE(una::ParseFsb5(bank.data(), bank.size(), info));
+        EXPECT_EQ(info.frames, ref.frames);
+        auto dec = una::CreateSourceDecoder(bank.data(), bank.size());
+        ASSERT_TRUE(dec);
+        EXPECT_EQ(dec->Format().channels, ref.channels);
+        EXPECT_EQ(dec->Format().sampleRate, ref.rate);
+        EXPECT_EQ(dec->Format().totalFrames, ref.frames);
+        const std::vector<float> pcm = DecodeInterleaved(*dec);
+        ASSERT_EQ(static_cast<int64_t>(pcm.size()), ref.frames * ref.channels);
+
+        if (!ref.lossy) {
+            // PCM and ADPCM: bit for bit what Unity holds in memory.
+            const std::vector<uint8_t> s16 = ToInt16Bytes(pcm);
+            EXPECT_EQ(una::Crc32(s16.data(), s16.size()), ref.crc);
+            continue;
+        }
+        const std::vector<float> unity = ReadS16("bundles/" + name + ".s16");
+        ASSERT_EQ(unity.size(), pcm.size());
+        EXPECT_EQ(BestLag(pcm, unity, ref.channels, 48), 0);
+        double worst = 0.0, sq = 0.0;
+        for (size_t i = 0; i < pcm.size(); ++i) {
+            const double e = std::fabs(static_cast<double>(pcm[i]) - unity[i]);
+            worst = std::max(worst, e);
+            sq += e * e;
+        }
+        const double rms = std::sqrt(sq / static_cast<double>(pcm.size()));
+        if (mp3 && ref.rate > 32000) {
+            // Unity's MP3 decoder drops everything above 16 kHz; this one decodes the whole
+            // band (as ffmpeg does), so the test signal's high noise shows up as a difference.
+            EXPECT_LT(rms, 0.02);
+        } else {
+            // Same samples up to Unity's rounding to 16 bits (half an LSB is 1.5e-5).
+            EXPECT_LT(worst, 2e-4);
+            EXPECT_LT(rms, 4e-5);
+        }
+    }
+}
+
+TEST(Fsb, SeeksToTheExactFrame) {
+    const auto desktop = OpenFixture("bundles/linux_lz4.bundle");
+    const auto mobile = OpenFixture("bundles/android_lz4.bundle");
+    ASSERT_TRUE(desktop);
+    ASSERT_TRUE(mobile);
+    for (const char* name : {"m44s_vorbis", "m44s_adpcm", "x6_adpcm", "m22m_pcm", "m44s_mp3", "x6_vorbis"}) {
+        SCOPED_TRACE(name);
+        const bool mp3 = std::strstr(name, "mp3") != nullptr;
+        const std::vector<uint8_t> bank = Bank(mp3 ? *mobile : *desktop, name);
+        ASSERT_FALSE(bank.empty());
+        auto dec = una::CreateSourceDecoder(bank.data(), bank.size());
+        ASSERT_TRUE(dec);
+        const int ch = dec->Format().channels;
+        const int64_t total = dec->Format().totalFrames;
+        const std::vector<float> all = DecodeInterleaved(*dec);
+        for (int64_t at : {total - 100, static_cast<int64_t>(1), total / 2 + 13, static_cast<int64_t>(63),
+                           static_cast<int64_t>(64), static_cast<int64_t>(0)}) {
+            ASSERT_TRUE(dec->Seek(at));
+            const std::vector<float> part = DecodeInterleaved(*dec, 90);
+            ASSERT_EQ(part.size(), static_cast<size_t>(90 * ch)) << at;
+            double worst = 0.0;
+            for (size_t i = 0; i < part.size(); ++i)
+                worst = std::max(worst, std::fabs(static_cast<double>(part[i]) - all[static_cast<size_t>(at * ch) + i]));
+            EXPECT_LT(worst, 1e-5) << "seek to " << at;
+        }
+        ASSERT_TRUE(dec->Seek(total));
+        EXPECT_TRUE(DecodeInterleaved(*dec, 10).empty());
+    }
+}
+
+TEST(Fsb, VorbisAndMpegBanksBecomeStandardStreams) {
+    const auto desktop = OpenFixture("bundles/linux_lz4.bundle");
+    const auto mobile = OpenFixture("bundles/android_lz4.bundle");
+    ASSERT_TRUE(desktop);
+    ASSERT_TRUE(mobile);
+    std::vector<uint8_t> out;
+    std::vector<uint8_t> bank = Bank(*desktop, "m44s_vorbis");
+    EXPECT_EQ(una::DetectSourceKind(bank.data(), bank.size()), una::SourceKind::Fsb);
+    ASSERT_EQ(una::ConvertFsb5(bank.data(), bank.size(), out), 1);
+    EXPECT_EQ(una::DetectSourceKind(out.data(), out.size()), una::SourceKind::Vorbis);
+    // The Ogg framing costs little: headers restored (a few KB) plus about 1 % of page overhead.
+    EXPECT_LT(out.size(), bank.size() + 8192);
+    auto ogg = una::CreateSourceDecoder(out.data(), out.size());
+    ASSERT_TRUE(ogg);
+    EXPECT_EQ(ogg->Format().totalFrames, 11025);
+    EXPECT_FALSE(ogg->VorbisChannelOrder());  // FMOD keeps the WAVE channel order
+
+    bank = Bank(*mobile, "m44s_mp3");
+    ASSERT_EQ(una::ConvertFsb5(bank.data(), bank.size(), out), 1);
+    EXPECT_EQ(una::DetectSourceKind(out.data(), out.size()), una::SourceKind::Mp3);
+    EXPECT_LT(out.size(), bank.size());
+
+    bank = Bank(*desktop, "m22m_pcm");
+    EXPECT_EQ(una::ConvertFsb5(bank.data(), bank.size(), out), 0);
+    bank = Bank(*desktop, "m44s_adpcm");
+    EXPECT_EQ(una::ConvertFsb5(bank.data(), bank.size(), out), 0);
+    EXPECT_LT(una::ConvertFsb5(bank.data(), 40, out), 0);
+}
+
+TEST(Fsb, SetupTableHoldsFmodsCodebooks) {
+    const auto desktop = OpenFixture("bundles/linux_lz4.bundle");
+    ASSERT_TRUE(desktop);
+    for (const char* name : {"m22m_vorbis", "m44s_vorbis", "m44s_vorbis_cim", "x6_vorbis"}) {
+        SCOPED_TRACE(name);
+        const std::vector<uint8_t> bank = Bank(*desktop, name);
+        una::FsbInfo info;
+        ASSERT_TRUE(una::ParseFsb5(bank.data(), bank.size(), info));
+        ASSERT_TRUE(info.hasVorbisSetup);
+        std::vector<uint8_t> setup;
+        ASSERT_TRUE(una::FsbVorbisSetup(info.vorbisSetupId, setup));
+        ASSERT_GT(setup.size(), 7u);
+        EXPECT_EQ(std::memcmp(setup.data(), "\x05vorbis", 7), 0);
+        // FMOD names a setup by the CRC-32 of its bytes.
+        EXPECT_EQ(una::Crc32(setup.data(), setup.size()), info.vorbisSetupId);
+    }
+    std::vector<uint8_t> setup;
+    EXPECT_FALSE(una::FsbVorbisSetup(0x12345678u, setup));
+}
+
+TEST(Bundle, ApiLoadsDecodesAndStreamsClips) {
+    ManualEngine engine(48000, 256);
+    ASSERT_TRUE(engine.ok());
+    una_bundle bundle = 0;
+    ASSERT_EQ(una_bundle_open_file(FixturePath("bundles/linux_lz4.bundle").c_str(), 0, 0, &bundle), UNA_OK);
+    ASSERT_NE(bundle, 0u);
+    EXPECT_EQ(una_bundle_clip_count(bundle), 9);
+
+    const int index = una_bundle_find_clip(bundle, "m44s_vorbis");
+    ASSERT_GE(index, 0);
+    una_bundle_clip_info bi{};
+    ASSERT_EQ(una_bundle_get_clip_info(bundle, index, &bi), UNA_OK);
+    EXPECT_EQ(bi.channels, 2);
+    EXPECT_EQ(bi.sample_rate, 44100);
+    EXPECT_EQ(bi.unity_compression_format, 1);
+    EXPECT_EQ(bi.unity_load_type, 0);
+    EXPECT_EQ(bi.available, 1);
+    EXPECT_GT(bi.data_bytes, 0);
+    const int64_t bankBytes = bi.data_bytes;
+    char name[64];
+    EXPECT_EQ(una_bundle_get_clip_name(bundle, index, 0, name, sizeof(name)), 11);
+    EXPECT_STREQ(name, "m44s_vorbis");
+    EXPECT_EQ(una_bundle_get_clip_name(bundle, index, 1, name, 8), 31);  // full length; copy truncated
+    EXPECT_STREQ(name, "assets/");
+    EXPECT_EQ(una_bundle_find_clip(bundle, "nope"), UNA_E_INVALID_ARG);
+    EXPECT_EQ(una_bundle_get_clip_info(bundle, 99, &bi), UNA_E_INVALID_ARG);
+
+    // Decode: keep the source rate so the frame count is Unity's.
+    una_clip_params p{};
+    p.struct_size = sizeof(p);
+    p.mode = UNA_LOAD_DECODE;
+    p.sample_format = UNA_SAMPLE_FLOAT32;
+    p.flags = UNA_CLIP_FLAG_NO_RESAMPLE;
+    una_clip decoded = 0;
+    ASSERT_EQ(una_clip_load_bundle(bundle, index, &p, &decoded), UNA_OK);
+
+    // Stream, started while the bundle is being closed: the load keeps it open.
+    p.mode = UNA_LOAD_STREAM;
+    p.flags = 0;
+    una_clip streamed = 0;
+    ASSERT_EQ(una_clip_load_bundle(bundle, una_bundle_find_clip(bundle, "m44s_adpcm"), &p, &streamed), UNA_OK);
+    una_clip streamedVorbis = 0;
+    ASSERT_EQ(una_clip_load_bundle(bundle, index, &p, &streamedVorbis), UNA_OK);
+    EXPECT_EQ(una_bundle_close(bundle), UNA_OK);
+    EXPECT_EQ(una_bundle_close(bundle), UNA_E_INVALID_HANDLE);
+    EXPECT_EQ(una_bundle_clip_count(bundle), UNA_E_INVALID_HANDLE);
+    una_clip none = 0;
+    EXPECT_EQ(una_clip_load_bundle(bundle, index, &p, &none), UNA_E_INVALID_HANDLE);
+
+    ASSERT_EQ(WaitClip(decoded, UNA_CLIP_LOADED), UNA_CLIP_LOADED);
+    una_clip_info ci{};
+    ASSERT_EQ(una_clip_get_info(decoded, &ci), UNA_OK);
+    EXPECT_EQ(ci.source_rate, 44100);
+    EXPECT_EQ(ci.stored_rate, 44100);
+    EXPECT_EQ(ci.total_frames, 11025);
+    EXPECT_EQ(ci.channels, 2);
+    // The compressed source is gone once decoded: only the float PCM is left.
+    EXPECT_EQ(ci.memory_bytes, 11025 * 2 * 4);
+
+    ASSERT_EQ(WaitClip(streamed, UNA_CLIP_LOADED), UNA_CLIP_LOADED);
+    ASSERT_EQ(WaitClip(streamedVorbis, UNA_CLIP_LOADED), UNA_CLIP_LOADED);
+    ASSERT_EQ(una_clip_get_info(streamedVorbis, &ci), UNA_OK);
+    // A stream clip holds the compressed stream only (here the rebuilt Ogg), not the bank too.
+    EXPECT_GT(ci.memory_bytes, 0);
+    EXPECT_LT(ci.memory_bytes, bankBytes + 8192);
+
+    DrainEvents();
+    for (una_clip clip : {decoded, streamed, streamedVorbis}) {
+        una_play_params play = DefaultPlay();
+        una_voice voice = 0;
+        ASSERT_EQ(una_voice_play(clip, &play, &voice), UNA_OK);
+        std::vector<float> out;
+        // Stream voices fill on their own thread: give it time, then render the whole clip.
+        for (int i = 0; i < 200 && una_voice_get_state(voice) != UNA_VOICE_ENDED; ++i) {
+            engine.Render(256, &out);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        float peak = 0.0f;
+        for (float s : out) peak = std::max(peak, std::fabs(s));
+        EXPECT_GT(peak, 0.3f);  // the impulse
+        EXPECT_EQ(una_voice_get_state(voice), UNA_VOICE_ENDED);
+    }
+    for (const una_event& e : DrainEvents()) {
+        EXPECT_NE(e.type, UNA_EVENT_VOICE_ERROR);
+        EXPECT_NE(e.type, UNA_EVENT_CLIP_FAILED);
+    }
+    una_clip_release(decoded);
+    una_clip_release(streamed);
+    una_clip_release(streamedVorbis);
+}
+
+TEST(Bundle, BorrowedBankIsReleasedAsSoonAsItIsRewritten) {
+    ManualEngine engine(48000, 256);
+    ASSERT_TRUE(engine.ok());
+    const auto desktop = OpenFixture("bundles/linux_lz4.bundle");
+    ASSERT_TRUE(desktop);
+    std::vector<uint8_t> bank = Bank(*desktop, "m44s_vorbis");
+    DrainEvents();
+    const una_clip clip = LoadClip(bank, UNA_LOAD_STREAM, UNA_SAMPLE_INT16, UNA_CLIP_FLAG_BORROW);
+    ASSERT_NE(clip, 0u);
+    ASSERT_EQ(WaitClip(clip, UNA_CLIP_LOADED), UNA_CLIP_LOADED);
+    bool released = false;
+    for (int i = 0; i < 200 && !released; ++i) {
+        for (const una_event& e : DrainEvents())
+            if (e.type == UNA_EVENT_CLIP_SOURCE_RELEASED && e.handle == clip) released = true;
+        if (!released) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_TRUE(released);
+    // The engine reads its own Ogg stream now: the caller's bytes can go.
+    std::fill(bank.begin(), bank.end(), uint8_t{0});
+    una_play_params play = DefaultPlay();
+    una_voice voice = 0;
+    ASSERT_EQ(una_voice_play(clip, &play, &voice), UNA_OK);
+    std::vector<float> out;
+    for (int i = 0; i < 200 && una_voice_get_state(voice) != UNA_VOICE_ENDED; ++i) {
+        engine.Render(256, &out);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    float peak = 0.0f;
+    for (float s : out) peak = std::max(peak, std::fabs(s));
+    EXPECT_GT(peak, 0.3f);
+    for (const una_event& e : DrainEvents()) EXPECT_NE(e.type, UNA_EVENT_VOICE_ERROR);
+    una_clip_release(clip);
+}
+
+TEST(Bundle, ProbeReadsABankWithoutAnEngine) {
+    const auto desktop = OpenFixture("bundles/linux_lz4.bundle");
+    ASSERT_TRUE(desktop);
+    const std::vector<uint8_t> bank = Bank(*desktop, "x6_vorbis");
+    una_clip_info info{};
+    ASSERT_EQ(una_probe(bank.data(), static_cast<int64_t>(bank.size()), &info), UNA_OK);
+    EXPECT_EQ(info.source_channels, 6);
+    EXPECT_EQ(info.channels, 2);
+    EXPECT_EQ(info.source_rate, 24000);
+    EXPECT_EQ(info.total_frames, 2400);
+}
+
+// Damaged input must fail cleanly: every size and offset in these files is untrusted. Run
+// under ASan/UBSan this is the memory-safety check of the readers.
+TEST(Bundle, DamagedArchivesNeverCrash) {
+    uint32_t seed = 12345;
+    auto next = [&seed] {
+        seed = seed * 1664525u + 1013904223u;
+        return seed >> 8;
+    };
+    auto exercise = [](const std::vector<uint8_t>& bytes) {
+        int rc = 0;
+        const auto b = una::UnityBundle::Open(una::OpenMemorySource(bytes.data(), bytes.size(), false), rc);
+        if (!b) return;
+        for (size_t i = 0; i < b->Clips().size(); ++i) {
+            std::vector<uint8_t> bank;
+            if (b->ReadClip(static_cast<int>(i), bank) != UNA_OK) continue;
+            auto dec = una::CreateSourceDecoder(bank.data(), bank.size());
+            if (dec) DecodeInterleaved(*dec, 4096);
+        }
+    };
+    for (const char* file : {"bundles/linux_lz4.bundle", "bundles/linux_lzma.bundle", "bundles/linux_raw.bundle",
+                             "bundles/linux_notree.bundle", "bundles/android_lz4.bundle"}) {
+        SCOPED_TRACE(file);
+        const std::vector<uint8_t> good = ReadFixture(file);
+        ASSERT_FALSE(good.empty());
+        // Truncation, dense near the header and the directory.
+        for (size_t cut : {size_t{0}, size_t{7}, size_t{47}, size_t{48}, size_t{60}, size_t{100}, size_t{200},
+                           size_t{400}, size_t{1000}, good.size() / 4, good.size() / 2, good.size() - 1}) {
+            std::vector<uint8_t> bad(good.begin(), good.begin() + static_cast<std::ptrdiff_t>(std::min(cut, good.size())));
+            exercise(bad);
+        }
+        // Single and clustered byte damage; the first 4 KB hold the header, the block table,
+        // the node list and the start of the object table.
+        for (int round = 0; round < 400; ++round) {
+            std::vector<uint8_t> bad = good;
+            const size_t span = round % 2 ? std::min<size_t>(4096, bad.size()) : bad.size();
+            const int hits = 1 + static_cast<int>(next() % 4);
+            for (int h = 0; h < hits; ++h) bad[next() % span] = static_cast<uint8_t>(next());
+            exercise(bad);
+        }
+    }
+}
+
+TEST(Fsb, DamagedBanksNeverCrash) {
+    const auto desktop = OpenFixture("bundles/linux_lz4.bundle");
+    const auto mobile = OpenFixture("bundles/android_lz4.bundle");
+    ASSERT_TRUE(desktop);
+    ASSERT_TRUE(mobile);
+    uint32_t seed = 999;
+    auto next = [&seed] {
+        seed = seed * 1664525u + 1013904223u;
+        return seed >> 8;
+    };
+    std::vector<std::vector<uint8_t>> banks;
+    for (const char* n : {"m44s_vorbis", "m44s_adpcm", "x6_adpcm", "m22m_pcm", "x6_vorbis"}) banks.push_back(Bank(*desktop, n));
+    banks.push_back(Bank(*mobile, "m44s_mp3"));
+    for (const std::vector<uint8_t>& good : banks) {
+        ASSERT_FALSE(good.empty());
+        for (int round = 0; round < 300; ++round) {
+            std::vector<uint8_t> bad = good;
+            if (round % 3 == 0) bad.resize(next() % bad.size());
+            const size_t span = round % 2 ? std::min<size_t>(128, bad.size()) : bad.size();
+            const int hits = static_cast<int>(next() % 4);
+            for (int h = 0; h < hits && span > 0; ++h) bad[next() % span] = static_cast<uint8_t>(next());
+            auto dec = una::CreateSourceDecoder(bad.data(), bad.size());
+            if (!dec) continue;
+            DecodeInterleaved(*dec, 20000);
+            dec->Seek(dec->Format().totalFrames / 2);
+            DecodeInterleaved(*dec, 2000);
+        }
+    }
+}
+
+TEST(Compression, RejectsGarbage) {
+    uint8_t out[64];
+    const uint8_t lz4Bad[] = {0xF0, 0xFF, 0xFF};           // literal run longer than the input
+    EXPECT_FALSE(una::Lz4Decode(lz4Bad, sizeof(lz4Bad), out, sizeof(out)));
+    const uint8_t lz4Offset[] = {0x10, 'a', 0x05, 0x00};   // match before the start of the output
+    EXPECT_FALSE(una::Lz4Decode(lz4Offset, sizeof(lz4Offset), out, sizeof(out)));
+    const uint8_t lz4Good[] = {0x14, 'a', 0x01, 0x00, 0x10, 'b'};  // "a", copy 8 x 'a', "b"
+    ASSERT_TRUE(una::Lz4Decode(lz4Good, sizeof(lz4Good), out, 10));
+    EXPECT_EQ(std::memcmp(out, "aaaaaaaaab", 10), 0);
+    EXPECT_FALSE(una::Lz4Decode(lz4Good, sizeof(lz4Good), out, 11));  // wrong declared size
+
+    const uint8_t props[5] = {0x5D, 0x00, 0x00, 0x10, 0x00};
+    const uint8_t lzmaBad[] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06};  // first byte must be 0
+    EXPECT_FALSE(una::LzmaDecode(props, lzmaBad, sizeof(lzmaBad), 64, 0, out, 64));
+    const uint8_t lzmaShort[] = {0x00, 0x00, 0x00};
+    EXPECT_FALSE(una::LzmaDecode(props, lzmaShort, sizeof(lzmaShort), 64, 0, out, 64));
+    const uint8_t badProps[5] = {0xFF, 0, 0, 0, 0};
+    EXPECT_FALSE(una::LzmaDecode(badProps, lzmaShort, sizeof(lzmaShort), 64, 0, out, 64));
+}

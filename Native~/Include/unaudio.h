@@ -42,10 +42,11 @@
 extern "C" {
 #endif
 
-#define UNA_API_VERSION 3
+#define UNA_API_VERSION 4
 
 typedef uint32_t una_clip;
 typedef uint32_t una_voice;
+typedef uint32_t una_bundle;
 
 /* ── Results ─────────────────────────────────────────────────────── */
 
@@ -200,7 +201,10 @@ typedef struct una_clip_info {
 /* Starts an async load. The clip handle is valid immediately; poll
  * una_clip_get_info or wait for UNA_EVENT_CLIP_* events. Unless BORROW is
  * set the bytes are copied before returning. Supported: Ogg Vorbis, WAV,
- * MP3 (Layer III), FLAC; detected from the content. */
+ * MP3 (Layer III), FLAC, and FSB5 banks as Unity stores AudioClips (PCM,
+ * ADPCM, Vorbis, MP3); detected from the content. A borrowed Vorbis or MP3
+ * bank is rewritten into engine memory on the worker and released then
+ * (UNA_EVENT_CLIP_SOURCE_RELEASED), also for STREAM clips. */
 UNA_API int32_t  una_clip_load_memory(const void* data, int64_t size,
                                       const una_clip_params* params,
                                       una_clip* out_clip);
@@ -215,6 +219,60 @@ UNA_API int32_t  una_clip_set_priority(una_clip clip, int32_t priority);
 
 /* Synchronous header probe without an engine (editor import, validation). */
 UNA_API int32_t  una_probe(const void* data, int64_t size, una_clip_info* out);
+
+/* ── Unity AssetBundles ──────────────────────────────────────────── */
+
+/* Reads AudioClips straight out of an AssetBundle file, whatever their Unity
+ * import settings (PCM / ADPCM / Vorbis / MP3; Decompress On Load, Compressed
+ * In Memory or Streaming): the compressed data goes from the file into engine
+ * memory and is decoded there. Unity does not have to load the bundle, and
+ * no managed memory is involved.
+ *
+ * Archives: UnityFS, uncompressed, LZ4 or LZMA (an LZMA bundle has no random
+ * access: reading a clip unpacks everything stored before it). Not
+ * supported: encrypted bundles, serialized file formats other than 22
+ * (Unity 2020.1 - 6000.x). Bundle handles do not need the engine; they are
+ * all closed by una_shutdown. */
+
+typedef struct una_bundle_clip_info {
+    int32_t channels;
+    int32_t sample_rate;
+    int32_t bits_per_sample;
+    int32_t unity_load_type;          /* 0 Decompress On Load, 1 Compressed In Memory, 2 Streaming */
+    int32_t unity_compression_format; /* 0 PCM, 1 Vorbis, 2 ADPCM, 3 MP3 (AudioCompressionFormat) */
+    int32_t available;                /* 1 when the clip's data is inside this bundle */
+    int64_t data_bytes;               /* size of the stored (compressed) data */
+    int64_t path_id;
+    double  length_seconds;
+    int32_t reserved[4];
+} una_bundle_clip_info;
+
+/* Opens a bundle file (UTF-8 path) and reads its directory and object table
+ * on the calling thread. `offset` / `length` select a bundle embedded in a
+ * larger file (stored uncompressed in an APK, appended to another file);
+ * pass 0, 0 for a plain file. */
+UNA_API int32_t  una_bundle_open_file(const char* utf8_path, int64_t offset, int64_t length,
+                                      una_bundle* out_bundle);
+/* Same for a bundle held in memory. With copy = 0 the memory must stay valid
+ * until una_bundle_close and until every clip loading from it is READY. */
+UNA_API int32_t  una_bundle_open_memory(const void* data, int64_t size, int32_t copy,
+                                        una_bundle* out_bundle);
+/* Loads that already started keep the bundle open until they have read their data. */
+UNA_API int32_t  una_bundle_close(una_bundle bundle);
+/* Number of AudioClips, or a negative una_result. */
+UNA_API int32_t  una_bundle_clip_count(una_bundle bundle);
+UNA_API int32_t  una_bundle_get_clip_info(una_bundle bundle, int32_t index, una_bundle_clip_info* out);
+/* Copies a NUL-terminated UTF-8 string into `buffer` (truncated to fit) and
+ * returns its full length. which: 0 = clip name, 1 = asset path in the bundle. */
+UNA_API int32_t  una_bundle_get_clip_name(una_bundle bundle, int32_t index, int32_t which,
+                                          char* buffer, int32_t capacity);
+/* Index of the clip called `utf8_name`: an asset path, a file name with or
+ * without extension, or the clip name; case-insensitive, like
+ * AssetBundle.LoadAsset. UNA_E_INVALID_ARG when there is none. */
+UNA_API int32_t  una_bundle_find_clip(una_bundle bundle, const char* utf8_name);
+/* Like una_clip_load_file: the data is read and unpacked on a worker thread. */
+UNA_API int32_t  una_clip_load_bundle(una_bundle bundle, int32_t index,
+                                      const una_clip_params* params, una_clip* out_clip);
 
 /* ── Voices ──────────────────────────────────────────────────────── */
 

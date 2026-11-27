@@ -17,6 +17,8 @@
 
 namespace una {
 
+class UnityBundle;
+
 struct Clip {
     uint32_t handle = 0;
 
@@ -33,6 +35,8 @@ struct Clip {
     int flags = 0;
     int targetRate = 0;
     std::string path;                   // file load
+    std::shared_ptr<UnityBundle> bundle; // bundle load: dropped by the worker once the bank is read
+    int bundleIndex = -1;
     std::vector<uint8_t> owned;         // copied / file bytes
     const uint8_t* src = nullptr;       // == owned.data() or borrowed memory
     size_t srcSize = 0;

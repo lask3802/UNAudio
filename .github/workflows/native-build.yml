@@ -52,7 +52,7 @@ jobs:
         run: |
           ! readelf -d build/libUNAudio.so | grep -qi pipewire
           nm -D --defined-only build/libUNAudio.so | grep " T una_"
-          test "$(nm -D --defined-only build/libUNAudio.so | awk '$2=="T" && $3 ~ /^una_/' | wc -l)" -eq 36
+          test "$(nm -D --defined-only build/libUNAudio.so | awk '$2=="T" && $3 ~ /^una_/' | wc -l)" -eq 44
           test "$(nm -D --defined-only build/libUNAudio.so | awk '$3 !~ /^una_/' | wc -l)" -eq 0
       - name: Test
         run: build/UNAudioTests --gtest_brief=1

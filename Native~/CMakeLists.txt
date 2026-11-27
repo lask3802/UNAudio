@@ -39,6 +39,9 @@ set(UNA_CORE_SOURCES
     Source/Decode/WavSource.cpp
     Source/Decode/FlacSource.cpp
     Source/Decode/Mp3Source.cpp
+    Source/Decode/FsbSource.cpp
+    Source/Core/Compression.cpp
+    Source/Bundle/UnityBundle.cpp
     Source/Decode/Resampler.cpp
     Source/Decode/DecodePipeline.cpp
     Source/Engine/Clip.cpp
@@ -208,6 +211,7 @@ if(UNAUDIO_BUILD_TESTS)
         Tests/test_regressions.cpp
         Tests/test_simd.cpp
         Tests/test_stream_errors.cpp
+        Tests/test_bundle.cpp
         ${UNA_API_SOURCES})
     target_link_libraries(UNAudioTests PRIVATE unaudio_core GTest::gtest)
     target_compile_definitions(UNAudioTests PRIVATE
@@ -226,4 +230,7 @@ if(UNAUDIO_BUILD_TESTS)
     # Mixer throughput benchmark (manual device).
     add_executable(una_bench Tests/bench_mixer.cpp ${UNA_API_SOURCES})
     target_link_libraries(una_bench PRIVATE unaudio_core)
+    # Unity bundle / FSB5 reader: lists and decodes the AudioClips of an AssetBundle.
+    add_executable(una_bundle_probe Tests/bundle_probe.cpp ${UNA_API_SOURCES})
+    target_link_libraries(una_bundle_probe PRIVATE unaudio_core)
 endif()

@@ -2,6 +2,9 @@
 
 #include "Engine.h"
 
+#include "../Bundle/UnityBundle.h"
+#include "../Decode/Fsb.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdint>
@@ -16,36 +19,7 @@ constexpr int64_t kSliceFrames = 48000;   // decode quantum before yielding to o
 constexpr int64_t kFirstSliceFrames = 8192; // decoded before READY so playback can start
 
 bool ReadWholeFile(const std::string& path, std::vector<uint8_t>& out) {
-#if defined(_WIN32)
-    // UTF-8 → UTF-16 for non-ASCII paths.
-    std::wstring wpath;
-    {
-        const char* s = path.c_str();
-        size_t i = 0;
-        while (s[i]) {
-            uint32_t cp;
-            const unsigned char c = static_cast<unsigned char>(s[i]);
-            if (c < 0x80) { cp = c; i += 1; }
-            else if ((c >> 5) == 0x6 && s[i + 1]) { cp = ((c & 0x1F) << 6) | (s[i + 1] & 0x3F); i += 2; }
-            else if ((c >> 4) == 0xE && s[i + 1] && s[i + 2]) {
-                cp = ((c & 0x0F) << 12) | ((s[i + 1] & 0x3F) << 6) | (s[i + 2] & 0x3F); i += 3;
-            } else if ((c >> 3) == 0x1E && s[i + 1] && s[i + 2] && s[i + 3]) {
-                cp = ((c & 0x07) << 18) | ((s[i + 1] & 0x3F) << 12) | ((s[i + 2] & 0x3F) << 6) | (s[i + 3] & 0x3F);
-                i += 4;
-            } else { return false; }
-            if (cp >= 0x10000) {
-                cp -= 0x10000;
-                wpath.push_back(static_cast<wchar_t>(0xD800 + (cp >> 10)));
-                wpath.push_back(static_cast<wchar_t>(0xDC00 + (cp & 0x3FF)));
-            } else {
-                wpath.push_back(static_cast<wchar_t>(cp));
-            }
-        }
-    }
-    FILE* f = _wfopen(wpath.c_str(), L"rb");
-#else
-    FILE* f = std::fopen(path.c_str(), "rb");
-#endif
+    FILE* f = OpenFileUtf8(path.c_str());
     if (!f) return false;
     bool ok = false;
     if (std::fseek(f, 0, SEEK_END) == 0) {
@@ -157,12 +131,41 @@ bool DecodeService::Step(Clip* clip) {
     if (st == UNA_CLIP_LOADED || st == UNA_CLIP_FAILED) return true;
 
     if (!clip->pipeline) {
-        if (!clip->path.empty()) {
-            if (!ReadWholeFile(clip->path, clip->owned)) return fail(UNA_E_IO);
+        if (clip->bundle || !clip->path.empty()) {
+            if (clip->bundle) {
+                // The bank is read (and its archive blocks unpacked) here, on the worker.
+                const int rc = clip->bundle->ReadClip(clip->bundleIndex, clip->owned);
+                clip->bundle.reset();
+                if (rc != UNA_OK) return fail(rc);
+            } else if (!ReadWholeFile(clip->path, clip->owned)) {
+                return fail(UNA_E_IO);
+            }
             clip->src = clip->owned.data();
             clip->srcSize = clip->owned.size();
             engine_->AddClipMemory(static_cast<int64_t>(clip->srcSize));
             clip->memoryBytes.fetch_add(static_cast<int64_t>(clip->srcSize), std::memory_order_relaxed);
+        }
+        if (IsFsb5(clip->src, clip->srcSize)) {
+            // Unity AudioClip data. Vorbis and MPEG banks are rewritten once, here, into the
+            // standard stream the decoders read, so stream voices share it instead of each
+            // rebuilding their own; PCM and ADPCM banks decode in place.
+            std::vector<uint8_t> standard;
+            const int rc = ConvertFsb5(clip->src, clip->srcSize, standard);
+            if (rc < 0) return fail(rc);
+            if (rc > 0) {
+                const int64_t before = static_cast<int64_t>(clip->owned.size());
+                clip->owned.swap(standard);
+                clip->src = clip->owned.data();
+                clip->srcSize = clip->owned.size();
+                const int64_t delta = static_cast<int64_t>(clip->srcSize) - before;
+                engine_->AddClipMemory(delta);
+                clip->memoryBytes.fetch_add(delta, std::memory_order_relaxed);
+                if (clip->borrowed) {
+                    // The caller's bank is not referenced any more.
+                    clip->borrowed = false;
+                    engine_->PostWorkerEvent(UNA_EVENT_CLIP_SOURCE_RELEASED, clip->handle, 0);
+                }
+            }
         }
         auto pipe = std::make_unique<DecodePipeline>();
         const int rc = pipe->Open(clip->src, clip->srcSize, clip->targetRate);

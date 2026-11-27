@@ -27,10 +27,10 @@ if [ -f "$LIB" ]; then
   echo "Exported symbols: una_*=$UNA_SYMS, other=$BAD_SYMS"
   if [ "$UNA_SYMS" -ne 36 ] || [ "$BAD_SYMS" -ne 0 ]; then
     nm -D --defined-only "$LIB"
-    echo "FAIL: expected strictly 36 una_* symbols and 0 other exported symbols" >&2
+    echo "FAIL: expected strictly 44 una_* symbols and 0 other exported symbols" >&2
     exit 1
   fi
-  echo "PASS: strictly 36 una_* dynamic symbols exported"
+  echo "PASS: strictly 44 una_* dynamic symbols exported"
 fi
 
 # Create a temporary non-default PipeWire null sink so tests never disturb user audio.

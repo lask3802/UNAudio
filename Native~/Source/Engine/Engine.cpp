@@ -340,7 +340,8 @@ Clip* Engine::LookupClip(una_clip h) {
     return s.clip;
 }
 
-int Engine::ClipLoad(const void* data, int64_t size, const char* path, const una_clip_params* p, una_clip* out) {
+int Engine::ClipLoad(const void* data, int64_t size, const char* path, const una_clip_params* p, una_clip* out,
+                     std::shared_ptr<UnityBundle> bundle, int bundleIndex) {
     if (!out) return UNA_E_INVALID_ARG;
     *out = 0;
     una_clip_params params{};
@@ -352,7 +353,7 @@ int Engine::ClipLoad(const void* data, int64_t size, const char* path, const una
     if (params.mode != UNA_LOAD_DECODE && params.mode != UNA_LOAD_STREAM) return UNA_E_INVALID_ARG;
     if (params.sample_format != UNA_SAMPLE_INT16 && params.sample_format != UNA_SAMPLE_FLOAT32)
         return UNA_E_INVALID_ARG;
-    if (!path && (!data || size <= 0)) return UNA_E_INVALID_ARG;
+    if (!path && !bundle && (!data || size <= 0)) return UNA_E_INVALID_ARG;
     if (!initialized_.load(std::memory_order_acquire)) return UNA_E_NOT_INITIALIZED;
 
     auto clip = std::make_unique<Clip>();
@@ -361,7 +362,10 @@ int Engine::ClipLoad(const void* data, int64_t size, const char* path, const una
     clip->flags = params.flags;
     clip->priority.store(params.priority, std::memory_order_relaxed);
     clip->targetRate = (params.flags & UNA_CLIP_FLAG_NO_RESAMPLE) ? 0 : sampleRate_.load(std::memory_order_relaxed);
-    if (path) {
+    if (bundle) {
+        clip->bundle = std::move(bundle);
+        clip->bundleIndex = bundleIndex;
+    } else if (path) {
         clip->path = path;
     } else if (params.flags & UNA_CLIP_FLAG_BORROW) {
         clip->borrowed = true;

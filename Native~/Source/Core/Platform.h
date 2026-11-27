@@ -3,6 +3,7 @@
 // Everything here is safe to call from the audio thread unless noted.
 
 #include <cstdint>
+#include <cstdio>
 #include <atomic>
 
 #if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
@@ -28,6 +29,9 @@ enum class ThreadRole { AudioRealtime, StreamService, Decoder };
 /// Best-effort priority boost for the calling thread. Not for the device
 /// callback thread on platforms that already run it real-time (CoreAudio, AAudio).
 void SetCurrentThreadRole(ThreadRole role);
+
+/// fopen(path, "rb") for a UTF-8 path on every platform (UTF-16 on Windows). Not for the audio thread.
+FILE* OpenFileUtf8(const char* utf8Path);
 
 /// Set the calling thread's debugger name (best effort).
 void SetCurrentThreadName(const char* name);

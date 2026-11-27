@@ -1,5 +1,7 @@
 #include "Platform.h"
 
+#include <string>
+
 #include <thread>
 
 #if defined(_WIN32)
@@ -243,6 +245,38 @@ void SleepUntilNs(int64_t hostNs) {
 #endif
     }
     while (HostTimeNs() < hostNs) std::this_thread::yield();
+}
+
+FILE* OpenFileUtf8(const char* utf8Path) {
+    if (!utf8Path || !*utf8Path) return nullptr;
+#if defined(_WIN32)
+    // UTF-8 → UTF-16 for non-ASCII paths.
+    std::wstring wpath;
+    const char* s = utf8Path;
+    size_t i = 0;
+    while (s[i]) {
+        uint32_t cp;
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c < 0x80) { cp = c; i += 1; }
+        else if ((c >> 5) == 0x6 && s[i + 1]) { cp = ((c & 0x1F) << 6) | (s[i + 1] & 0x3F); i += 2; }
+        else if ((c >> 4) == 0xE && s[i + 1] && s[i + 2]) {
+            cp = ((c & 0x0F) << 12) | ((s[i + 1] & 0x3F) << 6) | (s[i + 2] & 0x3F); i += 3;
+        } else if ((c >> 3) == 0x1E && s[i + 1] && s[i + 2] && s[i + 3]) {
+            cp = ((c & 0x07) << 18) | ((s[i + 1] & 0x3F) << 12) | ((s[i + 2] & 0x3F) << 6) | (s[i + 3] & 0x3F);
+            i += 4;
+        } else { return nullptr; }
+        if (cp >= 0x10000) {
+            cp -= 0x10000;
+            wpath.push_back(static_cast<wchar_t>(0xD800 + (cp >> 10)));
+            wpath.push_back(static_cast<wchar_t>(0xDC00 + (cp & 0x3FF)));
+        } else {
+            wpath.push_back(static_cast<wchar_t>(cp));
+        }
+    }
+    return _wfopen(wpath.c_str(), L"rb");
+#else
+    return std::fopen(utf8Path, "rb");
+#endif
 }
 
 } // namespace una

@@ -11,9 +11,9 @@ namespace {
 
 enum Role { FL, FR, FC, LFE, SL, SR, BL, BR, BC };
 
-// Channel orders: Vorbis I spec §4.3.9 and the WAVE default channel mask (FLAC uses the
-// WAVE order; MP3 has at most two channels).
-const Role* ChannelRoles(SourceKind kind, int channels) {
+// Channel orders: Vorbis I spec §4.3.9 and the WAVE default channel mask (FLAC and Unity's
+// FSB5 banks, Vorbis ones included, use the WAVE order; MP3 has at most two channels).
+const Role* ChannelRoles(bool vorbisOrder, int channels) {
     static const Role vorbis[9][8] = {
         {}, {FC}, {FL, FR}, {FL, FC, FR}, {FL, FR, BL, BR}, {FL, FC, FR, BL, BR},
         {FL, FC, FR, BL, BR, LFE}, {FL, FC, FR, SL, SR, BC, LFE}, {FL, FC, FR, SL, SR, BL, BR, LFE}};
@@ -21,7 +21,7 @@ const Role* ChannelRoles(SourceKind kind, int channels) {
         {}, {FC}, {FL, FR}, {FL, FR, FC}, {FL, FR, BL, BR}, {FL, FR, FC, BL, BR},
         {FL, FR, FC, LFE, BL, BR}, {FL, FR, FC, LFE, BC, SL, SR}, {FL, FR, FC, LFE, BL, BR, SL, SR}};
     if (channels < 1 || channels > 8) return nullptr;
-    return kind == SourceKind::Vorbis ? vorbis[channels] : wav[channels];
+    return vorbisOrder ? vorbis[channels] : wav[channels];
 }
 
 } // namespace
@@ -35,7 +35,7 @@ int DecodePipeline::Open(const uint8_t* data, size_t size, int targetRate, int64
 
     storedChannels_ = srcFmt_.channels >= 2 ? 2 : 1;
     if (srcFmt_.channels > 2) {
-        const Role* roles = ChannelRoles(kind_, srcFmt_.channels);
+        const Role* roles = ChannelRoles(dec_->VorbisChannelOrder(), srcFmt_.channels);
         if (!roles) return UNA_E_FORMAT;
         constexpr float k = 0.70710678f;
         float sumL = 0.0f, sumR = 0.0f;
