@@ -1,0 +1,9 @@
+# commit=1462fd4ed630a00925c992b6c278234d9fe536b6 uncommitted_files=0
+# date=2026-11-27T20:27:15Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=fuzz_setup_mode_check.sh <repo> <scratch> be607ee 60
+commit=be607ee run=1 mode=ogg seed=8835376557871514268 iters=1110129 opened=121718 decoded=121718 worst_ms=13.9 over_250ms=0 peak_rss_mb=63 peak_rss_at_start_mb=4 over_64_mb_above_start=0 kept=
+commit=be607ee run=1 TIMEOUT kept=timeout.bin 
+commit=be607ee run=2 mode=ogg seed=6272851762141869418 iters=1128799 opened=122813 decoded=122813 worst_ms=27.4 over_250ms=0 peak_rss_mb=63 peak_rss_at_start_mb=4 over_64_mb_above_start=0 kept=
+commit=be607ee run=2 CRASH kept=big.bin crash.bin 

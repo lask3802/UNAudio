@@ -1,23 +1,48 @@
-# commit=39fb1cd6d500d65fdfa32427f673aea314017a59 uncommitted_files=0 when the run started (this header was written after it ended, when documentation files were being edited)
-# date=2026-11-27T17:06:15Z
+# commit=1462fd4ed630a00925c992b6c278234d9fe536b6 uncommitted_files=0
+# date=2026-11-27T20:53:38Z
 # system=Linux 7.2.15-1-omarchy x86_64
 # cpu=AMD Ryzen 9 5950X 16-Core Processor
-# command=scripts/fuzz_mutate.cpp built against the ASan + UBSan build of this commit (build line in the file); at the same time: 4 processes "fuzz bundle 480 <dir> <seeds>", 2 processes "fuzz fsb 480 <dir> <bank seeds>" and 2 processes "fuzz fsb 480 <dir> <Ogg seeds>" (the fsb mode decodes whatever the pipeline opens)
-# bundle seeds: every file of Native~/Tests/fixtures/bundles ending in .bundle or .bin except hostile_lzma_bomb_3gb.bin, and linux_cab.serialized
-# bank seeds: 9 banks written by 'una_bundle_probe extract' from the Linux and Android "mini" bundles (Vorbis mono, stereo and 5.1, ADPCM mono and 5.1, PCM, MP3 mono and stereo) and Native~/Tests/fixtures/bundles/damaged_vorbis_seek.fsb
-# Ogg seeds: every .ogg of Native~/Tests/fixtures (4 good files and the 4 damaged ones); every byte may be mutated, headers included
-# one line per process: inputs tried, slowest single input (under ASan, with 8 fuzz processes, a Unity build and the other measurements of this directory running), and any file the run left behind (crash.bin, timeout.bin, slow.bin)
-bundle_0: mode=bundle iters=117841 worst_ms=1080.1  files_left=slow.bin 
-bundle_1: mode=bundle iters=116399 worst_ms=743.7  files_left=
-bundle_2: mode=bundle iters=115382 worst_ms=1773.5  files_left=slow.bin 
-bundle_3: mode=bundle iters=115110 worst_ms=1045.5  files_left=slow.bin 
-fsb_0: mode=fsb iters=174409 worst_ms=598.5  files_left=
-fsb_1: mode=fsb iters=175890 worst_ms=282.0  files_left=
-ogg_0: mode=fsb iters=753316 worst_ms=615.4  files_left=
-ogg_1: mode=fsb iters=741250 worst_ms=587.0  files_left=
-# the three slow.bin files (kept when an input takes over 1 s) are android_lz4.bundle with 1 and 2 bytes changed and linux_lzma.bundle with 4 bytes changed.
-#   Replayed alone: 'una_bundle_probe cost' (Release) opens each in under 1 ms and reads its clips in 0.2 ms, 0.2 ms and 18 ms;
-#   'fuzz bundle 15 <dir> slow.bin' (ASan, idle machine): slowest of 2123, 2205 and 7078 mutations 199, 237 and 137 ms. The times over 1 s were the machine being busy.
-# total: bundle inputs=464732 bank inputs=350299 Ogg inputs=1494566; sanitizer reports=0; inputs over 10 s=0
-# Earlier Ogg rounds on the way to this commit (not this commit's code, kept in the job folder only): after the comment header fix, 2.47 million inputs found a signed shift (fixed)
-# and five inputs that took 0.7 to 1.1 s and 130 to 185 MB to refuse (the codebook limit); after those fixes, 2.26 million inputs, half of them with UBSan reporting without stopping, found nothing.
+# command=scripts/fuzz_mutate.cpp built against the ASan + UBSan build of this commit (fuzz_asan) and, without a sanitizer, against its Release build (fuzz_rel); 12 processes of 480 s at the same time, then the two leak-check processes of 120 s# build of fuzz_asan and of the library it links: -fsanitize=address,undefined,float-cast-overflow -fno-omit-frame-pointer -fno-sanitize-recover=undefined,float-cast-overflow (g++ (GCC) 16.2.1 20260810)
+# run started 2026-11-27T20:33:07Z; the bundle sweep, the comparisons with Unity and a copy of an Xcode project to another machine ran on this computer during its first two minutes
+# bundle_*      fuzz_asan bundle 480 <dir> <bundle seeds>: every file of Native~/Tests/fixtures/bundles ending in .bundle or .bin except hostile_lzma_bomb_3gb.bin, and linux_cab.serialized (12 files)
+# fsb_*         fuzz_asan fsb 480 <dir> <bank seeds>: 9 banks (Android_lz4_mini__m22m_mp3.fsb Android_lz4_mini__m44s_mp3.fsb fsb_seek_crash.fsb Linux_lz4_mini__m22m_adpcm.fsb Linux_lz4_mini__m22m_pcm.fsb Linux_lz4_mini__m22m_vorbis.fsb Linux_lz4_mini__m44s_vorbis.fsb Linux_lz4_mini__x6_adpcm.fsb Linux_lz4_mini__x6_vorbis.fsb) written by 'una_bundle_probe extract' from the Linux and Android "mini" bundles, and a copy of Native~/Tests/fixtures/bundles/damaged_vorbis_seek.fsb among them
+# oggwhole_0    fuzz_asan fsb 480 <dir> <Ogg seeds>: the 18 .ogg files of Native~/Tests/fixtures, any byte mutated (the fsb mode decodes whatever the pipeline opens)
+# ogg_0         fuzz_asan ogg 480 <dir> <Ogg seeds>: the same files, mutations inside the Vorbis headers only
+# ogg_rel_0     fuzz_rel  ogg 480 <dir> <Ogg seeds>: the same without a sanitizer, watching the peak memory of each input
+# setup_0..2    fuzz_asan setup 480 <dir>: streams written field by field (no seeds)
+# setup_rel_0   fuzz_rel  setup 480 <dir>: the same without a sanitizer, watching the peak memory of each input
+# leak_*        fuzz_asan setup|ogg 120 <dir> with UNA_FUZZ_LEAKS=1: LeakSanitizer asked after every input
+# one line per process: inputs tried, of those the ones that opened and gave audio (ogg and setup modes), the slowest input, inputs over 250 ms, peak memory (fuzz_rel only), exit status, files kept
+bundle_0: mode=bundle seed=9025982871781734239 iters=120224 opened=0 decoded=0 worst_ms=1470.3 over_250ms=25 peak_rss_mb=0 peak_rss_at_start_mb=0 over_256_mb_above_start=0 exit=0 kept=slow.bin 
+bundle_1: mode=bundle seed=776421699970792826 iters=120172 opened=0 decoded=0 worst_ms=1580.0 over_250ms=32 peak_rss_mb=0 peak_rss_at_start_mb=0 over_256_mb_above_start=0 exit=0 kept=slow.bin 
+bundle_2: mode=bundle seed=14796420578847081946 iters=120640 opened=0 decoded=0 worst_ms=1262.1 over_250ms=36 peak_rss_mb=0 peak_rss_at_start_mb=0 over_256_mb_above_start=0 exit=0 kept=slow.bin 
+fsb_0: mode=fsb seed=1275988843562174338 iters=184166 opened=0 decoded=0 worst_ms=1614.7 over_250ms=11 peak_rss_mb=0 peak_rss_at_start_mb=0 over_256_mb_above_start=0 exit=0 kept=slow.bin 
+fsb_1: mode=fsb seed=4913863722027970588 iters=188807 opened=0 decoded=0 worst_ms=669.5 over_250ms=8 peak_rss_mb=0 peak_rss_at_start_mb=0 over_256_mb_above_start=0 exit=0 kept=slow.bin 
+oggwhole_0: mode=fsb seed=9340604793696440647 iters=324795 opened=0 decoded=0 worst_ms=1796.1 over_250ms=37 peak_rss_mb=0 peak_rss_at_start_mb=0 over_256_mb_above_start=0 exit=0 kept=slow.bin 
+ogg_0: mode=ogg seed=16910970933217236325 iters=329054 opened=16413 decoded=16413 worst_ms=512.7 over_250ms=5 peak_rss_mb=0 peak_rss_at_start_mb=0 over_64_mb_above_start=0 exit=0 kept=slow.bin 
+ogg_rel_0: mode=ogg seed=1948428201062169173 iters=556150 opened=27872 decoded=27872 worst_ms=401.2 over_250ms=1 peak_rss_mb=18 peak_rss_at_start_mb=4 over_64_mb_above_start=0 exit=0 kept=slow.bin 
+setup_0: mode=setup seed=4071986029599316879 iters=189471 opened=80283 decoded=80283 worst_ms=532.4 over_250ms=8 peak_rss_mb=0 peak_rss_at_start_mb=0 over_64_mb_above_start=0 exit=0 kept=slow.bin 
+setup_1: mode=setup seed=2216271871889269027 iters=204799 opened=86760 decoded=86760 worst_ms=108.9 over_250ms=0 peak_rss_mb=0 peak_rss_at_start_mb=0 over_64_mb_above_start=0 exit=0 kept=
+setup_2: mode=setup seed=9030681101316883626 iters=215455 opened=90976 decoded=90976 worst_ms=106.9 over_250ms=0 peak_rss_mb=0 peak_rss_at_start_mb=0 over_64_mb_above_start=0 exit=0 kept=
+setup_rel_0: mode=setup seed=13457425334018032957 iters=470359 opened=198544 decoded=198544 worst_ms=29.3 over_250ms=0 peak_rss_mb=34 peak_rss_at_start_mb=4 over_64_mb_above_start=0 exit=0 kept=
+leak_setup: mode=setup seed=4651882741499263732 iters=4766 opened=1979 decoded=1979 worst_ms=80.8 over_250ms=0 peak_rss_mb=0 peak_rss_at_start_mb=0 over_64_mb_above_start=0 exit=0 kept=
+leak_ogg: mode=ogg seed=10105446632593692379 iters=22099 opened=1077 decoded=1077 worst_ms=55.7 over_250ms=0 peak_rss_mb=0 peak_rss_at_start_mb=0 over_64_mb_above_start=0 exit=0 kept=
+# no process ended in a sanitizer report, a crash, a timeout (10 s) or a leak; no input took a process more than 64 MB (256 MB in the bundle and fsb modes) above where it started
+# the inputs over 250 ms were slow because the machine was busy. Each slow.bin replayed afterwards on the idle machine, as the only seed of 10 s of its own mode:
+#   mode=bundle iters=1501 opened=0 decoded=0 worst_ms=193.4 over_250ms=0 <- bundle_0 slow.bin (93818 bytes, seed for 10 s of bundle with fuzz_asan)
+#   mode=bundle iters=1501 opened=0 decoded=0 worst_ms=189.9 over_250ms=0 <- bundle_1 slow.bin (93818 bytes, seed for 10 s of bundle with fuzz_asan)
+#   mode=bundle iters=1062 opened=0 decoded=0 worst_ms=179.1 over_250ms=0 <- bundle_2 slow.bin (98480 bytes, seed for 10 s of bundle with fuzz_asan)
+#   mode=fsb iters=2498 opened=0 decoded=0 worst_ms=24.2 over_250ms=0 <- fsb_0 slow.bin (7374 bytes, seed for 10 s of fsb with fuzz_asan)
+#   mode=fsb iters=2053 opened=0 decoded=0 worst_ms=27.1 over_250ms=0 <- fsb_1 slow.bin (11776 bytes, seed for 10 s of fsb with fuzz_asan)
+#   mode=fsb iters=1188 opened=0 decoded=0 worst_ms=208.4 over_250ms=0 <- oggwhole_0 slow.bin (236 bytes, seed for 10 s of fsb with fuzz_asan)
+#   mode=ogg iters=1928 opened=0 decoded=0 worst_ms=25.8 over_250ms=0 <- ogg_0 slow.bin (256 bytes, seed for 10 s of ogg with fuzz_asan)
+#   mode=ogg iters=352 opened=0 decoded=0 worst_ms=33.5 over_250ms=0 <- ogg_rel_0 slow.bin (218 bytes, seed for 10 s of ogg with fuzz_rel)
+#   mode=ogg iters=371 opened=0 decoded=0 worst_ms=95.2 over_250ms=0 <- setup_0 slow.bin (3369 bytes, seed for 10 s of ogg with fuzz_asan)
+#   ogg_0 slow.bin opened alone (Release, stb_vorbis only): opened=0 error=20 open_ms=13.2 peak_rss_kb=9808
+#   ogg_rel_0 slow.bin opened alone (Release, stb_vorbis only): opened=0 error=3 open_ms=29.4 peak_rss_kb=9860
+#   setup_0 slow.bin opened alone (Release, stb_vorbis only): opened=0 error=3 open_ms=20.2 peak_rss_kb=20608
+# totals: bundle inputs=361036 bank inputs=372973 Ogg inputs with any byte mutated=324795 Ogg inputs with headers mutated=885204 (opened: 44285) generated streams=1080084 (opened and decoded: 456563); leak-checked: 4766 generated streams, 22099 header mutations
+# What the modes can find in a setup header is shown by fuzz_setup_mode_check.txt: on the code before this commit the header mutation mode finds nothing and the generator ends in a crash or a timeout within a minute.
+# On the way to this commit the generator found two faults in audio decoding that a well-formed setup header leads to (a sparse codebook with no entry in use; the end-of-block clamp of a type 2 residue):
+# both are fixed in this commit, and the inputs are the fixtures damaged_ogg_empty_codebook.ogg and damaged_ogg_residue_overrun.ogg.
+# Neither fuzzer is coverage-guided. The generator's audio packets are noise or silence, so little of what it decodes is a floor curve or a residue an encoder would write.

@@ -1,17 +1,16 @@
-# commit=39fb1cd6d500d65fdfa32427f673aea314017a59 uncommitted_files=0
-# date=2026-11-27T16:58:27Z
+# commit=1462fd4ed630a00925c992b6c278234d9fe536b6 uncommitted_files=0
+# date=2026-11-27T20:32:22Z
 # system=Linux 7.2.15-1-omarchy x86_64
 # cpu=AMD Ryzen 9 5950X 16-Core Processor
-# command=unzip -v <gate.apk> ; una_bundle_probe cost|decode jar:file://<gate.apk>!/assets/<entry>   (the Linux build of the probe reading an APK built by Unity 6000.3.21f1, IL2CPP, arm64-v8a + x86_64, by scripts/unity/FixtureBuilder.BuildGate -gateTarget Android; the app itself was not run)
-# gate.apk sha256=78f3cebf0a1554877872c69286945e3812d566178bcc5cd2ad081dcc99b7ad61
+# command=unzip -v <gate.apk> ; una_bundle_probe cost|decode jar:file://<gate.apk>!/assets/<entry>   (the Linux build of the probe reading an APK built by Unity 6000.3.21f1, IL2CPP, arm64-v8a + x86_64, by scripts/unity/FixtureBuilder.BuildGate -gateTarget Android -gateCommit <this commit>; the app itself was not run)# gate.apk sha256=c0439561d956c4b4a0e5258b729df198fe4de22c050173930370420bfa9dce1c
 # entries of the APK (Unity leaves .bundle uncompressed; a name without one of its extensions is deflated):
-lib/arm64-v8a/libUNAudio.so method=Defl:N bytes=828264 stored_bytes=400508
-lib/x86_64/libUNAudio.so method=Defl:N bytes=875568 stored_bytes=422360
 assets/gate_main method=Defl:N bytes=2649222 stored_bytes=2453467
-lib/arm64-v8a/libil2cpp.so method=Defl:N bytes=10011504 stored_bytes=3292898
-lib/x86_64/libil2cpp.so method=Defl:N bytes=9625856 stored_bytes=3375100
 assets/gate_bench.bundle method=Stored bytes=41043790 stored_bytes=41043790
-assets/gate_main.bundle method=Stored bytes=2649222 stored_bytes=2649222# the stored copy, read in place:
-file=jar:file://<gate.apk>!/assets/gate_main.bundle file_bytes=-1 open_rc=0 open_ms=0.2 budget_bytes=42387552 open_cost_bytes=131429 clips=28 read_ok=28 read_total_ms=1.5 read_max_ms=0.3 max_bank_bytes=352928 peak_rss_kb=5272file=jar:file://<gate.apk>!/assets/gate_bench.bundle file_bytes=-1 open_rc=0 open_ms=0.3 budget_bytes=656700640 open_cost_bytes=134379 clips=9 read_ok=9 read_total_ms=29.8 read_max_ms=16.5 max_bank_bytes=21168128 peak_rss_kb=54352clip=song_mp3 decoder=built-in rate=44100 ch=2 frames=5292288 seconds=120.007 bank_bytes=3362912 stream_bytes=3360183 read_ms=3.136 convert_ms=0.254 open_ms=0.046 decode_ms=88.892 realtime_x=1350.0
+assets/gate_main.bundle method=Stored bytes=2649222 stored_bytes=2649222
+lib/arm64-v8a/libUNAudio.so method=Defl:N bytes=828256 stored_bytes=400751
+lib/arm64-v8a/libil2cpp.so method=Defl:N bytes=10030480 stored_bytes=3296915
+lib/x86_64/libUNAudio.so method=Defl:N bytes=876736 stored_bytes=422556
+lib/x86_64/libil2cpp.so method=Defl:N bytes=9643712 stored_bytes=3382485# the stored copy, read in place:
+file=jar:file://<gate.apk>!/assets/gate_main.bundle file_bytes=-1 open_rc=0 open_ms=0.2 budget_bytes=42387552 open_cost_bytes=131429 clips=28 read_ok=28 read_total_ms=1.3 read_max_ms=0.3 max_bank_bytes=352928 peak_rss_kb=5276file=jar:file://<gate.apk>!/assets/gate_bench.bundle file_bytes=-1 open_rc=0 open_ms=0.2 budget_bytes=656700640 open_cost_bytes=134379 clips=9 read_ok=9 read_total_ms=33.5 read_max_ms=21.6 max_bank_bytes=21168128 peak_rss_kb=53964clip=song_mp3 decoder=built-in rate=44100 ch=2 frames=5292288 seconds=120.007 bank_bytes=3362912 stream_bytes=3360183 read_ms=2.913 convert_ms=0.222 open_ms=0.042 decode_ms=80.999 realtime_x=1481.6
 # the deflated copy cannot be read in place (una_result -11, I/O error):
-file=jar:file://<gate.apk>!/assets/gate_main file_bytes=-1 open_rc=-11 open_ms=0.1 budget_bytes=0 open_cost_bytes=0 clips=0 read_ok=0 read_total_ms=0.0 read_max_ms=0.0 max_bank_bytes=0 peak_rss_kb=4676
+file=jar:file://<gate.apk>!/assets/gate_main file_bytes=-1 open_rc=-11 open_ms=0.1 budget_bytes=0 open_cost_bytes=0 clips=0 read_ok=0 read_total_ms=0.0 read_max_ms=0.0 max_bank_bytes=0 peak_rss_kb=4628

@@ -1,44 +1,44 @@
 # Measurements
 
 The figures quoted in `README.md`, `CHANGELOG.md` and `Documentation/` for the AssetBundle
-AudioClip reader come from the files under `logs/`. Every log starts with the commit it was
-measured on, the date, the machine and the command.
+AudioClip reader and for opening untrusted Ogg Vorbis files come from the files under `logs/`.
+Every log starts with the commit it was measured on, the date, the machine and the command.
 
-All logs were taken on commit `39fb1cd6d500d65fdfa32427f673aea314017a59`
-with builds made by `--clean-first`, except the two named below. "uncommitted_files" in a
-header is `git status --porcelain | wc -l` when the header was written: modified and
-untracked files alike. It is 0 in every log but these:
+All logs were taken on commit `1462fd4ed630a00925c992b6c278234d9fe536b6`, with builds made by
+`--clean-first` on that commit. "uncommitted_files" in a header is `git status --porcelain | wc -l`
+when the header was written: modified and untracked files alike. It is 0 in every log that has
+the field. The others:
 
-- `linux/ogg_headers.txt` and `linux/codebook_sizes.txt` were taken on `fb6201c`, which
-  differs from `39fb1cd` by one comment in `stb_vorbis.c` and the two scripts that produce
-  them. Documentation files were being edited at the time; each header says how the source
-  was checked to be as committed.
-- `linux/fuzz.txt`: the run started on a clean tree; its header was written when it ended.
 - `macos_m1/*` and `waydroid/*` were measured away from the checkout (a `git archive` of the
   commit on the Mac, pushed binaries in Waydroid), so their headers carry the commit only.
+- `linux/fuzz.txt`: its header was written when the run ended; the file says when it started.
 - `linux/unity_player_bench_summary.txt` is computed from `unity_player_bench.txt`.
 
-The commits after `39fb1cd` change documentation, logs and measurement scripts, and that one
-comment; `git diff 39fb1cd HEAD -- Native~/Source Native~/ThirdParty Native~/Tests Runtime Tests`
-shows it.
+The commits after `1462fd4` change documentation and these logs;
+`git diff 1462fd4 HEAD -- Native~/Source Native~/ThirdParty Native~/Tests Native~/Tools Native~/Measurements/scripts Runtime Tests`
+is empty.
 
-Nothing here is a device measurement: Linux desktop, a Mac mini (M1) and Waydroid (an Android
-13 x86_64 container on the same desktop). No phone was attached, and nothing was run on
-Windows or iOS. The Unity players that were run are Linux Standalone players.
+Nothing here is a device measurement: Linux desktop (x86-64, and 32-bit x86 code for one check),
+a Mac mini (M1, the only arm64 machine) and Waydroid (an Android 13 x86_64 container on the same
+desktop). No phone was attached, and nothing was run on Windows, iOS, or Android on ARM. The
+Unity players that were run are Linux Standalone players.
 
 ## What is where
 
 | Log | What it is | Produced by |
 |---|---|---|
-| `linux/tests_release.log`, `tests_asan_ubsan.log`, `tests_tsan.log` | whole gtest output, 120 tests each | `scripts/run_tests.sh` |
+| `linux/tests_release.log`, `tests_asan_ubsan.log`, `tests_tsan.log` | whole gtest output, 129 tests each; the sanitizer flags are in each header (UBSan with `float-cast-overflow` added) | `scripts/run_tests.sh` |
 | `macos_m1/tests_release.log`, `waydroid/tests_release.log` | the same on macOS arm64 and in Waydroid | `scripts/remote_macos.sh`, `scripts/remote_waydroid.sh` |
+| `macos_m1/tests_asan_ubsan.log` | the same on macOS arm64, built by clang with ASan + UBSan | `scripts/remote_macos_asan.sh` |
 | `macos_m1/build.log`, `macos_m1/ios_build.log` | compiler, and the iOS static library build with its exported symbol count (compile only) | `scripts/remote_macos.sh` |
+| `macos_m1/gate_ios_unsigned_build.txt` | `xcodebuild` of the Xcode project Unity exported for the device gate player, without signing: it compiles and links; nothing was installed or run | the command in its header |
 | `linux/symbols.txt`, `android_build/symbols.txt` | exported symbols of `libUNAudio.so` (Linux, Android x86_64 / arm64-v8a / armeabi-v7a; the two ARM builds were not run) | `scripts/symbols.sh` |
 | `android_build/apk_jar_probe.txt` | the bundles inside an APK built by Unity (IL2CPP), read in place by the Linux build of the probe: which entries the APK stores uncompressed, and what reading them gives. The app was not run | `unzip -v`, `una_bundle_probe cost` / `decode` on `jar:file://` paths |
 | `linux/pipewire_regression.log` | `Native~/Tests/test_linux_pipewire.sh` | that script |
 | `linux/editmode.txt` | Unity 6000.3.21f1 EditMode run, one line per test | see `scripts/unity/README.md` |
 | `linux/unity_player_bench.txt`, `unity_player_bench_summary.txt` | loading the same clips three ways inside a Linux Standalone Player, 9 runs each, and their medians | `scripts/unity/BundleBench.cs`, `scripts/player_summary.py` |
-| `linux/gate_linux_player.txt` | the device gate player run headless on Linux (Mono, Null device): a bundle through `UnityWebRequestAssetBundle` and Unity's cache read by `UNAudioAssetBundles` and compared with `AudioClip.GetData`, the bundle file read natively, load timings | `scripts/unity/DeviceGate.cs` (the same player has not been run on a phone; `scripts/gate_android.sh` and `gate_ios.sh` are for that and have not been exercised on a device either) |
+| `linux/gate_linux_player.txt` | the device gate player run headless on Linux (Mono, Null device): a bundle through `UnityWebRequestAssetBundle` and Unity's cache read by `UNAudioAssetBundles` and compared with `AudioClip.GetData`, the bundle file read natively, load timings. Its first line names the commit and library it was built from | `scripts/unity/DeviceGate.cs` (the same player has not been run on a phone) |
+| `linux/gate_selftest.txt`, `macos_m1/gate_selftest.txt` | `gate_android.sh` and `gate_ios.sh` against stand-ins for adb, xcodebuild, plutil and devicectl (20 cases), then against 16 copies of the scripts with one check removed each. Neither script has been run on a device; this says what they do with the tools' answers, not that the real tools take those options | `scripts/gate_selftest.sh` |
 | `*/native_bench.txt` | per-stage timings (`decode`, best of 7) and the whole engine path (`engine`, median of 7); on macOS and Waydroid also the operating system's decoders | `scripts/bench_native.sh` |
 | `linux/unpack_budget.txt` | what hostile and edge-of-budget files cost: time of Open and of every clip read, budget, peak memory | `scripts/unpack_budget.sh` |
 | `linux/accuracy_vs_unity.txt` | UNAudio's decode of every clip against Unity's `AudioClip.GetData` | `scripts/compare_unity.py` |
@@ -47,50 +47,73 @@ Windows or iOS. The Unity players that were run are Linux Standalone players.
 | `linux/mp3_bands.txt` | energy per band of one MP3 clip as decoded by UNAudio, Unity and ffmpeg | `scripts/mp3_bands.py` |
 | `linux/cab_names.txt` | internal file name of 8 bundles against `CAB-` + MD4(bundle name) | `scripts/cab_names.py` |
 | `linux/bundle_sweep.txt` | every bundle of a production project (Unity 6000.0.47f1 to 6000.0.60f1, Android and iOS, LZ4) opened, read and decoded; totals only | `scripts/sweep_bundles.sh`, `scripts/summarize_sweep.py` |
-| `linux/fuzz.txt` | mutation fuzzing under ASan + UBSan, 8 processes for 480 s: bundles, banks and plain Ogg files | `scripts/fuzz_mutate.cpp` |
 | `linux/vorbis_seek_levels.txt` | the vendored stb_vorbis seeking in a stream without usable page positions, at five optimization levels, before and after the fix | `scripts/vorbis_seek_levels.sh` |
-| `linux/ogg_headers.txt` | the vendored stb_vorbis opening damaged Ogg headers, before and after the fixes: exit status, time, peak memory | `scripts/ogg_headers.sh` |
-| `linux/codebook_sizes.txt` | codebook sizes of 250 real Vorbis streams, against the limits put on a setup header | `scripts/codebook_sizes.sh` |
+| `linux/ogg_headers.txt` | the vendored stb_vorbis opening Ogg files whose headers cannot be trusted, before all of the header fixes (commit `f190814`) and now: exit status, time, peak memory; the setup-header files again as 32-bit x86 code; every `.ogg` fixture under ASan + UBSan in a 32-bit build | `scripts/ogg_headers.sh` |
+| `macos_m1/ogg_headers.txt` | the setup-header files on arm64, before this round's fixes (the `stb_vorbis.c` of commit `be607ee`, whose SHA-256 is in the header) and now, and what ASan + UBSan report for the first of them before | `scripts/remote_macos_asan.sh` |
+| `linux/vorbis_setup_sizes.txt` | what real setup headers make stb_vorbis allocate, and their codebook sizes, against the limits: FMOD's 161 embedded setups (each with every channel count it opens with), the Vorbis clips of two test bundles, the four good `.ogg` fixtures | `scripts/vorbis_setup_sizes.sh` |
+| `linux/vorbis_setup_mutations.txt` | each setup-header and decode fix taken out of a copy of stb_vorbis, and the tests that then fail (ASan + UBSan) | `scripts/vorbis_setup_mutations.py` |
+| `linux/fuzz.txt` | 12 processes of 480 s: bundles, banks, Ogg files (any byte; headers only) and generated Vorbis streams; 10 under ASan + UBSan, 2 without a sanitizer watching time and peak memory per input; then two leak-check processes | `scripts/fuzz_mutate.cpp` |
+| `macos_m1/fuzz_ogg_headers.txt` | the header mutation and generator modes on arm64 under clang's ASan + UBSan, 4 processes of 300 s | `scripts/remote_macos_asan.sh` |
+| `linux/fuzz_setup_mode_check.txt` | the same two modes run on the code before this round's fixes (`be607ee`): what each can find in a setup header | `scripts/fuzz_setup_mode_check.sh` |
 
 The Unity bundles, Unity's reference decodes and the production project's bundles are not in
 the repository; `scripts/unity/README.md` says how the first two are built. The test fixtures
-under `Native~/Tests/fixtures` are the small set, and the LZMA ones are rebuilt by
-`Native~/Tools/gen_hostile_bundle_fixtures.py`.
+under `Native~/Tests/fixtures` are the small set; the LZMA ones are rebuilt by
+`Native~/Tools/gen_hostile_bundle_fixtures.py` and eight of the Ogg ones by
+`Native~/Tools/gen_ogg_setup_fixtures.py`.
 
 ## Where the documentation's figures come from
 
 | Figure | Log |
 |---|---|
-| 120 gtests on Linux (Release, ASan + UBSan, TSan), macOS M1, Waydroid | the five `tests_*.log`: `[  PASSED  ] 120 tests.` |
+| 129 gtests on Linux (Release, ASan + UBSan, TSan), macOS M1 (Release, ASan + UBSan), Waydroid | the six `tests_*.log`: `[  PASSED  ] 129 tests.` |
 | 44 exported `una_*` symbols, 0 others | `linux/symbols.txt`, `android_build/symbols.txt`, `macos_m1/ios_build.log`, `linux/pipewire_regression.log` |
 | EditMode 37/37 | `linux/editmode.txt`, first line after the header |
 | player table of the Performance Guide (blocking, ready, loaded, memory, managed bytes) | `linux/unity_player_bench_summary.txt` |
 | stage and engine tables | `linux/`, `macos_m1/`, `waydroid/native_bench.txt` |
 | LZ4 against LZMA read time; first-use cost of the Vorbis setup table (`first_use=1` row minus the best-of-7 row, `convert_ms`) | `*/native_bench.txt` |
-| built-in against platform decoders: AudioToolbox 2.5x slower, MediaCodec 4.8x (MP3) and 5.9x (Vorbis) on 120 s clips, 55x on a 0.25 s effect | `decode_ms` of the `decoder=AudioToolbox` / `MediaCodec` rows over the `built-in` rows of the same clip in `macos_m1/` and `waydroid/native_bench.txt` |
+| built-in against platform decoders: AudioToolbox 2.5x slower, MediaCodec 4.9x (MP3) and 5.6x (Vorbis) on 120 s clips, 53x on a 0.25 s effect | `decode_ms` of the `decoder=AudioToolbox` / `MediaCodec` rows over the `built-in` rows of the same clip in `macos_m1/` and `waydroid/native_bench.txt` |
 | PCM and ADPCM equal to Unity sample for sample, Vorbis within 5.3e-5, all at lag 0 | `linux/accuracy_vs_unity.txt`, the `summary` lines |
 | UNAudio's MP3 decode within 3.6e-7 of ffmpeg (the repository's MP3 test files) | `linux/tests_release.log`, the lines `max abs(ours - ffmpeg)` is printed on (the log writes it with vertical bars) |
 | Unity's MP3 output lower between 16 and 22 kHz | `linux/mp3_bands.txt` (one 48 kHz mono clip) |
 | 238 Vorbis variants decode, minimum correlation 0.667, Unity's stored sample rates | `linux/vorbis_variants.txt` |
 | the three Load Types store the same audio data; 8 header bytes differ | `linux/loadtype_banks.txt` |
 | unpack budget table, refusal times, cost of reading every clip of an LZMA archive | `linux/unpack_budget.txt` |
-| 6866 clips of a production project read and decoded; Unity versions read and refused | `linux/bundle_sweep.txt` |
-| a bundle out of Unity's cache is read natively (28 clips, none created by Unity, 4 compared with `GetData`) | `linux/gate_linux_player.txt`, the `cache` and `vfs` lines |
+| 6866 clips of a production project read and decoded; Unity versions read and refused | `linux/bundle_sweep.txt` (`undefined`) |
+| a bundle out of Unity's cache is read natively (28 clips, none created by Unity, 4 compared with `GetData`, 28 frame counts checked) | `linux/gate_linux_player.txt`, the `cache` and `vfs` lines |
 | an APK stores `.bundle` uncompressed and a bundle without an extension deflated; the first is read in place, the second refused | `android_build/apk_jar_probe.txt` |
-| damaged Ogg headers: exit 139 and 134 before, 4.8 s and 2.0 GB for a 2 GB vendor length, 1.1 s and 177 MB for the oversized codebook | `linux/ogg_headers.txt` |
-| largest real codebook 6561 entries, most in one stream 13411 | `linux/codebook_sizes.txt` |
-| fuzzing: 464732 bundle inputs, 350299 bank inputs, 1494566 Ogg inputs, no report | `linux/fuzz.txt` |
+| comment header: exit 139 and 134 before; 4.4 s and 2.0 GiB for a 2 GB vendor length; 1.0 s and 179 MiB for the oversized codebook | `linux/ogg_headers.txt`, the `before` rows (`peak_rss_kb` / 2^20 and / 2^10) |
+| setup header: 3.0 GiB and 2.4 s to refuse (lookup values); 4.0 GiB and 16.1 s, and the file opened (residue class tables); exit 139 for the empty codebook, on 64-bit and 32-bit x86 | `linux/ogg_headers.txt` |
+| the same on arm64: exit 138 where a byte count wrapped; 12.4 s for the class tables; the heap-buffer-overflow WRITE that ASan reports | `macos_m1/ogg_headers.txt` |
+| real streams need at most 0.44 MiB of the 8 MiB setup budget; largest codebook 6561 entries, most in one stream 19391 | `linux/vorbis_setup_sizes.txt`, the three `summary` lines |
+| every fix has a test that fails without it | `linux/vorbis_setup_mutations.txt`: no line but `mutation=none` has `failed=none` |
+| fuzzing: 361036 bundle inputs, 372973 bank inputs, 324795 + 885204 Ogg inputs, 1080084 generated streams (456563 opened and decoded), no report | `linux/fuzz.txt`, the `totals` line |
+| header mutation finds nothing in the code before the fixes (1110129 and 1128799 inputs), the generator ends in a crash or a timeout | `linux/fuzz_setup_mode_check.txt` |
 
-Not in any log here: the list of extensions Unity's Android build leaves uncompressed in an APK
-(`.unity3d`, `.ress`, `.resource`, `.obb`, `.bundle`, `.unityexp`), which is the `noCompress` line of
-the Gradle project Unity 6000.3.21f1 generated for the gate APK
-(`Library/Bee/Android/Prj/IL2CPP/Gradle/launcher/build.gradle`); the log only shows the two
-cases that were tried, `.bundle` and no extension. Nor the 529 frames by which AudioToolbox and MediaCodec lead the built-in MP3
-decoder (a constant in the code; the test `PlatformDecoder.KeepsTheBuiltInTimeline` checks the
-result of compensating for it), and the Ogg fuzz rounds run before `39fb1cd` (described at the
-end of `linux/fuzz.txt`). Figures in the documentation that are older than this directory
-(the output latency and mixer measurements, the device results of earlier versions) are not
-covered either.
+Not in any log here:
+
+- The list of extensions Unity's Android build leaves uncompressed in an APK (`.unity3d`,
+  `.ress`, `.resource`, `.obb`, `.bundle`, `.unityexp`): it is the `noCompress` line of the Gradle
+  project Unity 6000.3.21f1 generated for the gate APK
+  (`Library/Bee/Android/Prj/IL2CPP/Gradle/launcher/build.gradle`); the log only shows the two
+  cases that were tried, `.bundle` and no extension.
+- The 529 frames by which AudioToolbox and MediaCodec lead the built-in MP3 decoder (a
+  constant in the code; the test `PlatformDecoder.KeepsTheBuiltInTimeline` checks the result
+  of compensating for it).
+- Some figures in comments of the source and in `Native~/ThirdParty/NOTICE.md` are rounded
+  from earlier runs: "1.1 s and 177 MB" for the oversized codebook is the run of an earlier
+  commit (this one's is in the table above), and "4.2 GB", "3.2 GB" there are the
+  `peak_rss_kb` of the class-table and lookup-value files read in thousands (4199124 KB,
+  3148260 KB at the time), which the documentation gives as 4.0 and 3.0 GiB.
+- That decoder threads have 512 KB of stack on Apple platforms: that is the documented default
+  for secondary threads there, not something measured here; the test decodes on a thread
+  given that size.
+- Android on arm64: an attempt to run binaries built by the NDK for arm64-v8a and armeabi-v7a
+  under qemu-user failed before `main` for a good file too, so nothing is claimed from it.
+- The Ogg fuzz rounds run before this commit, and the two faults the generator found on the
+  way to it (described at the end of `linux/fuzz.txt`).
+- Figures in the documentation that are older than this directory (the output latency and
+  mixer measurements, the device results of earlier versions).
 
 ## Running them again
 
@@ -100,7 +123,9 @@ S=Native~/Measurements/scripts
 sh $S/run_tests.sh build/UNAudioTests Native~/Tests/fixtures
 sh $S/unpack_budget.sh build/una_bundle_probe . /tmp/una_budget
 sh $S/vorbis_seek_levels.sh . /tmp/una_seek f190814
-sh $S/ogg_headers.sh . /tmp/una_ogg f190814
+sh $S/ogg_headers.sh . /tmp/una_ogg f190814          # takes 4 GB and a minute: it runs the code before the fixes
+python3 -I $S/vorbis_setup_mutations.py . /tmp/una_mutations
+sh $S/gate_selftest.sh /tmp/una_gate
 sh $S/bench_native.sh build/una_bundle_probe <dir with bench_linux, bench_android, ...>
 python3 $S/compare_unity.py build/una_bundle_probe <bundle> <dir of Unity's decodes> /tmp/una_cmp
 ```

@@ -1,9 +1,8 @@
-# commit=39fb1cd6d500d65fdfa32427f673aea314017a59 uncommitted_files=0
-# date=2026-11-27T16:58:03Z
+# commit=1462fd4ed630a00925c992b6c278234d9fe536b6 uncommitted_files=0
+# date=2026-11-27T20:34:15Z
 # system=Linux 7.2.15-1-omarchy x86_64
 # cpu=AMD Ryzen 9 5950X 16-Core Processor
-# command=sweep_bundles.sh <probe> <scratch> <three build-output directories of a production Unity project> ; summarize_sweep.py <scratch>/sweep.tsv /   (Android and iOS bundles, ChunkBasedCompression; the per-file lines name the project's assets and are not kept)
-files=19453 opened=11566 opened_with_clips=4016
+# command=sweep_bundles.sh <probe> <scratch> <three build-output directories of a production Unity project> ; summarize_sweep.py <scratch>/sweep.tsv /   (Android and iOS bundles, ChunkBasedCompression; the per-file lines name the project's assets and are not kept)files=19453 opened=11566 opened_with_clips=4016
 not_opened: una_result -11, not a UnityFS archive x2
 not_opened: una_result -6, a UnityFS archive x7
 not_opened: una_result -6, not a UnityFS archive x7878
@@ -13,5 +12,5 @@ archives_with_clips: UnityFS 8, Unity 6000.0.47f1 x3080
 archives_with_clips: UnityFS 8, Unity 6000.0.48f1 x37
 archives_with_clips: UnityFS 8, Unity 6000.0.58f2 x829
 archives_with_clips: UnityFS 8, Unity 6000.0.60f1 x70
-# the 7 archives that were refused, by the Unity version in their header (read separately; summarize_sweep.py does not print it):
+# the archives that were refused, by the Unity version in their header (read separately; summarize_sweep.py does not print it):
 # refused_archives: UnityFS 6, Unity 2018.4.36f1 x7

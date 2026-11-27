@@ -1,0 +1,43 @@
+# commit=1462fd4ed630a00925c992b6c278234d9fe536b6 uncommitted_files=0
+# date=2026-11-27T20:27:15Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=gate_selftest.sh <scratch>
+PASS gate_android.sh when=nodevice exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="no devices/emulators found"
+PASS gate_android.sh when=twodevices exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="more than one device"
+PASS gate_android.sh when=logcatfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="could not clear the device log"
+PASS gate_android.sh when=startfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="could not start"
+PASS gate_android.sh when=uninstallfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="an earlier result is still on the device"
+PASS gate_android.sh when=neverdone exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="did not finish"
+PASS gate_android.sh when=aborted exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="the player stopped: gate=aborted exception=Boom"
+PASS gate_android.sh when=donelogonly exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="not whole"
+PASS gate_android.sh when=filewithoutdone exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="did not finish"
+PASS gate_android.sh when=done exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no said_holds="1 lines report an error"
+PASS gate_ios.sh when=buildfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="xcodebuild failed"
+PASS gate_ios.sh when=installfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="install failed"
+PASS gate_ios.sh when=launchfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="launch failed"
+PASS gate_ios.sh when=uninstallfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="an earlier result is still on the device"
+PASS gate_ios.sh when=neverdone exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="did not finish"
+PASS gate_ios.sh when=partial exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="did not finish"
+PASS gate_ios.sh when=aborted exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="the player stopped: gate=aborted exception=Boom"
+PASS gate_ios.sh when=oldplayer exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="not whole"
+PASS gate_ios.sh when=done exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no said_holds="ok: "
+PASS gate_ios.sh when=relativeout exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no said_holds="ok: "
+failures=0
+mutant=android_no_device_check noticed_by_cases=2
+mutant=android_keeps_earlier_data noticed_by_cases=2
+mutant=android_trusts_the_uninstall noticed_by_cases=1
+mutant=android_log_not_cleared_check noticed_by_cases=1
+mutant=android_start_not_checked noticed_by_cases=1
+mutant=android_ignores_the_last_line noticed_by_cases=3
+mutant=android_ignores_the_first_line noticed_by_cases=1
+mutant=android_keeps_carriage_returns noticed_by_cases=3
+mutant=ios_build_not_checked noticed_by_cases=1
+mutant=ios_keeps_earlier_data noticed_by_cases=2
+mutant=ios_trusts_the_uninstall noticed_by_cases=1
+mutant=ios_out_file_relative_to_the_project noticed_by_cases=1
+mutant=ios_install_not_checked noticed_by_cases=1
+mutant=ios_launch_not_checked noticed_by_cases=1
+mutant=ios_ignores_the_last_line noticed_by_cases=2
+mutant=ios_ignores_the_first_line noticed_by_cases=1
+mutants_not_noticed=0

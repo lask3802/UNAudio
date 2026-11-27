@@ -141,7 +141,7 @@ Audio thread 不上鎖、不配置記憶體、不解碼；所有控制經由 loc
 # Windows（VS 2022/2026 開發者命令列）、Linux、macOS
 cmake -S Native~ -B build -DCMAKE_BUILD_TYPE=Release -DUNAUDIO_BUILD_TESTS=ON
 cmake --build build --config Release
-build/UNAudioTests              # 120 個 gtest，不需要音效卡
+build/UNAudioTests              # 129 個 gtest，不需要音效卡
 build/una_bench                 # mixer 吞吐量（64 / 256 voices）
 build/una_device_probe 3 0 1    # 實際裝置：播 3 秒、exclusive，印出延遲
 
@@ -158,9 +158,9 @@ cmake -S Native~ -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHI
 
 ## 測試
 
-- Native：`Native~/Tests`，120 個 gtest，涵蓋解碼（Vorbis 對照 libvorbis，MP3 / FLAC 對照 ffmpeg）、樣本精準 seek、SIMD 與純量結果一致、重取樣、時鐘 DLL、樣本精準排程、串流與串流錯誤、壓力測試與 review 找到的問題的回歸測試。
-  - 這一版（commit `39fb1cd`）實際跑過的：Linux x64 的 Release、ASan + UBSan、TSan 各 120/120，sanitizer 沒有報告；macOS arm64（M1）120/120；Waydroid x86_64（Android 13）120/120。log 在 `Native~/Measurements/logs`。
-  - 這一版**沒有**跑的：Windows、iOS（只編譯）、Android 實機與 arm 的 ABI（只編譯）。其中 27 個是這一版新增的（AssetBundle 讀取、FSB5 解碼並對照 Unity 的 `AudioClip.GetData`、損毀與惡意的 bundle 與 Ogg 檔、平台解碼器對齊），所以它們在那些平台上從來沒跑過。
+- Native：`Native~/Tests`，129 個 gtest，涵蓋解碼（Vorbis 對照 libvorbis，MP3 / FLAC 對照 ffmpeg）、樣本精準 seek、SIMD 與純量結果一致、重取樣、時鐘 DLL、樣本精準排程、串流與串流錯誤、壓力測試與 review 找到的問題的回歸測試。
+  - 這一版（commit `1462fd4`）實際跑過的：Linux x64 的 Release、ASan + UBSan、TSan 各 129/129，sanitizer 沒有報告；macOS arm64（M1）Release 129/129、clang 的 ASan + UBSan 129/129；Waydroid x86_64（Android 13）129/129。log 在 `Native~/Measurements/logs`。
+  - 這一版**沒有**跑的：Windows、iOS（只編譯）、Android 實機與 arm 的 ABI（只編譯）。其中 36 個是這一版新增的（AssetBundle 讀取、FSB5 解碼並對照 Unity 的 `AudioClip.GetData`、損毀與惡意的 bundle 與 Ogg 檔、平台解碼器對齊），所以它們在那些平台上從來沒跑過。
   - 原有的 93 個在上一版的紀錄是 Windows、macOS（arm64 / x86_64）、iOS 模擬器與實機（iPhone 11）、Waydroid（x86_64 與 arm64 轉譯）與 Android 實機（Pixel 7a）全過；那是上一版的結果，這一版沒有在那些裝置上重跑。
   - Linux 另有自動化回歸腳本 `Native~/Tests/test_linux_pipewire.sh`（符號表、PipeWire probe、非獨佔低延遲、強制 ALSA、`dlopen` 失敗退回、斷線自動恢復），這一版跑過（`logs/linux/pipewire_regression.log`）。
 - Unity：`Tests/Editor`，37 個 EditMode 測試，包含「匯入 → 建 AssetBundle → 刪除原始資產 → 從 bundle 載入 → 解碼 → 樣本精準播放」的完整流程、bundle 裡的純 `.bytes` TextAsset、`LoadFile` 讀獨立檔案、MP3 / FLAC 匯入與播放、preload 與串流錯誤事件。

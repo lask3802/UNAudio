@@ -1,5 +1,5 @@
-# commit=39fb1cd6d500d65fdfa32427f673aea314017a59
-# date=2026-11-27T16:49:15Z
+# commit=1462fd4ed630a00925c992b6c278234d9fe536b6
+# date=2026-11-27T20:22:28Z
 # system=Darwin 25.3.0 arm64
 # cpu=Apple M1
 # os=macOS 26.3
@@ -7,7 +7,7 @@
 -- The C compiler identification is AppleClang 21.0.0.21000099
 -- The CXX compiler identification is AppleClang 21.0.0.21000099
 -- The OBJCXX compiler identification is AppleClang 21.0.0.21000099
-<repo>/Native~/Source/Decode/../../ThirdParty/stb_vorbis.c:1404:75: warning: pointer comparison always evaluates to false [-Wtautological-compare]
+<repo>/Native~/Source/Decode/../../ThirdParty/stb_vorbis.c:1443:75: warning: pointer comparison always evaluates to false [-Wtautological-compare]
 [ 55%] Built target UNAudio
 [ 58%] Built target una_bundle_probe
 [100%] Built target UNAudioTests

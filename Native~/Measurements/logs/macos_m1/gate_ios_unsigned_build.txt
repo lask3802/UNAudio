@@ -1,0 +1,10 @@
+# commit=1462fd4ed630a00925c992b6c278234d9fe536b6
+# date=2026-11-27T20:37:45Z
+# system=Darwin 25.3.0 arm64
+# os=macOS 26.3, Xcode 26.4 Build version 17E192 
+# command=xcodebuild -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release -sdk iphoneos -derivedDataPath ../build_unsigned CODE_SIGNING_ALLOWED=NO build   (the Xcode project Unity 6000.3.21f1 exported for the gate player at this commit; not signed, not installed, not run; this is the second build of that directory, the first compiled everything)
+xcodebuild_exit=0
+** BUILD SUCCEEDED **
+linker_warnings=0
+app=UNAudioGate.app bundle_id=com.unaudio.gate libUNAudio_a_sha256=0b7cc8be464f09344e8d2369650040fecc44dd59a98395c3a9de647c90c9d479
+# the first build of that directory printed linker warnings for Unity's own libraries (lines starting "ld: warning: object file"); they were not kept

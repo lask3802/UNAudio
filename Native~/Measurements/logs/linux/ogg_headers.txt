@@ -1,19 +1,54 @@
-# commit=fb6201c904914af3d829430d2892058c6b817acd
-# date=2026-11-27T17:08:51Z
+# commit=1462fd4ed630a00925c992b6c278234d9fe536b6 uncommitted_files=0
+# date=2026-11-27T20:25:45Z
 # system=Linux 7.2.15-1-omarchy x86_64
 # cpu=AMD Ryzen 9 5950X 16-Core Processor
 # command=ogg_headers.sh <repo> <scratch> f190814
-# measured with the source, tests and scripts exactly as committed (git diff --quiet fb6201c -- Native~/Source Native~/ThirdParty Native~/Tests Native~/Measurements/scripts Runtime); documentation files were being edited at the time
-# this commit differs from 39fb1cd, where the other logs were taken, by one comment in stb_vorbis.c and these scripts
 damaged_ogg_comment_count.ogg before: exit=139 
-damaged_ogg_comment_count.ogg now: exit=0 opened=0 error=20 open_ms=0.0 peak_rss_kb=2212
+damaged_ogg_comment_count.ogg now: exit=0 opened=0 error=20 open_ms=0.0 peak_rss_kb=2224
 damaged_ogg_comment_partial.ogg before: exit=134 free(): invalid pointer
-damaged_ogg_comment_partial.ogg now: exit=0 opened=0 error=20 open_ms=0.0 peak_rss_kb=2224
-damaged_ogg_comment_negative.ogg before: exit=0 opened=0 error=3 open_ms=0.0 peak_rss_kb=2220
-damaged_ogg_comment_negative.ogg now: exit=0 opened=0 error=20 open_ms=0.0 peak_rss_kb=2212
-vendor_2gb.ogg before: exit=0 opened=1 error=0 open_ms=4767.9 peak_rss_kb=2099852
-vendor_2gb.ogg now: exit=0 opened=0 error=20 open_ms=0.0 peak_rss_kb=2196
-damaged_ogg_codebook_entries.ogg before: exit=0 opened=0 error=20 open_ms=1100.8 peak_rss_kb=181144
-damaged_ogg_codebook_entries.ogg now: exit=0 opened=0 error=20 open_ms=0.4 peak_rss_kb=2596
-tone_44k_mono_2s.ogg before: exit=0 opened=1 error=0 open_ms=0.4 peak_rss_kb=2700
-tone_44k_mono_2s.ogg now: exit=0 opened=1 error=0 open_ms=0.4 peak_rss_kb=2628
+damaged_ogg_comment_partial.ogg now: exit=0 opened=0 error=20 open_ms=0.0 peak_rss_kb=2220
+damaged_ogg_comment_negative.ogg before: exit=0 opened=0 error=3 open_ms=0.0 peak_rss_kb=2192
+damaged_ogg_comment_negative.ogg now: exit=0 opened=0 error=20 open_ms=0.0 peak_rss_kb=2184
+vendor_2gb.ogg before: exit=0 opened=1 error=0 open_ms=4378.7 peak_rss_kb=2099880
+vendor_2gb.ogg now: exit=0 opened=0 error=20 open_ms=0.0 peak_rss_kb=2216
+damaged_ogg_codebook_entries.ogg before: exit=0 opened=0 error=20 open_ms=996.3 peak_rss_kb=182916
+damaged_ogg_codebook_entries.ogg now: exit=0 opened=0 error=20 open_ms=0.3 peak_rss_kb=2444
+damaged_ogg_lookup1_overflow.ogg before: exit=0 opened=0 error=20 open_ms=4.1 peak_rss_kb=2996
+damaged_ogg_lookup1_overflow.ogg now: exit=0 opened=0 error=20 open_ms=4.2 peak_rss_kb=2948
+damaged_ogg_lookup1_table.ogg before: exit=0 opened=0 error=20 open_ms=4.4 peak_rss_kb=2692
+damaged_ogg_lookup1_table.ogg now: exit=0 opened=0 error=20 open_ms=4.5 peak_rss_kb=2448
+damaged_ogg_lookup2_values.ogg before: exit=0 opened=0 error=4 open_ms=2395.9 peak_rss_kb=3147400
+damaged_ogg_lookup2_values.ogg now: exit=0 opened=0 error=20 open_ms=4.2 peak_rss_kb=2688
+damaged_ogg_residue_classdata.ogg before: exit=0 opened=1 error=0 open_ms=16061.3 peak_rss_kb=4199144
+damaged_ogg_residue_classdata.ogg now: exit=0 opened=0 error=3 open_ms=29.8 peak_rss_kb=9872
+ogg_setup_within_budget.ogg before: exit=0 opened=1 error=0 open_ms=9.4 peak_rss_kb=9560
+ogg_setup_within_budget.ogg now: exit=0 opened=1 error=0 open_ms=9.8 peak_rss_kb=9388
+ogg_setup_over_budget.ogg before: exit=0 opened=1 error=0 open_ms=17.7 peak_rss_kb=16488
+ogg_setup_over_budget.ogg now: exit=0 opened=0 error=20 open_ms=13.0 peak_rss_kb=9804
+ogg_sixteen_submaps.ogg before: exit=0 opened=1 error=0 open_ms=0.1 peak_rss_kb=2424
+ogg_sixteen_submaps.ogg now: exit=0 opened=1 error=0 open_ms=0.1 peak_rss_kb=2424
+ogg_residue_partitions.ogg before: exit=0 opened=1 error=0 open_ms=0.6 peak_rss_kb=2768
+ogg_residue_partitions.ogg now: exit=0 opened=1 error=0 open_ms=0.5 peak_rss_kb=2840
+damaged_ogg_empty_codebook.ogg before: exit=139 
+damaged_ogg_empty_codebook.ogg now: exit=0 opened=1 error=0 open_ms=0.2 peak_rss_kb=2472
+tone_44k_mono_2s.ogg before: exit=0 opened=1 error=0 open_ms=0.3 peak_rss_kb=2724
+tone_44k_mono_2s.ogg now: exit=0 opened=1 error=0 open_ms=0.4 peak_rss_kb=2556
+damaged_ogg_lookup1_overflow.ogg before 32-bit: exit=0 opened=0 error=20 open_ms=5.1 peak_rss_kb=3024
+damaged_ogg_lookup1_overflow.ogg now 32-bit: exit=0 opened=0 error=20 open_ms=4.8 peak_rss_kb=2972
+damaged_ogg_lookup1_table.ogg before 32-bit: exit=0 opened=0 error=20 open_ms=4.9 peak_rss_kb=2972
+damaged_ogg_lookup1_table.ogg now 32-bit: exit=0 opened=0 error=20 open_ms=5.0 peak_rss_kb=2740
+damaged_ogg_lookup2_values.ogg before 32-bit: exit=0 opened=0 error=3 open_ms=1204.8 peak_rss_kb=1050468
+damaged_ogg_lookup2_values.ogg now 32-bit: exit=0 opened=0 error=20 open_ms=4.8 peak_rss_kb=3088
+damaged_ogg_residue_classdata.ogg before 32-bit: exit=0 opened=0 error=3 open_ms=15661.2 peak_rss_kb=4103752
+damaged_ogg_residue_classdata.ogg now 32-bit: exit=0 opened=0 error=3 open_ms=34.6 peak_rss_kb=9872
+ogg_setup_within_budget.ogg before 32-bit: exit=0 opened=1 error=0 open_ms=10.0 peak_rss_kb=9584
+ogg_setup_within_budget.ogg now 32-bit: exit=0 opened=1 error=0 open_ms=9.8 peak_rss_kb=9492
+ogg_setup_over_budget.ogg before 32-bit: exit=0 opened=1 error=0 open_ms=20.0 peak_rss_kb=16724
+ogg_setup_over_budget.ogg now 32-bit: exit=0 opened=0 error=20 open_ms=14.8 peak_rss_kb=9696
+ogg_sixteen_submaps.ogg before 32-bit: exit=139 
+ogg_sixteen_submaps.ogg now 32-bit: exit=0 opened=1 error=0 open_ms=0.2 peak_rss_kb=2452
+ogg_residue_partitions.ogg before 32-bit: exit=0 opened=1 error=0 open_ms=1.2 peak_rss_kb=2880
+ogg_residue_partitions.ogg now 32-bit: exit=0 opened=1 error=0 open_ms=1.1 peak_rss_kb=3036
+damaged_ogg_empty_codebook.ogg before 32-bit: exit=139 
+damaged_ogg_empty_codebook.ogg now 32-bit: exit=0 opened=1 error=0 open_ms=0.4 peak_rss_kb=2564
+32-bit ASan + UBSan, now: fixtures=18 exited_non_zero=0
