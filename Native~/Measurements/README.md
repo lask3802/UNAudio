@@ -38,7 +38,7 @@ Windows or iOS. The Unity players that were run are Linux Standalone players.
 | `linux/pipewire_regression.log` | `Native~/Tests/test_linux_pipewire.sh` | that script |
 | `linux/editmode.txt` | Unity 6000.3.21f1 EditMode run, one line per test | see `scripts/unity/README.md` |
 | `linux/unity_player_bench.txt`, `unity_player_bench_summary.txt` | loading the same clips three ways inside a Linux Standalone Player, 9 runs each, and their medians | `scripts/unity/BundleBench.cs`, `scripts/player_summary.py` |
-| `linux/gate_linux_player.txt` | the device gate player run headless on Linux (Mono, Null device): a bundle through `UnityWebRequestAssetBundle` and Unity's cache read by `UNAudioAssetBundles` and compared with `AudioClip.GetData`, the bundle file read natively, load timings | `scripts/unity/DeviceGate.cs` |
+| `linux/gate_linux_player.txt` | the device gate player run headless on Linux (Mono, Null device): a bundle through `UnityWebRequestAssetBundle` and Unity's cache read by `UNAudioAssetBundles` and compared with `AudioClip.GetData`, the bundle file read natively, load timings | `scripts/unity/DeviceGate.cs` (the same player has not been run on a phone; `scripts/gate_android.sh` and `gate_ios.sh` are for that and have not been exercised on a device either) |
 | `*/native_bench.txt` | per-stage timings (`decode`, best of 7) and the whole engine path (`engine`, median of 7); on macOS and Waydroid also the operating system's decoders | `scripts/bench_native.sh` |
 | `linux/unpack_budget.txt` | what hostile and edge-of-budget files cost: time of Open and of every clip read, budget, peak memory | `scripts/unpack_budget.sh` |
 | `linux/accuracy_vs_unity.txt` | UNAudio's decode of every clip against Unity's `AudioClip.GetData` | `scripts/compare_unity.py` |
@@ -81,7 +81,11 @@ under `Native~/Tests/fixtures` are the small set, and the LZMA ones are rebuilt 
 | largest real codebook 6561 entries, most in one stream 13411 | `linux/codebook_sizes.txt` |
 | fuzzing: 464732 bundle inputs, 350299 bank inputs, 1494566 Ogg inputs, no report | `linux/fuzz.txt` |
 
-Not in any log here: the 529 frames by which AudioToolbox and MediaCodec lead the built-in MP3
+Not in any log here: the list of extensions Unity's Android build leaves uncompressed in an APK
+(`.unity3d`, `.ress`, `.resource`, `.obb`, `.bundle`, `.unityexp`), which is the `noCompress` line of
+the Gradle project Unity 6000.3.21f1 generated for the gate APK
+(`Library/Bee/Android/Prj/IL2CPP/Gradle/launcher/build.gradle`); the log only shows the two
+cases that were tried, `.bundle` and no extension. Nor the 529 frames by which AudioToolbox and MediaCodec lead the built-in MP3
 decoder (a constant in the code; the test `PlatformDecoder.KeepsTheBuiltInTimeline` checks the
 result of compensating for it), and the Ogg fuzz rounds run before `39fb1cd` (described at the
 end of `linux/fuzz.txt`). Figures in the documentation that are older than this directory
