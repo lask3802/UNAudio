@@ -16,7 +16,7 @@ Native engine (Native~/Source/Engine)
   時鐘：Clock.cpp         ← DLL 平滑 + seqlock 發佈
         │
 Decode (Native~/Source/Decode)   stb_vorbis、dr_mp3、dr_flac、WAV、polyphase 重取樣、downmix
-Platform (Native~/Source/Platform) WASAPI / CoreAudio / Oboe / ALSA / Null / Manual
+Platform (Native~/Source/Platform) WASAPI / CoreAudio / Oboe / PipeWire + ALSA / Null / Manual
 ```
 
 原始碼放在 `Native~/`，因為 Unity 會匯入套件裡所有資料夾，`.cpp` 會被當成 IL2CPP 外掛原始碼帶進 player build；結尾的 `~` 讓 Unity 完全忽略它。
@@ -79,7 +79,7 @@ Audio thread 每個 callback 都設定 flush-to-zero（SSE FTZ/DAZ、ARM FZ）�
 
 做法：
 
-1. 每個 callback，backend 回報這個 buffer 第一個 frame 的 **presentNs**：它在 host 時鐘上被聽到的時刻。WASAPI 用 `IAudioClock::GetPosition` 的 QPC 位置加上 padding；CoreAudio 用 `mHostTime` 加上裝置與 stream latency；AAudio 用 `getTimestamp`（在獨立執行緒輪詢，因為它在 callback 內會上鎖）；ALSA 用 `snd_pcm_delay`。
+1. 每個 callback，backend 回報這個 buffer 第一個 frame 的 **presentNs**：它在 host 時鐘上被聽到的時刻。WASAPI 用 `IAudioClock::GetPosition` 的 QPC 位置加上 padding；CoreAudio 用 `mHostTime` 加上裝置與 stream latency；AAudio 用 `getTimestamp`（在獨立執行緒輪詢，因為它在 callback 內會上鎖）；Linux 優先用 PipeWire（透過 `dlopen("libpipewire-0.3.so.0")` 動態載入，無執行期硬相依，以 `pw_stream_get_time_n` 的 graph 剩餘時間加 stream delay 計算 presentNs），系統未提供 PipeWire 或設定 `UNAUDIO_LINUX_BACKEND=alsa` 時自動退回 ALSA（以 `snd_pcm_delay` 計算）。
 2. `Clock` 用二階 delay-locked loop（Adriaensen）平滑這些 (frame, presentNs) 對：settling 期間頻寬 2 Hz，之後 0.4 Hz。誤差超過 `max(8 ms, 3 個 period)` 就重新錨定並計為 discontinuity（xrun、裝置重啟）。period 取「這次 callback 的 frame 數」與「名目 period」中較大的一個，因為 legacy AAudio 啟動後會先送幾個只有 2 frames 的 callback，它們的時間戳抖動和完整 callback 一樣大，只用 callback 大小算容差，會把正常抖動誤判成 discontinuity。DLL 同時量出裝置時鐘相對 host 時鐘的實際速率，追得上 ±300 ppm 的漂移。
 3. 結果（anchor frame、anchor ns、ns/frame）用 seqlock 發佈，任何執行緒都能無鎖讀取。`AudibleNow` 在同一個 epoch 內單調，而且不會超過 mix head。
 
@@ -144,6 +144,6 @@ Audio thread 每個 callback 都設定 flush-to-zero（SSE FTZ/DAZ、ARM FZ）�
 - `Stop()` 返回後保證沒有 `OnRender` 正在執行。
 - `OnDeviceChanged` 只在 device 停止渲染的狀態下呼叫（Start 之前的變更延後到 Start 時通知），engine 藉此重算速率與時鐘。
 - 在 `OnRender` / `OnDeviceChanged` 裡呼叫 `Stop` / `Close` 會 deadlock，backend 不檢查。
-- `Info()` 可以在任何執行緒呼叫（backend 自己加鎖）。Oboe 在 AAudio 回報實際時間戳後會更新 `latencyFrames`，而且不經過 `OnDeviceChanged`，所以 `una_get_device_info` 每次都向 backend 取最新的延遲，不用 Init 或上次裝置變更時的快照；只有 backend 的取樣率和 engine 相同時才採用，因為 stream 重開到 `OnDeviceChanged` 之間，backend 的 frame 數是新取樣率的。C# 的 `UNAudioEngine.Device` 每幀在 `Update` 更新一次。
+- `Info()` 可以在任何執行緒呼叫（backend 自己加鎖）。Oboe（AAudio 回報實際時間戳後）與 Linux backend（PipeWire 的 `pw_stream_get_time_n`、ALSA 的 `snd_pcm_delay`）都會持續更新實際的 `latencyFrames`，而且不經過 `OnDeviceChanged`，所以 `una_get_device_info` 每次都向 backend 取最新的延遲，不用 Init 或上次裝置變更時的快照；只有 backend 的取樣率和 engine 相同時才採用，因為 stream 重開到 `OnDeviceChanged` 之間，backend 的 frame 數是新取樣率的。C# 的 `UNAudioEngine.Device` 每幀在 `Update` 更新一次。
 
 各 backend 的驗證程度見 [平台相容性](Documentation/PlatformCompatibility.md)。

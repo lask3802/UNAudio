@@ -99,8 +99,11 @@ TEST(Stream, SeekAndLoopFollowDecodedReference) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         auto out = RenderPaced(e, 30000);
         una_voice_seek(v, 5000, 0);
+        // Process the queued seek on the manual mixer before sleeping so the
+        // stream thread actually receives the new epoch during the refill wait.
+        e.Render(256, &out);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // stream refills after seek
-        auto more = RenderPaced(e, 30000);
+        auto more = RenderPaced(e, 30000 - 256);
         out.insert(out.end(), more.begin(), more.end());
         return out;
     };

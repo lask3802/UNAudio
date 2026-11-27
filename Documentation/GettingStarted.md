@@ -31,8 +31,8 @@ Importer 設定：
 ```csharp
 UNAudioEngine.Initialize(new UNAudioConfig
 {
-    bufferFrames = 0,      // 0 = 裝置支援的最小 period
-    exclusive = true,      // WASAPI exclusive / AAudio exclusive：延遲最低，但獨佔裝置
+    bufferFrames = 0,      // 0 = 裝置支援的最小 period（Linux PipeWire 預設 256；exclusive=true 要求 128）
+    exclusive = true,      // WASAPI / AAudio exclusive，或 Linux PipeWire 低延遲模式（不支援時自動退回 shared）
     maxVoices = 128,
 });
 ```

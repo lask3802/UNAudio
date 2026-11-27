@@ -550,8 +550,11 @@ TEST(Formats, StreamLoopAndSeekMatchDecoded) {
             una_get_stats(&st);
             EXPECT_EQ(st.starved_frames, 0) << file;  // loop wraps never starve
             una_voice_seek(v, 20000, 0);
+            // Process the queued seek on the manual mixer before sleeping so the
+            // stream thread actually receives the new epoch during the refill wait.
+            e.Render(512, &out);
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            auto more = RenderPaced(e, 30000);
+            auto more = RenderPaced(e, 30000 - 512);
             out.insert(out.end(), more.begin(), more.end());
             return out;
         };

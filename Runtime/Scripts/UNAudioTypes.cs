@@ -25,7 +25,7 @@ namespace UNAudio
 
     public enum UNAudioDeviceType
     {
-        /// <summary>Platform backend: WASAPI, CoreAudio, AAudio/OpenSL ES (Oboe), ALSA.</summary>
+        /// <summary>Platform backend: WASAPI, CoreAudio, AAudio/OpenSL ES (Oboe), PipeWire, ALSA.</summary>
         Default = 0,
         /// <summary>Real-time paced thread that discards output (CI, servers, batchmode).</summary>
         Null = 1,
@@ -35,7 +35,7 @@ namespace UNAudio
 
     public enum UNAudioBackend
     {
-        None = 0, Manual = 1, Null = 2, Wasapi = 3, CoreAudio = 4, AAudio = 5, OpenSLES = 6, Alsa = 7,
+        None = 0, Manual = 1, Null = 2, Wasapi = 3, CoreAudio = 4, AAudio = 5, OpenSLES = 6, Alsa = 7, PipeWire = 8,
     }
 
     public enum UNAudioLoadMode

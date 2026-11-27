@@ -71,9 +71,9 @@ typedef enum una_result {
 /* ── Engine ──────────────────────────────────────────────────────── */
 
 typedef enum una_device_type {
-    UNA_DEVICE_DEFAULT = 0, /* platform backend (WASAPI/CoreAudio/Oboe/ALSA) */
-    UNA_DEVICE_NULL    = 1, /* real-time paced thread, output discarded       */
-    UNA_DEVICE_MANUAL  = 2  /* no thread; caller drives una_render()          */
+    UNA_DEVICE_DEFAULT = 0, /* platform backend (WASAPI/CoreAudio/Oboe/PipeWire/ALSA) */
+    UNA_DEVICE_NULL    = 1, /* real-time paced thread, output discarded               */
+    UNA_DEVICE_MANUAL  = 2  /* no thread; caller drives una_render()                  */
 } una_device_type;
 
 typedef struct una_config {
@@ -102,7 +102,7 @@ typedef struct una_device_info {
 typedef enum una_backend {
     UNA_BACKEND_NONE = 0, UNA_BACKEND_MANUAL = 1, UNA_BACKEND_NULL = 2,
     UNA_BACKEND_WASAPI = 3, UNA_BACKEND_COREAUDIO = 4, UNA_BACKEND_AAUDIO = 5,
-    UNA_BACKEND_OPENSLES = 6, UNA_BACKEND_ALSA = 7
+    UNA_BACKEND_OPENSLES = 6, UNA_BACKEND_ALSA = 7, UNA_BACKEND_PIPEWIRE = 8
 } una_backend;
 
 UNA_API int32_t  una_get_api_version(void);

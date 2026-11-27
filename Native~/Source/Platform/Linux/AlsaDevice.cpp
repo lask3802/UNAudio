@@ -9,7 +9,7 @@
 
 #if defined(__linux__) && !defined(__ANDROID__)
 
-#include "../AudioDevice.h"
+#include "LinuxDevice.h"
 
 #include "../../Core/Platform.h"
 #include "unaudio.h"
@@ -22,6 +22,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -29,6 +30,11 @@
 namespace una {
 
 namespace {
+
+inline int64_t FramesToNs(int64_t frames, int rate) {
+    if (rate <= 0) return 0;
+    return (frames / rate) * 1000000000LL + (frames % rate) * 1000000000LL / rate;
+}
 
 enum class SampleFormat { Float32, Int32, Int16 };
 
@@ -99,8 +105,14 @@ public:
     }
 
     DeviceInfo Info() const override {
-        std::lock_guard<std::mutex> lock(infoMutex_);
-        return info_;
+        DeviceInfo info;
+        {
+            std::lock_guard<std::mutex> lock(infoMutex_);
+            info = info_;
+        }
+        const int live = measuredLatencyFrames_.load(std::memory_order_relaxed);
+        if (live > 0 && live < info.sampleRate) info.latencyFrames = std::max(info.latencyFrames, live);
+        return info;
     }
 
     /// Xruns recovered since Open (diagnostics).
@@ -112,8 +124,10 @@ private:
     // Negotiates the PCM using cfg_. Fills pcm_, rate_, channels_, period_,
     // buffer_, format_ and the scratch buffers. Leaves pcm_ null on failure.
     bool OpenPcm() {
+        const char* devName = std::getenv("UNAUDIO_ALSA_DEVICE");
+        if (!devName || !devName[0]) devName = "default";
         snd_pcm_t* pcm = nullptr;
-        if (snd_pcm_open(&pcm, "default", SND_PCM_STREAM_PLAYBACK, 0) < 0) return false;
+        if (snd_pcm_open(&pcm, devName, SND_PCM_STREAM_PLAYBACK, 0) < 0) return false;
 
         snd_pcm_hw_params_t* hw;
         snd_pcm_hw_params_alloca(&hw);
@@ -148,7 +162,8 @@ private:
             snd_pcm_uframes_t period = static_cast<snd_pcm_uframes_t>(cfg_.bufferFrames > 0 ? cfg_.bufferFrames : 256);
             int dir = 0;
             ok = snd_pcm_hw_params_set_period_size_near(pcm, hw, &period, &dir) >= 0;
-            snd_pcm_uframes_t buffer = period * 3;
+            const snd_pcm_uframes_t periods = (cfg_.exclusive || (cfg_.bufferFrames > 0 && cfg_.bufferFrames <= 128)) ? 2 : 3;
+            snd_pcm_uframes_t buffer = period * periods;
             if (ok) ok = snd_pcm_hw_params_set_buffer_size_near(pcm, hw, &buffer) >= 0;
         }
 
@@ -185,6 +200,7 @@ private:
         channels_ = static_cast<int>(channels);
         period_ = static_cast<int>(period);
         buffer_ = static_cast<int>(buffer);
+        measuredLatencyFrames_.store(buffer_, std::memory_order_relaxed);
 
         const size_t samples = static_cast<size_t>(period_) * channels_;
         render_.assign(samples, 0.0f);
@@ -271,8 +287,10 @@ private:
             // Fallback: whatever is not free in the buffer is still queued.
             const snd_pcm_sframes_t avail = snd_pcm_avail_update(pcm_);
             delay = avail >= 0 ? std::max<snd_pcm_sframes_t>(0, buffer_ - avail) : buffer_;
+        } else if (delay > 0 && delay < rate_) {
+            measuredLatencyFrames_.store(static_cast<int>(delay), std::memory_order_relaxed);
         }
-        return HostTimeNs() + static_cast<int64_t>(delay) * 1000000000LL / rate_;
+        return HostTimeNs() + FramesToNs(static_cast<int64_t>(delay), rate_);
     }
 
     // Converts render_ to the device format; returns the bytes to write.
@@ -343,11 +361,12 @@ private:
     std::thread thread_;
     std::atomic<bool> running_{false};
     std::atomic<uint64_t> xruns_{0};
+    std::atomic<int> measuredLatencyFrames_{0};
 };
 
 } // namespace
 
-std::unique_ptr<AudioDevice> CreatePlatformDevice() { return std::make_unique<AlsaDevice>(); }
+std::unique_ptr<AudioDevice> CreateAlsaDevice() { return std::make_unique<AlsaDevice>(); }
 
 } // namespace una
 

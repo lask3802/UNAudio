@@ -16,7 +16,7 @@
 | `bool SuspendWhenPaused` | 預設 true：`OnApplicationPause` 時暫停輸出串流 |
 | `SetSuspended(bool)`、`bool IsSuspended` | 手動暫停 / 恢復輸出串流；暫停期間 dsp 時間軸凍結，已排程的 frame 仍然有效 |
 | `bool IsInitialized` / `int Session` | `Session` 每次初始化遞增，舊 session 的 handle 全部失效 |
-| `UNAudioDeviceInfo Device` | 取樣率、聲道、period、延遲、backend |
+| `UNAudioDeviceInfo Device` | 取樣率、聲道、period、延遲、backend（`Wasapi` / `CoreAudio` / `AAudio` / `OpenSLES` / `Alsa` / `PipeWire` / `Null` / `Manual`） |
 | `void Update()` | 每幀自動執行（PlayerLoop `EarlyUpdate`）；PlayerLoop 不跑時才需要自己呼叫 |
 | `float MasterVolume`、`SetMasterVolume(v, ramp)` | |
 | `SetBusVolume(bus, v, ramp)`、`SetBusPaused(bus, paused, atDsp)` | 16 條 bus |
@@ -121,7 +121,7 @@
 
 ## Editor
 
-- `UNAudioImporter`：`.ogg` / `.wav` 的 importer override。
+- `UNAudioImporter`：`.ogg` / `.wav` / `.mp3` / `.flac` 的 importer override。
 - `UNAudioImporterUtility.UseUNAudio(path)` / `UseAudioClip(path)`，以及 **Assets ▸ UNAudio** 選單。
 - UNAudioAsset inspector：格式資訊、解碼後大小估計、試聽。
 

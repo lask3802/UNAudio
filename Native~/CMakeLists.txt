@@ -57,7 +57,10 @@ elseif(APPLE)
 elseif(ANDROID)
     list(APPEND UNA_CORE_SOURCES Source/Platform/Android/OboeDevice.cpp)
 elseif(UNIX)
-    list(APPEND UNA_CORE_SOURCES Source/Platform/Linux/AlsaDevice.cpp)
+    list(APPEND UNA_CORE_SOURCES
+        Source/Platform/Linux/LinuxDevice.cpp
+        Source/Platform/Linux/PipeWireDevice.cpp
+        Source/Platform/Linux/AlsaDevice.cpp)
 endif()
 
 set(UNA_API_SOURCES Source/Engine/Api.cpp)
@@ -116,7 +119,17 @@ elseif(ANDROID)
     target_link_libraries(unaudio_core PUBLIC oboe log android)
 elseif(UNIX)
     find_package(ALSA REQUIRED)
-    target_link_libraries(unaudio_core PUBLIC ALSA::ALSA)
+    target_link_libraries(unaudio_core PUBLIC ALSA::ALSA ${CMAKE_DL_LIBS})
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(PIPEWIRE QUIET libpipewire-0.3)
+    endif()
+    if(PIPEWIRE_FOUND)
+        # Headers only: PipeWireDevice loads libpipewire-0.3.so.0 via dlopen at runtime
+        # so libUNAudio.so still runs on systems without PipeWire (falls back to ALSA).
+        target_include_directories(unaudio_core PRIVATE ${PIPEWIRE_INCLUDE_DIRS})
+        target_compile_definitions(unaudio_core PRIVATE UNA_HAVE_PIPEWIRE=1)
+    endif()
 endif()
 
 # ── Plugin ───────────────────────────────────────────────────────

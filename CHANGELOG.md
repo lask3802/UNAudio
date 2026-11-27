@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Linux native PipeWire backend (`PipeWireDevice.cpp`, `UNA_BACKEND_PIPEWIRE = 8` / `UNAudioBackend.PipeWire`) loaded dynamically via `dlopen("libpipewire-0.3.so.0")` so `libUNAudio.so` carries zero hard runtime dependency on PipeWire and automatically falls back to ALSA (`LinuxDevice.cpp`, override via `UNAUDIO_LINUX_BACKEND=pipewire|alsa`). Uses RT process callback (`PW_STREAM_FLAG_RT_PROCESS`), `pw_stream_get_time_n()` presentation timestamps, live `latencyFrames` / `periodFrames` reporting, and safe `GateRender()` teardown.
+- `una_device_probe field` subcommand for structured JSON measurement of decode RTF, device latency, first-sound latency, scheduled playback accuracy, and long-run drift/jitter/CPU/starvation across platforms.
+- Linux CI dependency `libpipewire-0.3-dev` + `pkg-config` in `.github/workflows/native-build.yml`.
+
+### Fixed
+
+- Linux ALSA backend (`AlsaDevice.cpp`): update live `measuredLatencyFrames_` from `snd_pcm_delay()` in `PresentTimeNs()` so `UNAudioEngine.Device.LatencyFrames` reflects actual output latency (fixing 2× under-reporting on `pipewire-alsa`), use 2-period buffering when low-latency/exclusive is requested, use overflow-safe `FramesToNs()`, and support `UNAUDIO_ALSA_DEVICE` override.
+- Native seek tests (`test_formats.cpp`, `test_stream.cpp`): drain the queued `Seek` command on `ManualEngine` with one `Render()` call before sleeping 50 ms for `StreamService` refill, eliminating cold-core / TSan false-starvation flakes without relaxing assertions.
+
+### Verified
+
+- Real hardware field benchmarks on Linux x64 (PipeWire 1.6.9 15.96 ms @ 256f / 13.31 ms @ 128f, ALSA fallback 31.98 ms, Unity 6000.3 EditMode 32/32 + Standalone Player), Android Pixel 7a (AAudio MMAP LowLatency burst 96, 13.64 ms first-sound, 0 xruns over 60 s, OpenSL ES fallback, Unity IL2CPP APK), Waydroid Android 13 (x86_64 & arm64 93/93 gtest + 30 s AAudio + Unity IL2CPP APK), macOS M4 (7.40 ms CoreAudio), and iOS Simulator (26.3 native + 18.3 Unity IL2CPP App). iOS device (`arm64`) native and Unity Xcode builds compile & link cleanly.
+
 ## [2.1.0] - 2026-10-24
 
 ### Added
