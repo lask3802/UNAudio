@@ -1,0 +1,177 @@
+# commit=350af3fda0c3b224d0e7b3cd73e4c7dc42e03db0 uncommitted_files=0
+# date=2026-11-30T19:29:39Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=UNAudioTests --gtest_filter='DecodeAhead.*:DecodeRelease.*', Release, from a tree that is commit 197783f0d6f27b16d23fa19781177c7e1443b8cb plus this commit's test_decode_ahead.cpp, test_decode_release.cpp and TestUtil, and the gate those tests count decode rounds with (DecodeService::testRounds, Engine.h and Services.cpp); nothing else of the library is changed
+Note: Google Test filter = DecodeAhead.*:DecodeRelease.*
+[==========] Running 18 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 9 tests from DecodeAhead
+[ RUN      ] DecodeAhead.ASeekIsServedBeforeTheDecodeInOrderGetsThere
+<tree>/Native~/Tests/test_decode_ahead.cpp:94: Failure
+Expected equality of these values:
+  L(out, i)
+    Which is: 0
+  Ramp(target + i, 0)
+    Which is: 0.30000001
+0
+
+[  FAILED  ] DecodeAhead.ASeekIsServedBeforeTheDecodeInOrderGetsThere (17 ms)
+[ RUN      ] DecodeAhead.AVoiceStartedInTheMiddleIsServedToo
+<tree>/Native~/Tests/test_decode_ahead.cpp:132: Failure
+The difference between L(out, i) and float(((start + i) * 7) % 20001 - 10000) / 32768.0f is 0.021484375, which exceeds 1e-6f, where
+L(out, i) evaluates to 0,
+float(((start + i) * 7) % 20001 - 10000) / 32768.0f evaluates to 0.021484375, and
+1e-6f evaluates to 9.9999999747524271e-07.
+0
+
+[  FAILED  ] DecodeAhead.AVoiceStartedInTheMiddleIsServedToo (5 ms)
+[ RUN      ] DecodeAhead.TheVoiceBehindTheDecodeInOrderKeepsItsLead
+<tree>/Native~/Tests/test_decode_ahead.cpp:158: Failure
+Expected equality of these values:
+  Starved()
+    Which is: 81920
+  starved
+    Which is: 0
+
+<tree>/Native~/Tests/test_decode_ahead.cpp:160: Failure
+Expected: (out[size_t(i) * 2]) != (0.0f), actual: 0 vs 0
+0
+
+[  FAILED  ] DecodeAhead.TheVoiceBehindTheDecodeInOrderKeepsItsLead (22 ms)
+[ RUN      ] DecodeAhead.TwoVoicesSentToDifferentPlaces
+<tree>/Native~/Tests/test_decode_ahead.cpp:186: Failure
+Expected equality of these values:
+  L(out, i)
+    Which is: 0
+  Ramp(second + i, 0)
+    Which is: 0.40000001
+0
+
+[  FAILED  ] DecodeAhead.TwoVoicesSentToDifferentPlaces (14 ms)
+[ RUN      ] DecodeAhead.TheClipIsTheSameAsDecodedInOrder
+<tree>/Native~/Tests/test_decode_ahead.cpp:240: Failure
+Expected equality of these values:
+  Starved()
+    Which is: 1024
+  starved
+    Which is: 0
+Google Test trace:
+<tree>/Native~/Tests/test_decode_ahead.cpp:226: tone_48k_stereo_3s.ogg rate 48000 format 1
+
+<tree>/Native~/Tests/test_decode_ahead.cpp:257: Failure
+Expected equality of these values:
+  std::memcmp(part.data(), inOrder.data() + size_t(start) * 2, part.size() * sizeof(float))
+    Which is: -64
+  0
+Google Test trace:
+<tree>/Native~/Tests/test_decode_ahead.cpp:226: tone_48k_stereo_3s.ogg rate 48000 format 1
+
+[  FAILED  ] DecodeAhead.TheClipIsTheSameAsDecodedInOrder (9 ms)
+[ RUN      ] DecodeAhead.AClipThatCannotSeekIsDecodedInOrder
+[       OK ] DecodeAhead.AClipThatCannotSeekIsDecodedInOrder (16 ms)
+[ RUN      ] DecodeAhead.PartsDecodedAheadAreReadThroughWhenNoPipelineCanContinueBehindThem
+<tree>/Native~/Tests/test_decode_ahead.cpp:309: Failure
+Expected equality of these values:
+  L(out, i)
+    Which is: 0
+  Ramp(200000 + i, 0) + Ramp(400000 + i, 0)
+    Which is: 0.60000002
+0
+
+[  FAILED  ] DecodeAhead.PartsDecodedAheadAreReadThroughWhenNoPipelineCanContinueBehindThem (14 ms)
+[ RUN      ] DecodeAhead.SeeksWhileTheClipDecodesOnARealTimeDevice
+[       OK ] DecodeAhead.SeeksWhileTheClipDecodesOnARealTimeDevice (187 ms)
+[ RUN      ] DecodeAhead.BundleClipsDecodeTheSameAfterASeek
+[       OK ] DecodeAhead.BundleClipsDecodeTheSameAfterASeek (57 ms)
+[----------] 9 tests from DecodeAhead (344 ms total)
+
+[----------] 9 tests from DecodeRelease
+[ RUN      ] DecodeRelease.AVoiceThatPlaysOnGetsTheWholeClip
+[       OK ] DecodeRelease.AVoiceThatPlaysOnGetsTheWholeClip (23 ms)
+[ RUN      ] DecodeRelease.AStoppedVoiceDoesNotKeepTheDecodeRunning
+<tree>/Native~/Tests/test_decode_release.cpp:104: Failure
+Expected equality of these values:
+  gate.Done() - before
+    Which is: 296
+  15
+
+<tree>/Native~/Tests/test_decode_release.cpp:108: Failure
+Value of: Has(DrainEvents(), UNA_EVENT_CLIP_LOADED)
+  Actual: true
+Expected: false
+
+[  FAILED  ] DecodeRelease.AStoppedVoiceDoesNotKeepTheDecodeRunning (3 ms)
+[ RUN      ] DecodeRelease.AFadeOutIsHeardToItsEnd
+<tree>/Native~/Tests/test_decode_release.cpp:134: Failure
+Expected equality of these values:
+  gate.Done() - before
+    Which is: 296
+  42
+
+[  FAILED  ] DecodeRelease.AFadeOutIsHeardToItsEnd (3 ms)
+[ RUN      ] DecodeRelease.StopAllStopsTheDecodeToo
+<tree>/Native~/Tests/test_decode_release.cpp:164: Failure
+Expected equality of these values:
+  gate.Done() - before
+    Which is: 296
+  24
+
+[  FAILED  ] DecodeRelease.StopAllStopsTheDecodeToo (9 ms)
+[ RUN      ] DecodeRelease.OneVoiceStillPlayingKeepsTheDecodeRunning
+[       OK ] DecodeRelease.OneVoiceStillPlayingKeepsTheDecodeRunning (8 ms)
+[ RUN      ] DecodeRelease.AVoiceThatEndedIsCollectedByTheRelease
+<tree>/Native~/Tests/test_decode_release.cpp:206: Failure
+Expected equality of these values:
+  L(out, i)
+    Which is: 0
+  Ramp(kTotal - 1000 + i, 0)
+    Which is: 0.59899998
+0
+
+[  FAILED  ] DecodeRelease.AVoiceThatEndedIsCollectedByTheRelease (2 ms)
+[ RUN      ] DecodeRelease.AFadeOutThatWrapsHasItsLoop
+<tree>/Native~/Tests/test_decode_release.cpp:239: Failure
+Expected equality of these values:
+  gate.Done() - before
+    Which is: 294
+  140
+
+<tree>/Native~/Tests/test_decode_release.cpp:242: Failure
+Expected equality of these values:
+  Stats().starved_frames
+    Which is: 256
+  0
+
+[  FAILED  ] DecodeRelease.AFadeOutThatWrapsHasItsLoop (3 ms)
+[ RUN      ] DecodeRelease.AVoiceThatCatchesUpHasItsFramesToo
+<tree>/Native~/Tests/test_decode_release.cpp:268: Failure
+Expected equality of these values:
+  gate.Done() - before
+    Which is: 296
+  258
+
+[  FAILED  ] DecodeRelease.AVoiceThatCatchesUpHasItsFramesToo (2 ms)
+[ RUN      ] DecodeRelease.ChurnOnARealTimeDevice
+[       OK ] DecodeRelease.ChurnOnARealTimeDevice (152 ms)
+[----------] 9 tests from DecodeRelease (208 ms total)
+
+[----------] Global test environment tear-down
+[==========] 18 tests from 2 test suites ran. (553 ms total)
+[  PASSED  ] 6 tests.
+[  FAILED  ] 12 tests, listed below:
+[  FAILED  ] DecodeAhead.ASeekIsServedBeforeTheDecodeInOrderGetsThere
+[  FAILED  ] DecodeAhead.AVoiceStartedInTheMiddleIsServedToo
+[  FAILED  ] DecodeAhead.TheVoiceBehindTheDecodeInOrderKeepsItsLead
+[  FAILED  ] DecodeAhead.TwoVoicesSentToDifferentPlaces
+[  FAILED  ] DecodeAhead.TheClipIsTheSameAsDecodedInOrder
+[  FAILED  ] DecodeAhead.PartsDecodedAheadAreReadThroughWhenNoPipelineCanContinueBehindThem
+[  FAILED  ] DecodeRelease.AStoppedVoiceDoesNotKeepTheDecodeRunning
+[  FAILED  ] DecodeRelease.AFadeOutIsHeardToItsEnd
+[  FAILED  ] DecodeRelease.StopAllStopsTheDecodeToo
+[  FAILED  ] DecodeRelease.AVoiceThatEndedIsCollectedByTheRelease
+[  FAILED  ] DecodeRelease.AFadeOutThatWrapsHasItsLoop
+[  FAILED  ] DecodeRelease.AVoiceThatCatchesUpHasItsFramesToo
+
+12 FAILED TESTS
+# exit=1

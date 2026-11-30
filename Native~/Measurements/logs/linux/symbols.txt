@@ -1,6 +1,6 @@
-# commit=1462fd4ed630a00925c992b6c278234d9fe536b6 uncommitted_files=0
-# date=2026-11-27T20:25:04Z
+# commit=350af3fda0c3b224d0e7b3cd73e4c7dc42e03db0 uncommitted_files=0
+# date=2026-11-30T19:27:44Z
 # system=Linux 7.2.15-1-omarchy x86_64
 # cpu=AMD Ryzen 9 5950X 16-Core Processor
 # command=symbols.sh
-library=<builds>/build-linux/libUNAudio.so bytes=784120 una_symbols=44 other_symbols=0
+library=<builds>/build-linux/libUNAudio.so bytes=797296 una_symbols=44 other_symbols=0
