@@ -44,6 +44,14 @@ def run(cmd, **kw):
     # LC_ALL=C: the parsing below reads the tools' English output
     return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(os.environ, LC_ALL="C", LANG="C"), **kw)
 
+def expanded(args):
+    """Xcode keeps most of a compile command in a response file (@<path>): read it in."""
+    out = []
+    for a in args:
+        if a.startswith("@") and os.path.exists(a[1:]): out += shlex.split(open(a[1:]).read())
+        else: out.append(a)
+    return out
+
 def shown(args):
     out, i = [], 0
     while i < len(args):
@@ -68,7 +76,7 @@ def report(target, repo, scratch, commands):
     """commands: {unit: (argv, cwd)}"""
     for unit in UNITS:
         if unit not in commands: print("target=%s unit=%s flags=not-found" % (target, unit)); continue
-        argv, _ = commands[unit]
+        argv = expanded(commands[unit][0])
         opt = [a for a in argv if re.match(r"^-O", a)]
         print("target=%s unit=%s compiler=%s last_O=%s flags=%s" % (target, unit, os.path.basename(argv[0]), opt[-1] if opt else "none", " ".join(shown(argv))))
     unit = UNITS[0]
