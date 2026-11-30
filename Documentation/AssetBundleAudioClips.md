@@ -45,7 +45,7 @@ gate player 是 `Native~/Measurements/scripts/unity/DeviceGate.cs` 建出來的�
   - 實際跑過的：Linux x64 的 Release、ASan + UBSan、TSan 各 168/168，sanitizer 沒有報告，三種都是第一次跑就通過，沒有測試被 skip；macOS arm64（M1）的 Release 與 clang 的 ASan + UBSan 各 168/168；Waydroid x86_64（Android 13）168/168。
   - **這些測試在少了它們要驗的程式時會不會失敗**：`7634b16`、`35b81d2` 加的 18 個，連同它們用來數解碼輪數的閘門搬到 `197783f` 上，12 個失敗、6 個通過（`logs/linux/decode_tests_before.txt`）。通過的 6 個本來就該通過：兩個守的是不能變的行為（沒被叫停的 voice 仍然拿到整首），一個是不能 seek 的資料只循序解，其餘三個是給 sanitizer 跑的即時壓力測試與「bundle 裡的 clip seek 之後逐 sample 相同」。後來加的 8 個各對應審查之後的一項修正：把那些修正逐一拿掉（8 種），每一種都至少讓一個測試失敗（`logs/linux/decode_release_mutations.txt`）。這些測試靠一個只有測試會開的閘門讓解碼工作一輪一輪走，結果不靠時間。
   - **`c005b36` 之後加的 6 個**（`logs/linux/stop_before_start_mutations.txt`，`c8a6050`）：
-    - 重現測試 `DecodeReleaseRace.AStopBeforeThePlayIsTakenCountsFromWhereTheVoiceStarts` 是這份測試裡唯一靠時機的：它要另一條 thread 的 callback 還在混音時把 `Play` 排進去。所以它自己檢查有沒有碰到那個時機，沒碰到就重試，五次都沒碰到會標成 skip 而不是通過。把修正拿掉，它在 Linux 的 Release、ASan + UBSan、TSan 三種建置各跑 10 次都是 10 次失敗；有修正時各 10 次通過、0 次 skip（當時桌機的 load average 在 43 到 99 之間）。M1 與 Waydroid 上它通過，但沒有在那兩個環境做過「拿掉修正會不會失敗」。它的對照組（起點再往前 2000 frames）修正前後都通過。
+    - 重現測試 `DecodeReleaseRace.AStopBeforeThePlayIsTakenCountsFromWhereTheVoiceStarts` 是這份測試裡唯一靠時機的：它要另一條 thread 的 callback 還在混音時把 `Play` 排進去。所以它自己檢查有沒有碰到那個時機，沒碰到就重試，五次都沒碰到會標成 skip 而不是通過（到目前為止每次執行都碰到了，沒有實際看過它 skip）。把修正拿掉，它在 Linux 的 Release、ASan + UBSan、TSan 三種建置各跑 10 次都是 10 次失敗；有修正時各 10 次通過、0 次 skip（當時桌機的 load average 在 43 到 99 之間）。M1 與 Waydroid 上它通過，但沒有在那兩個環境做過「拿掉修正會不會失敗」。它的對照組（起點再往前 2000 frames）修正前後都通過。
     - **沒有測試分得出來的三處**（各自拿掉，整套都通過）：mixer 開始播一個 voice 時先重設時間軸再公告狀態的順序；「排程在之後、還沒開始」的 voice 也照起點算；還沒開始的 voice 範圍的終點照預測時間軸算（給等了很久才追上的 voice 用）。三處都是從程式推出來的。
     - 第二個解碼器的四條錯誤路徑，各被對應的新測試走到一次，其他測試都走不到（在一份加了記號的副本上數的）。其中「循序解碼走到先解過的段落、接手用的 seek 失敗」那一條，拿掉它的處理會讓對應的測試失敗；另外三條沒有做這種檢查。
   - `Stress.ConcurrentControlWithRealtimeMixer` 在忙碌的機器上會隨機失敗，和這幾輪的修改無關：它斷言一次 callback 的混音時間不超過一個 buffer 的長度。`f979fbd` 那一輪的 TSan 第一次跑量到 1.002 倍（當時 load average 約 19；單獨重跑 5 次，2 次失敗、3 次通過）。`7634b16` 之後的這幾輪也遇過兩次：三種建置同時跑的時候在 Release 建置失敗過一次（load average 約 14，沒有存 log，單獨重跑 5 次都通過）；`fb32d18` 這一輪三種建置一個接一個跑，Release 與 ASan + UBSan 第一次就通過，TSan 第一次在這個測試量到 1.72 倍而失敗（`logs/linux/tests_tsan_first_run.log`，161/162，sanitizer 沒有報告），整套重跑第二次 162/162。緊接著單獨重跑這個測試 5 次，2 次通過、3 次失敗（1.5–3.4 倍）；那時桌機上有別的工作在跑（load average 最高 38）。`c8a6050` 這一輪三種建置第一次就通過（load average 55–76），不過在正式跑之前、同一個建置上整套跑過一次，這個測試失敗過一次（load average 約 43，沒有存 log）。這個斷言沒有處理。這一段的 load average 都是執行當時看的，不在 log 裡（附錄 C）。
@@ -110,7 +110,7 @@ UNAudioClip preview = file.LoadClip("song", new UNAudioLoadOptions { mode = UNAu
    - **有 voice 在播、而且沒有被叫停**（`Play()` 之後直接 `Dispose()`、讓它自己播完的寫法）：照舊解到完，這個 voice 拿得到整首。
    - **掛著它的 voice 全都已經被叫停**（`Stop()`、帶淡出的 `Stop(fade)`、排程在之後的 stop、`StopAll`）：只解到這些 voice 停下來之前還讀得到的範圍，然後丟掉。以前是解到完。範圍在第一次呼叫 `Stop` 的當下算好（`Engine.cpp:667-723`）：從 voice 當時的位置起，長度是「到排程停止點還有多久＋淡出＋mixer 看到命令之前最多還會算的量」乘上 voice 最快的播放速率（8 倍）；會繞過 loop 終點的就涵蓋整個 loop 區間。mixer 還沒開始播的 voice（`Play` 的命令還沒被取走，或排程在之後）從它的起點算，不照預測它「現在應該播到哪」算。4.2 量到的 `starved_frames` 都是 0。
 
-     這個範圍守得住的前提是下面三條規則；守不住的情況只剩第三條寫的界線。**`fb32d18` 到 `0de69ce` 的版本還有一個洞**：`Play` 之後、mixer 還沒取走那個命令就 `Stop` 並釋放 clip 時，範圍的起點會晚最多一個 callback 的長度乘上播放速率，如果這個 clip 之前剛好在新起點的正上方留著一段先解好的資料，解碼就停了，淡出的開頭是靜音。獨立審查用兩條 thread 的測試重現了它（20 次裡 20 次，缺 1000 frames）；`c005b36`、`c8a6050` 修正，那個測試現在在測試集裡（2.1）。
+     這個範圍守得住的前提是下面三條規則；守不住的情況只剩第三條寫的界線。**`35b81d2`（這個功能加進來的 commit）到 `0de69ce` 的版本有一個洞**：`Play` 之後、mixer 還沒取走那個命令就 `Stop` 並釋放 clip 時，範圍的起點會晚最多一個 callback 的長度乘上播放速率，如果這個 clip 之前剛好在新起點的正上方留著一段先解好的資料，解碼就停了，淡出的開頭是靜音。獨立審查用兩條 thread 的測試在 `0de69ce` 上重現了它（20 次裡 20 次，缺 1000 frames）；同一個測試放到 `35b81d2`、`ba57f1e`、`fb32d18` 上也都重現（各 10 次裡 10、6、10 次；`ba57f1e` 另外 4 次沒碰到時機）。`c005b36`、`c8a6050` 修正，那個測試現在在測試集裡（2.1）。
 
    解碼工作被丟掉時，壓縮資料一起放掉（`borrow` 借來的記憶體這時就可以放，`IsSourceReleased` 變成 true）。整份 PCM 不會：它在解碼開始時就一次配置（`Services.cpp:397-402`），clip 被 voice 留著的期間都佔著，和解到哪裡無關。所以這省的是 CPU 與解碼工作的排隊，不是記憶體（4.2）。
 
@@ -757,8 +757,10 @@ the field. The others:
   `197783f..0de69ce` led to, on the tree of `c8a6050`: five changes taken out one at a time
   (`mutation=` lines; three of them make no test fail, and the file says so), and for each of
   the four error paths of the second pipeline which test reaches it (`path=` lines, counted in
-  a copy with a line printed at each place). Header and lines were put together by the
-  session that ran it; the load averages in its header were read off `uptime` then.
+  a copy with a line printed at each place). Its `history=` lines are the reviewer's test as
+  it was written (`ReviewRace`, not in the repository), put into trees unpacked from three
+  earlier commits, ten runs each. Header and lines were put together by the session that ran
+  it; the load averages in its header were read off `uptime` then.
 - `pixel7a/gate_seek_ahead.txt` and `iphone11/gate_seek_ahead.txt` were taken on 2026-11-30 with
   a player built from `fb32d18` (their `build` lines name the commit and the SHA-256 of the
   libraries). The two `gate_seek_ahead_350af3f.txt` and the two `gate_seek_ahead_0021076.txt`
@@ -862,7 +864,7 @@ under `Native~/Tests/fixtures` are the small set; the LZMA ones are rebuilt by
 | 168 gtests on Linux (Release, ASan + UBSan, TSan), macOS M1 (Release, ASan + UBSan), Waydroid | the six `tests_*.log` named in Appendix A: `[  PASSED  ] 168 tests.`, no `[  SKIPPED ]` line (`linux/tests_tsan_first_run.log` is of `fb32d18`: 161 of 162, one test failing on a timing assertion, §2.1) |
 | 12 of the 18 tests first written for §3.3 and §3.4 fail on the library from before them | `linux/decode_tests_before.txt`: the `[  FAILED  ]` and `[       OK ]` lines |
 | each of the eight changes that followed the review makes a test fail when it is taken out | `linux/decode_release_mutations.txt`: no line but `mutation=none` is without a `[  FAILED  ]` |
-| without the fix of `c005b36` the race test fails 10 times of 10 in three builds; three other changes of that round make no test fail; each of the four error paths of the second pipeline is reached by one test | `linux/stop_before_start_mutations.txt`: the first `mutation=` line after `none`; the three `mutation=` lines with `166 tests` and no `[  FAILED  ]`; the `path=` lines |
+| without the fix of `c005b36` the race test fails 10 times of 10 in three builds; three other changes of that round make no test fail; each of the four error paths of the second pipeline is reached by one test | `linux/stop_before_start_mutations.txt`: the first `mutation=` line after `mutation=none`; the three `mutation=` lines other than `mutation=none` with `166 tests` and no `[  FAILED  ]`; the `path=` lines; the `history=` lines for the commits the hole was in |
 | 44 exported `una_*` symbols, 0 others | `linux/symbols.txt`, `android_build/symbols.txt`, `macos_m1/ios_build.log`, `linux/pipewire_regression.log` |
 | EditMode 38/38 | `linux/editmode.txt`, first line after the header |
 | player table of §5.1 (blocking, ready, loaded, memory, managed bytes) | `linux/unity_player_bench_summary.txt` |
