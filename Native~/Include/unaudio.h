@@ -214,7 +214,9 @@ typedef struct una_clip_info {
     int32_t mode;            /* una_load_mode; AUTO only until READY            */
     int32_t sample_format;
     int64_t total_frames;    /* at stored rate                                  */
-    int64_t decoded_frames;  /* at stored rate                                  */
+    int64_t decoded_frames;  /* decoded from the start without a gap, at stored
+                                rate (parts a voice was sent to may be decoded
+                                beyond it, see una_voice_seek)                  */
     int64_t memory_bytes;
     double  length_seconds;
 } una_clip_info;
@@ -357,6 +359,12 @@ UNA_API int32_t  una_voice_play(una_clip clip, const una_play_params* params,
 UNA_API int32_t  una_voice_stop(una_voice v, int64_t at_dsp_frame, float fade_seconds);
 UNA_API int32_t  una_voice_pause(una_voice v, int64_t at_dsp_frame);
 UNA_API int32_t  una_voice_resume(una_voice v, int64_t at_dsp_frame);
+/* A DECODE clip is playable while the rest of it is still being decoded. A
+ * voice sent to a part that is not decoded yet (here, or with
+ * una_play_params.start_frame) has that part decoded first, the frames in
+ * between afterwards; until it is there the voice gets silence, counted in
+ * una_stats.starved_frames. Not with una_config.decoder = PLATFORM, and not in
+ * data in which a seek fails: such a clip is decoded from start to end only. */
 UNA_API int32_t  una_voice_seek(una_voice v, int64_t source_frame, int64_t at_dsp_frame);
 UNA_API int32_t  una_voice_set_volume(una_voice v, float volume, float ramp_seconds,
                                       int64_t at_dsp_frame);

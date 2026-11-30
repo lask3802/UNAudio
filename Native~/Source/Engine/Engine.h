@@ -169,9 +169,20 @@ public:
     void Reprioritize();
     int Pending() const { return pending_.load(std::memory_order_relaxed); }
 
+    /// Tests only. testRounds: how many more rounds (a block ahead and a chunk in order) the
+    /// workers may decode of clips that are already READY; negative: no limit. testRoundsDone:
+    /// how many rounds taken from it have been completed. Lets a test hold the background
+    /// decode at a known point.
+    static std::atomic<int64_t> testRounds;
+    static std::atomic<int64_t> testRoundsDone;
+    /// Tests only. True: every seek of the pipeline that decodes ahead fails.
+    static std::atomic<bool> testFailAheadSeek;
+
 private:
     void Run();
     bool Step(Clip* clip);     // returns true when the job is finished
+    enum class Round { None, Free, Counted };
+    static Round TestRound();  // None: none left for now, give the worker back
 
     Engine* engine_ = nullptr;
     std::vector<std::thread> threads_;
@@ -295,7 +306,9 @@ private:
     void HeapPop();
     void MixRange(int offset, int frames, int64_t dsp);
     void RenderVoice(VoiceSlot& slot, int slotIndex, float* out, int frames, int64_t dsp);
-    void FetchDecoded(const VoiceRT& v, int64_t start, int count, float* dst, int64_t end);
+    /// Copies `count` frames from `start` of a DECODE clip, following the loop; silence for those
+    /// not decoded yet. Returns how many of the first `judged` frames were not.
+    int FetchDecoded(const VoiceRT& v, int64_t start, int count, float* dst, int64_t end, int judged);
     double EffectiveRate(const VoiceRT& v) const;
     /// A fade-out only advances while the voice is rendered; otherwise stop at once.
     bool CanFade(const VoiceRT& v) const { return v.started && !v.paused && !buses_[v.bus].paused; }

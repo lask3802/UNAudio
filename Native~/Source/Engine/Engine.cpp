@@ -622,6 +622,8 @@ int Engine::VoicePlay(una_clip h, const una_play_params* p, una_voice* out) {
     }
     freeVoiceSlots_.pop_front();
     *out = VoiceHandle(slotIndex, c.gen);
+    // Not from the start: have that part decoded first if the decode is not there yet.
+    if (!stream && startFrame > 0) clip->seekHint.store(startFrame, std::memory_order_release);
     return UNA_OK;
 }
 
@@ -655,7 +657,10 @@ int Engine::VoiceSeek(una_voice v, int64_t frame, int64_t at) {
     c.type = CmdType::Seek;
     c.dsp = at;
     c.seek.frame = std::max<int64_t>(0, frame);
-    return PushCmd(c);
+    const int rc = PushCmd(c);
+    // A clip that is still decoding goes there first, also for a seek scheduled for later.
+    if (rc == UNA_OK && slot->clip && !slot->stream) slot->clip->seekHint.store(c.seek.frame, std::memory_order_release);
+    return rc;
 }
 
 int Engine::VoiceVolume(una_voice v, float vol, float ramp, int64_t at) {

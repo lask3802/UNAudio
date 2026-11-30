@@ -103,7 +103,8 @@ Audio thread 每個 callback 都設定 flush-to-zero（SSE FTZ/DAZ、ARM FZ）�
   - **函式庫來源**：dr_mp3／dr_flac 釘在 mackron/dr_libs 的固定 commit。dr_flac 有一個本地 patch，讓 sample size code 7 代表 32 bit。
 - **Pipeline**：來源解碼（planar float）→ downmix 到 ≤ 2 聲道（依 Vorbis / WAV 聲道順序表，FLAC 用 WAV 順序，係數正規化避免削波）→ 重取樣到裝置取樣率。
 - **重取樣**：polyphase windowed-sinc（Kaiser β = 8，cutoff 0.92），升取樣 32 taps，降取樣按比例加長（上限 160）。輸出 frame k 對應輸入 k·M/L 以整數計算，所以 seek 是樣本精準的。放在解碼階段做，mixer 在速率相同時就能走 1:1 fast path。
-- **Clip 儲存**：int16 或 float32 interleaved，一次配置完成。`decodedFrames` 是 atomic，第一段（8192 frame）解完就進入 READY，可以邊解邊播；mixer 遇到還沒解到的位置會播靜音並計入 starved。
+- **Clip 儲存**：int16 或 float32 interleaved，一次配置完成。第一段（8192 frame）解完就進入 READY，可以邊解邊播；mixer 遇到還沒解到的位置會播靜音並計入 starved。
+- **解到哪裡怎麼公告**：`decodedFrames`（atomic）是「從頭連續解到哪」；另有一張每 2048 frame 一個 bit 的表（`aheadBits`），標出因為 voice 被送到後面（seek、從中段開始播）而先解好的整段。一個 frame 一旦被公告為已解就不再被寫，mixer 不必上鎖。循序解用的 pipeline 不 seek；先解用第二個 pipeline，seek 失敗或用平台解碼器時就只循序解。行為與量測見 `Documentation/AssetBundleAudioClips.md` 3.4、4.3。
 - **來源記憶體**：預設在呼叫 `una_clip_load_memory` 時複製一次；`BORROW` 模式不複製，解碼完成時（串流模式則是 clip 釋放時）發 `CLIP_SOURCE_RELEASED`。
 
 ## 7. 串流模式

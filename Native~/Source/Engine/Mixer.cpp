@@ -492,9 +492,10 @@ void Engine::MixRange(int offset, int frames, int64_t dsp) {
     FlushEnded();
 }
 
-void Engine::FetchDecoded(const VoiceRT& v, int64_t start, int count, float* dst, int64_t end) {
+int Engine::FetchDecoded(const VoiceRT& v, int64_t start, int count, float* dst, int64_t end, int judged) {
     const int ch = v.channels;
-    const int64_t decoded = v.clip->decodedFrames.load(std::memory_order_acquire);
+    const Clip& clip = *v.clip;
+    int missing = 0;
     const bool loopValid = v.loop && v.loopStart < v.loopEnd;
     const int64_t loopLen = v.loopEnd - v.loopStart;
     int i = 0;
@@ -510,26 +511,31 @@ void Engine::FetchDecoded(const VoiceRT& v, int64_t start, int count, float* dst
         if (p >= end) {
             if (!loopValid) {
                 std::memset(dst + static_cast<size_t>(i) * ch, 0, static_cast<size_t>(count - i) * ch * sizeof(float));
-                return;
+                return missing;
             }
             p = v.loopStart + (p - end) % loopLen;
             limit = v.loopEnd;
         }
+        // The frames up to `limit`, a stretch at a time: each is decoded, or is not yet (silence).
         const int run = static_cast<int>(std::min<int64_t>(count - i, limit - p));
-        const int have = static_cast<int>(std::max<int64_t>(0, std::min<int64_t>(run, decoded - p)));
-        float* d = dst + static_cast<size_t>(i) * ch;
-        if (have > 0) {
-            const size_t samples = static_cast<size_t>(have) * ch;
-            if (v.sampleFormat == UNA_SAMPLE_FLOAT32) {
-                std::memcpy(d, static_cast<const float*>(v.pcm) + static_cast<size_t>(p) * ch, samples * sizeof(float));
+        for (int done = 0; done < run;) {
+            bool decoded = false;
+            const int n = static_cast<int>(clip.Span(p + done, run - done, decoded));
+            float* d = dst + static_cast<size_t>(i + done) * ch;
+            const size_t samples = static_cast<size_t>(n) * ch;
+            if (!decoded) {
+                std::memset(d, 0, samples * sizeof(float));
+                if (i + done < judged) missing += std::min(n, judged - (i + done));
+            } else if (v.sampleFormat == UNA_SAMPLE_FLOAT32) {
+                std::memcpy(d, static_cast<const float*>(v.pcm) + static_cast<size_t>(p + done) * ch, samples * sizeof(float));
             } else {
-                mix::Int16ToFloat(static_cast<const int16_t*>(v.pcm) + static_cast<size_t>(p) * ch, d, samples);
+                mix::Int16ToFloat(static_cast<const int16_t*>(v.pcm) + static_cast<size_t>(p + done) * ch, d, samples);
             }
+            done += n;
         }
-        if (have < run)
-            std::memset(d + static_cast<size_t>(have) * ch, 0, static_cast<size_t>(run - have) * ch * sizeof(float));
         i += run;
     }
+    return missing;
 }
 
 void Engine::RenderVoice(VoiceSlot& s, int slotIndex, float* out, int n, int64_t dsp) {
@@ -581,7 +587,7 @@ void Engine::RenderVoice(VoiceSlot& s, int slotIndex, float* out, int n, int64_t
             st[0] = v.prev[0];
             if (ch == 2) st[1] = v.prev[1];
         } else if (!v.stream) {
-            FetchDecoded(v, v.pos - 1, 1, st, end);
+            FetchDecoded(v, v.pos - 1, 1, st, end, 0);
         } else {
             st[0] = 0.0f;
             if (ch == 2) st[1] = 0.0f;
@@ -617,10 +623,7 @@ void Engine::RenderVoice(VoiceSlot& s, int slotIndex, float* out, int n, int64_t
                 }
             }
         } else {
-            FetchDecoded(v, v.pos, need, st + ch, end);
-            const int64_t decoded = v.clip->decodedFrames.load(std::memory_order_relaxed);
-            if (decoded < v.total && v.pos + consumed > decoded)
-                starved = v.pos + consumed - std::max(v.pos, decoded);
+            starved = FetchDecoded(v, v.pos, need, st + ch, end, consumed);
         }
 
         const float g0 = v.gain.value, g1 = v.gain.After(chunk);
@@ -653,6 +656,12 @@ void Engine::RenderVoice(VoiceSlot& s, int slotIndex, float* out, int n, int64_t
         v.panRamp.Advance(chunk);
 
         if (starved > 0) {
+            // Tell the decode worker where this voice waits (it gets there first, see Services.cpp).
+            if (!v.stream) {
+                int64_t at = v.pos;
+                if (at >= end && loopValid) at = v.loopStart + (at - end) % (v.loopEnd - v.loopStart);
+                if (at < v.total) v.clip->seekHint.store(at, std::memory_order_release);
+            }
             starvedFrames_.fetch_add(starved, std::memory_order_relaxed);
             if (!v.starving) {
                 v.starving = true;

@@ -19,6 +19,9 @@ namespace una {
 
 class UnityBundle;
 
+/// Unit in which a DECODE clip records what was decoded ahead of the frames decoded in order.
+constexpr int64_t kDecodeBlock = DecodePipeline::kChunk;
+
 struct Clip {
     uint32_t handle = 0;
 
@@ -55,16 +58,45 @@ struct Clip {
     int64_t sourceFrames = 0;           // at sourceRate; lets stream decoders skip counting
 
     // PCM (DECODE mode): interleaved, allocated once, never moved.
+    //
+    // What is decoded is published in two parts, and a frame published as decoded is never
+    // written again (voices read it without a lock):
+    //   decodedFrames  frames decoded from the start of the clip without a gap;
+    //   aheadBits      one bit per kDecodeBlock frames, set for a whole block that was decoded
+    //                  out of order because a voice was sent there (a seek, a start position)
+    //                  before the decode in order got to it. Allocated with the PCM, before
+    //                  READY; aheadBlocks counts the bits set, so a reader skips them at 0.
     void* pcm = nullptr;
     size_t pcmBytes = 0;
     std::atomic<int64_t> decodedFrames{0};
+    std::unique_ptr<std::atomic<uint64_t>[]> aheadBits;
+    int64_t blockCount = 0;             // blocks in totalFrames; immutable once READY
+    std::atomic<int64_t> aheadBlocks{0};
     std::atomic<int64_t> memoryBytes{0};
 
-    // Worker-only decode state
+    /// A frame a voice was sent to, or was found waiting at, that may not be decoded yet;
+    /// -1 when there is none. Written by the control and audio threads, taken by the worker.
+    std::atomic<int64_t> seekHint{-1};
+
+    // Worker-only decode state. `pipeline` decodes in order and never seeks; `aheadPipeline`
+    // (opened on the first hint) is the one sent to where a voice waits.
     std::unique_ptr<DecodePipeline> pipeline;
+    std::unique_ptr<DecodePipeline> aheadPipeline;
+    int64_t headPos = 0;                // frames `pipeline` has produced
+    int64_t headLimit = -1;             // where the first part decoded ahead of `headPos` begins; -1: not looked up
+    int64_t aheadPos = -1;              // frame `aheadPipeline` decodes next (a block start); -1: idle
+    bool aheadOff = false;              // this clip decodes in order only
 
     ~Clip();
     void FreeSource();
+
+    bool AheadBit(int64_t block) const {
+        return (aheadBits[static_cast<size_t>(block >> 6)].load(std::memory_order_acquire) >> (block & 63)) & 1u;
+    }
+    /// Length of the run of frames from `frame` on that are all decoded (`decoded` true) or all
+    /// not decoded yet, at most `max`. DECODE clips from READY on; `frame` in [0, totalFrames),
+    /// `max` > 0. Any thread; what a reader is told is decoded stays so.
+    int64_t Span(int64_t frame, int64_t max, bool& decoded) const;
 };
 
 } // namespace una
