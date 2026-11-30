@@ -104,7 +104,8 @@ void TakeSeekHint(Clip* clip) {
     if (clip->aheadPos == at) return;
     if (!clip->aheadPipeline) {
         auto pipe = std::make_unique<DecodePipeline>();
-        if (pipe->Open(clip->src, clip->srcSize, clip->targetRate, clip->sourceFrames, DecoderChoice::Software) != UNA_OK ||
+        if (DecodeService::testFailAheadOpen.load(std::memory_order_relaxed) ||
+            pipe->Open(clip->src, clip->srcSize, clip->targetRate, clip->sourceFrames, DecoderChoice::Software) != UNA_OK ||
             pipe->TotalFrames() != clip->totalFrames || pipe->StoredChannels() != clip->channels ||
             pipe->StoredRate() != clip->storedRate) {
             StopAhead(clip);
@@ -128,7 +129,7 @@ int64_t DecodeAheadBlock(Clip* clip, float* const* planar) {
     int got = 0;
     while (got < n) {
         float* dst[2] = {planar[0] + got, planar[1] + got};
-        const int r = clip->aheadPipeline->Read(dst, n - got);
+        const int r = DecodeService::testFailAheadRead.load(std::memory_order_relaxed) ? 0 : clip->aheadPipeline->Read(dst, n - got);
         if (r <= 0) {
             StopAhead(clip);   // nothing of this block is published; the decode in order will say what is wrong
             return 0;
@@ -179,6 +180,8 @@ bool NobodyListens(const Clip* clip) {
 std::atomic<int64_t> DecodeService::testRounds{-1};
 std::atomic<int64_t> DecodeService::testRoundsDone{0};
 std::atomic<bool> DecodeService::testFailAheadSeek{false};
+std::atomic<bool> DecodeService::testFailAheadOpen{false};
+std::atomic<bool> DecodeService::testFailAheadRead{false};
 
 // ── DecodeService ──────────────────────────────────────────────
 

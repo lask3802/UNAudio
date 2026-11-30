@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <memory>
@@ -316,6 +317,144 @@ TEST(DecodeAhead, PartsDecodedAheadAreReadThroughWhenNoPipelineCanContinueBehind
     una::DecodeService::testFailAheadSeek.store(false);
     ASSERT_EQ(state, UNA_CLIP_LOADED);
     out = RenderWhole(e, c);
+    for (int i = 0; i < total; ++i) ASSERT_FLOAT_EQ(L(out, i), Ramp(i, 0)) << i;
+    una_clip_release(c);
+}
+
+namespace {
+struct FailAhead {
+    explicit FailAhead(std::atomic<bool>& flag) : flag_(flag) { flag_.store(true); }
+    ~FailAhead() { flag_.store(false); }
+    std::atomic<bool>& flag_;
+};
+}  // namespace
+
+// The second pipeline cannot be opened (here the test says so): as with a source that cannot
+// seek, the voice sent ahead waits for the decode in order and the clip comes out whole.
+TEST(DecodeAhead, AClipWhoseSecondPipelineCannotBeOpenedIsDecodedInOrder) {
+    FailAhead fail(una::DecodeService::testFailAheadOpen);
+    DecodeGate gate;
+    ManualEngine e;
+    const int total = 600000;
+    una_clip c = LoadClip(MakeWavFloat(48000, 2, total, Ramp));
+    ASSERT_EQ(WaitClip(c, UNA_CLIP_READY), UNA_CLIP_READY);
+    const int64_t starved = Starved();
+    const una_voice v = Play(c, total / 2);
+    ASSERT_TRUE(gate.Rounds(4));
+    std::vector<float> out;
+    e.Render(256, &out);
+    EXPECT_EQ(L(out, 100), 0.0f);
+    EXPECT_EQ(Starved(), starved + 256);
+    EXPECT_EQ(Info(c).decoded_frames, kFirstSlice + 4 * kBlock);
+    una_voice_stop(v, 0, 0);
+    e.Render(256);
+    gate.Open();
+    ASSERT_EQ(WaitClip(c, UNA_CLIP_LOADED), UNA_CLIP_LOADED);
+    out = RenderWhole(e, c);
+    for (int i = 0; i < total; ++i) ASSERT_FLOAT_EQ(L(out, i), Ramp(i, 0)) << i;
+    una_clip_release(c);
+}
+
+// A read of the second pipeline fails in the middle of a part. The block it was decoding is
+// not handed to voices, what was decoded ahead before it stays, nothing more is decoded
+// ahead, and the decode in order makes the clip whole.
+TEST(DecodeAhead, AReadThatFailsAheadLeavesTheRestToTheDecodeInOrder) {
+    DecodeGate gate;
+    ManualEngine e;
+    const int total = 600000, target = 300000;
+    const int partStart = (target - 4) / kBlock * kBlock;   // the block the target (and its history) is in
+    una_clip c = LoadClip(MakeWavFloat(48000, 2, total, Ramp));
+    ASSERT_EQ(WaitClip(c, UNA_CLIP_READY), UNA_CLIP_READY);
+    const una_voice v = Play(c, target);
+    ASSERT_TRUE(gate.Rounds(2));   // two blocks ahead
+    {
+        FailAhead fail(una::DecodeService::testFailAheadRead);
+        ASSERT_TRUE(gate.Rounds(1));   // the third is read and not published
+    }
+    ASSERT_TRUE(gate.Rounds(2));   // in order only from here on, though reads work again
+    EXPECT_EQ(Info(c).decoded_frames, kFirstSlice + 5 * kBlock);
+    const int have = partStart + 2 * kBlock - target;   // frames from the target on that were decoded ahead
+    std::vector<float> out;
+    e.Render(have / 256 * 256 + 512, &out);
+    for (int i = 0; i < have - 256; ++i) ASSERT_FLOAT_EQ(L(out, i), Ramp(target + i, 0)) << i;
+    EXPECT_EQ(L(out, have + 300), 0.0f);
+    ASSERT_TRUE(gate.Rounds(3));   // the mixer said where the voice waits; nobody decodes there
+    out.clear();
+    e.Render(256, &out);
+    EXPECT_EQ(L(out, 100), 0.0f);
+    EXPECT_EQ(Info(c).decoded_frames, kFirstSlice + 8 * kBlock);
+    una_voice_stop(v, 0, 0);
+    e.Render(256);
+    gate.Open();
+    ASSERT_EQ(WaitClip(c, UNA_CLIP_LOADED), UNA_CLIP_LOADED);
+    out = RenderWhole(e, c);
+    for (int i = 0; i < total; ++i) ASSERT_FLOAT_EQ(L(out, i), Ramp(i, 0)) << i;
+    una_clip_release(c);
+}
+
+// The second pipeline runs into a part it decoded earlier and cannot seek to behind it:
+// decoding ahead ends there, both parts stay, and the decode in order does the rest.
+TEST(DecodeAhead, ASeekThatFailsBehindAnEarlierPartEndsDecodingAhead) {
+    DecodeGate gate;
+    ManualEngine e;
+    const int total = 600000, first = 150 * kBlock + 100, second = 148 * kBlock + 100;
+    una_clip c = LoadClip(MakeWavFloat(48000, 2, total, Ramp));
+    ASSERT_EQ(WaitClip(c, UNA_CLIP_READY), UNA_CLIP_READY);
+    const una_voice a = Play(c, first);
+    ASSERT_TRUE(gate.Rounds(3));   // blocks 150 to 152
+    const una_voice b = Play(c, second);
+    ASSERT_TRUE(gate.Rounds(1));   // block 148
+    {
+        FailAhead fail(una::DecodeService::testFailAheadSeek);
+        ASSERT_TRUE(gate.Rounds(1));   // block 149, then the seek to block 153 fails
+    }
+    ASSERT_TRUE(gate.Rounds(2));
+    EXPECT_EQ(Info(c).decoded_frames, kFirstSlice + 7 * kBlock);
+    const int64_t starved = Starved();
+    std::vector<float> out;
+    e.Render(512, &out);   // both are heard: a + b, frame by frame
+    for (int i = 0; i < 512; ++i) ASSERT_FLOAT_EQ(L(out, i), Ramp(first + i, 0) + Ramp(second + i, 0)) << i;
+    EXPECT_EQ(Starved(), starved);
+    una_voice_stop(a, 0, 0);
+    una_voice_stop(b, 0, 0);
+    e.Render(256);
+    const una_voice behind = Play(c, 153 * kBlock + 100);   // not decoded ahead any more
+    ASSERT_TRUE(gate.Rounds(2));
+    out.clear();
+    e.Render(256, &out);
+    EXPECT_EQ(L(out, 100), 0.0f);
+    una_voice_stop(behind, 0, 0);
+    e.Render(256);
+    gate.Open();
+    ASSERT_EQ(WaitClip(c, UNA_CLIP_LOADED), UNA_CLIP_LOADED);
+    out = RenderWhole(e, c);
+    for (int i = 0; i < total; ++i) ASSERT_FLOAT_EQ(L(out, i), Ramp(i, 0)) << i;
+    una_clip_release(c);
+}
+
+// The decode in order comes to a part decoded ahead while the second pipeline is idle (it
+// went on to the end of the clip), and the seek that would let that pipeline go on behind
+// the part fails: the decode in order reads through the part without writing it again.
+TEST(DecodeAhead, ASeekThatFailsWhereTheDecodeInOrderMeetsAPartIsReadThrough) {
+    DecodeGate gate;
+    ManualEngine e;
+    const int total = 600000;
+    una_clip c = LoadClip(MakeWavFloat(48000, 2, total, Ramp));
+    ASSERT_EQ(WaitClip(c, UNA_CLIP_READY), UNA_CLIP_READY);
+    const una_voice a = Play(c, 100 * kBlock + 100);
+    ASSERT_TRUE(gate.Rounds(3));   // blocks 100 to 102
+    const una_voice b = Play(c, total - 3 * kBlock);
+    ASSERT_TRUE(gate.Rounds(6));   // the last four blocks of the clip: the second pipeline is idle
+    EXPECT_EQ(Info(c).state, UNA_CLIP_READY);
+    una_voice_stop(a, 0, 0);
+    una_voice_stop(b, 0, 0);
+    e.Render(256);
+    {
+        FailAhead fail(una::DecodeService::testFailAheadSeek);
+        gate.Open();
+        ASSERT_EQ(WaitClip(c, UNA_CLIP_LOADED), UNA_CLIP_LOADED);
+    }
+    std::vector<float> out = RenderWhole(e, c);
     for (int i = 0; i < total; ++i) ASSERT_FLOAT_EQ(L(out, i), Ramp(i, 0)) << i;
     una_clip_release(c);
 }
