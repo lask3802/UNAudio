@@ -336,6 +336,11 @@ namespace UNAudio
         // ── Lifetime ─────────────────────────────────────────────────
 
         /// <summary>Releases the clip. Playing voices finish normally; the data is freed after them.</summary>
+        /// <remarks>
+        /// A Decode clip that is still decoding in the background is decoded to its end only while a voice
+        /// that was not stopped plays it. Otherwise decoding ends: at once when no voice plays the clip,
+        /// else once the frames a fading voice can still reach are decoded.
+        /// </remarks>
         public void Dispose()
         {
             if (m_Released) return;

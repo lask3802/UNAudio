@@ -30,25 +30,6 @@ float L(const std::vector<float>& out, int frame) { return out[size_t(frame) * 2
 constexpr int kFirstSlice = 8192;   // decoded before READY
 constexpr int kBlock = 2048;
 
-// From its construction on, the workers decode nothing more of a clip that is READY except
-// the rounds a test hands out. One clip at a time may be decoding while it is used.
-struct DecodeGate {
-    DecodeGate() { una::DecodeService::testRounds.store(0); }
-    ~DecodeGate() { Open(); }
-    void Open() { una::DecodeService::testRounds.store(-1); }
-    // Hands out `n` rounds and waits until they have been decoded.
-    bool Rounds(int n) {
-        const int64_t before = una::DecodeService::testRoundsDone.load();
-        una::DecodeService::testRounds.store(n);
-        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-        while (una::DecodeService::testRoundsDone.load() < before + n) {
-            if (std::chrono::steady_clock::now() > until) return false;
-            std::this_thread::sleep_for(std::chrono::microseconds(200));
-        }
-        return true;
-    }
-};
-
 una_clip_info Info(una_clip c) {
     una_clip_info info{};
     una_clip_get_info(c, &info);

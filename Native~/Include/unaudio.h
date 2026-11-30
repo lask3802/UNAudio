@@ -235,7 +235,13 @@ UNA_API int32_t  una_clip_load_memory(const void* data, int64_t size,
 UNA_API int32_t  una_clip_load_file(const char* utf8_path,
                                     const una_clip_params* params,
                                     una_clip* out_clip);
-/* Drops the caller's reference. Playing voices keep the data alive. */
+/* Drops the caller's reference. Playing voices keep the data alive.
+ * A DECODE clip that is still decoding is decoded to its end only while a
+ * voice that was not told to stop plays it. Otherwise the decode ends: at
+ * once when no voice holds the clip, else as soon as the frames the voices
+ * that were told to stop can still read (a fade-out) are decoded. A voice
+ * sent somewhere else after it was told to stop (a seek, a new loop region)
+ * gets silence for what was not decoded. */
 UNA_API int32_t  una_clip_release(una_clip clip);
 UNA_API int32_t  una_clip_get_info(una_clip clip, una_clip_info* out);
 UNA_API int32_t  una_clip_set_priority(una_clip clip, int32_t priority);

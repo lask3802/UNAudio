@@ -1,5 +1,7 @@
 #include "TestUtil.h"
 
+#include "Engine/Engine.h"
+
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -115,6 +117,23 @@ int64_t ManualEngine::MixFrame() const {
     una_clock c{};
     una_get_clock(&c);
     return c.mix_frame;
+}
+
+DecodeGate::DecodeGate() { una::DecodeService::testRounds.store(0); }
+DecodeGate::~DecodeGate() { Open(); }
+void DecodeGate::Open() { una::DecodeService::testRounds.store(-1); }
+void DecodeGate::Allow(int64_t n) { una::DecodeService::testRounds.store(n); }
+int64_t DecodeGate::Done() { return una::DecodeService::testRoundsDone.load(); }
+
+bool DecodeGate::Rounds(int n) {
+    const int64_t before = Done();
+    Allow(n);
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (Done() < before + n) {
+        if (std::chrono::steady_clock::now() > until) return false;
+        std::this_thread::sleep_for(std::chrono::microseconds(200));
+    }
+    return true;
 }
 
 una_clip LoadClip(const std::vector<uint8_t>& data, int mode, int format, int flags) {

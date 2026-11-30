@@ -143,6 +143,10 @@ struct VoiceSlot {
     // control thread (under Engine::mutex_)
     uint16_t gen = 0;
     bool allocated = false;
+    bool stopRequested = false;   // a Stop (or StopAll) was queued for it: no longer one of clip->listeners
+    bool loop = false;            // loop settings as last queued (the mixer has its own copy)
+    int64_t loopStart = 0, loopEnd = 0;
+    int64_t lateFrames = 0;       // UNA_PLAY_CATCH_UP: dsp frames its start time was in the past when queued
     Clip* clip = nullptr;
     std::shared_ptr<Stream> stream;
     // shared
@@ -285,6 +289,9 @@ private:
     void ReclaimVoices();
     void CollectClips();
     void ReleaseClipRef(Clip* c);
+    /// A Stop was queued for the voice (at dsp frame `at`, <= 0 at once, fading over
+    /// `fadeFrames`): its clip is told what the voice can still read, see Clip::listeners.
+    void NoteStopping(VoiceSlot& slot, int64_t at, int fadeFrames);
     int FramesFromSeconds(float s) const;
 
     // audio helpers

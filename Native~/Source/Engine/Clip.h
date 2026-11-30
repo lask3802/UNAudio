@@ -30,7 +30,14 @@ struct Clip {
     std::atomic<int> state{0};          // una_clip_state
     std::atomic<int> error{0};
     std::atomic<int> priority{0};
-    std::atomic<bool> cancel{false};
+
+    // What is left to decode once the owner released the clip (DECODE mode). Written by the
+    // control thread under the engine mutex, read by the worker.
+    //   listeners  voices playing it that were not told to stop: one of them needs the whole clip;
+    //   stopLo/Hi  the frames [stopLo, stopHi) the voices that were told to stop can still read.
+    std::atomic<int> listeners{0};
+    std::atomic<int64_t> stopLo{INT64_MAX};
+    std::atomic<int64_t> stopHi{0};
 
     // Load request (immutable after creation)
     int requestedMode = 0;              // una_load_mode as asked for

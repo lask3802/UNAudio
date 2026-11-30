@@ -152,6 +152,28 @@ int64_t DecodeAheadBlock(Clip* clip, float* const* planar) {
     return n;
 }
 
+// All of [lo, hi) is decoded.
+bool Covered(const Clip* clip, int64_t lo, int64_t hi) {
+    hi = std::min(hi, clip->totalFrames);
+    while (lo < hi) {
+        bool decoded = false;
+        const int64_t n = clip->Span(lo, hi - lo, decoded);
+        if (!decoded) return false;
+        lo += n;
+    }
+    return true;
+}
+
+// The owner released the clip, and nobody will hear what is not decoded yet: no voice holds
+// it, or the voices that do were all told to stop and what they can still read is there.
+// A voice that plays on (Play, then release) keeps the decode going to the end.
+bool NobodyListens(const Clip* clip) {
+    if (!clip->released.load(std::memory_order_acquire)) return false;
+    if (clip->refs.load(std::memory_order_acquire) <= 1) return true;
+    if (clip->listeners.load(std::memory_order_acquire) > 0 || !clip->pcm) return false;
+    return Covered(clip, clip->stopLo.load(std::memory_order_acquire), clip->stopHi.load(std::memory_order_acquire));
+}
+
 } // namespace
 
 std::atomic<int64_t> DecodeService::testRounds{-1};
@@ -252,12 +274,30 @@ bool DecodeService::Step(Clip* clip) {
         return true;
     };
 
-    // Owner released and no voice holds it: nobody can observe the result.
-    if (clip->released.load(std::memory_order_acquire) && clip->refs.load(std::memory_order_acquire) <= 1) {
+    // The compressed data is not read any more: give it back.
+    auto releaseSource = [&] {
+        if (clip->borrowed) {
+            clip->src = nullptr;
+            clip->srcSize = 0;
+            engine_->PostWorkerEvent(UNA_EVENT_CLIP_SOURCE_RELEASED, clip->handle, 0);
+        } else if (!clip->owned.empty()) {
+            const int64_t freed = static_cast<int64_t>(clip->owned.size());
+            clip->FreeSource();
+            engine_->AddClipMemory(-freed);
+            clip->memoryBytes.fetch_sub(freed, std::memory_order_relaxed);
+        }
+    };
+    // Released, and nobody will hear the rest: the decode ends here. Voices that are fading out
+    // keep the clip (and the PCM, allocated whole) until they end; the clip stays READY.
+    auto drop = [&] {
+        const bool held = clip->refs.load(std::memory_order_acquire) > 1;
         clip->pipeline.reset();
         clip->aheadPipeline.reset();
+        if (held && clip->pcm) releaseSource();
         return true;
-    }
+    };
+
+    if (NobodyListens(clip)) return drop();
 
     const int st = clip->state.load(std::memory_order_acquire);
     if (st == UNA_CLIP_LOADED || st == UNA_CLIP_FAILED) return true;
@@ -382,6 +422,7 @@ bool DecodeService::Step(Clip* clip) {
         ~CountedRound() { Close(); }
     } counted;
     while (head < total && budget > 0) {
+        if (NobodyListens(clip)) return drop();   // every round: at most a block and a chunk late
         if (st != UNA_CLIP_LOADING) {
             counted.Close();
             const Round round = TestRound();
@@ -454,16 +495,7 @@ bool DecodeService::Step(Clip* clip) {
     if (head >= total) {
         clip->pipeline.reset();
         clip->aheadPipeline.reset();
-        if (clip->borrowed) {
-            clip->src = nullptr;
-            clip->srcSize = 0;
-            engine_->PostWorkerEvent(UNA_EVENT_CLIP_SOURCE_RELEASED, clip->handle, 0);
-        } else if (!clip->owned.empty()) {
-            const int64_t freed = static_cast<int64_t>(clip->owned.size());
-            clip->FreeSource();
-            engine_->AddClipMemory(-freed);
-            clip->memoryBytes.fetch_sub(freed, std::memory_order_relaxed);
-        }
+        releaseSource();
         clip->state.store(UNA_CLIP_LOADED, std::memory_order_release);
         engine_->PostWorkerEvent(UNA_EVENT_CLIP_LOADED, clip->handle, 0);
         return true;

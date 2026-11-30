@@ -35,6 +35,23 @@ private:
     int rc_;
 };
 
+/// From its construction on, the decode workers decode nothing more of a clip that is READY
+/// except the rounds a test hands out (a round: a chunk of 2048 frames in order, and a block
+/// of 2048 where a voice was sent ahead, if one was). One clip at a time may be decoding
+/// while it is used. See DecodeService::testRounds.
+struct DecodeGate {
+    DecodeGate();
+    ~DecodeGate();
+    /// No limit again.
+    void Open();
+    /// Hands out `n` rounds and waits until they have been decoded; false after 10 s.
+    bool Rounds(int n);
+    /// Hands out `n` rounds without waiting (a large n: no limit, but counted).
+    void Allow(int64_t n);
+    /// Rounds decoded so far, of those handed out.
+    static int64_t Done();
+};
+
 una_clip LoadClip(const std::vector<uint8_t>& data, int mode = UNA_LOAD_DECODE,
                   int format = UNA_SAMPLE_FLOAT32, int flags = 0);
 /// Polls until the clip reaches `state` (or FAILED). Returns final state.
