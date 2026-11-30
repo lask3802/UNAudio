@@ -15,7 +15,7 @@ AudioClip 照 Unity 原本的匯入設定打包，UNAudio 的 C++ 層自己從 b
 - **實機**：檢查 App 在 Pixel 7a 上跑完兩次、在 iPhone 11 上跑完九次（5.3、7.1）。**手機上只跑了這個 App**：單元測試、benchmark 工具、壞檔測試、平台解碼器、快速切換的壓力測試都沒有在手機上跑（第 2 節的表逐項列出）。
 - **實機帶出的兩個發現**（第 7 節）：iPhone 11 上 Decode 模式在背景把整首歌解完特別慢，原因是 decode thread 的優先權太低、被排到效率核心，**已修正**（改後快 3.3 到 3.9 倍，比 Unity 自己的阻塞式解碼快）；iPhone 11 上全新安裝後的啟動有時不產生結果（17 次裡 3 次），**原因還不知道**。
 - **編譯設定檢查過了**（第 9 節）：能在這裡建置的每個目標都是 `-O3`、有 `NDEBUG`、SIMD 路徑都開著；LTO 與 AVX2 量過，沒有好處，所以沒開。Windows 這一版沒有建置。
-- **Decode 與 Stream 由呼叫端每次載入時選**，預設是 Decode，和 Unity 的 Load Type 無關（第 3 節）。快速切換播放目標在桌機與 Mac 上沒有錯誤、沒有殘留，淡出中的舊聲音沒有缺資料（用的是不出聲的 Null 裝置，量不到真實輸出的 xrun；手機上沒有跑）；但 Decode 模式下「淡出舊的同時載入新的」會讓好幾首歌的整份 PCM 同時存在（第 4 節）。
+- **Decode 與 Stream 由呼叫端每次載入時選**，預設是 Decode，和 Unity 的 Load Type 無關（第 3 節）。也可以選 `Auto`，讓引擎依解碼後的大小二選一（3.5）。快速切換播放目標在桌機與 Mac 上沒有錯誤、沒有殘留，淡出中的舊聲音沒有缺資料（用的是不出聲的 Null 裝置，量不到真實輸出的 xrun；手機上沒有跑）；但 Decode 模式下「淡出舊的同時載入新的」會讓好幾首歌的整份 PCM 同時存在（第 4 節）。
 
 ## 2. 什麼在哪裡跑過
 
@@ -31,20 +31,20 @@ AudioClip 照 Unity 原本的匯入設定打包，UNAudio 的 C++ 層自己從 b
 | Android armeabi-v7a | — | ❌ 只編譯 | ❌ | ❌ | ❌ | ❌ | `1462fd4` | 2026-11-27 | `logs/android_build/symbols.txt` |
 | Windows | — | ❌ 這一版沒有編譯 | ❌ | ❌ | ❌ | ❌ | — | — | 無 |
 
-函式庫在 `1462fd4` 之後只改過一處：`83aafc0` 把 Apple 平台 decode thread 的優先權調高（7.1），改的那幾行在只有 Apple 平台會編譯的分支裡，所以其他平台在 `1462fd4` 量的結果沒有重量。這張表說的是**這一版**（API v4，加入這個功能之後）。Windows、iOS 模擬器等平台在上一版（API v3）有編譯與測試的紀錄，寫在 [平台相容性](PlatformCompatibility.md) 的總表；那些紀錄不包含這個功能。
+函式庫在 `1462fd4` 之後改過兩次：`83aafc0` 把 Apple 平台 decode thread 的優先權調高（7.1，只在 Apple 平台會編譯的分支裡）；`fc16bb8` 加了 Auto 模式（3.5，每個平台都會編譯到，但用 Decode 或 Stream 載入的 clip 走的路和以前一樣）。表裡標 `1462fd4` 的量測是改之前的函式庫量的，沒有重量的都照原樣標著。這張表說的是**這一版**（API v4，加入這個功能之後）。Windows、iOS 模擬器等平台在上一版（API v3）有編譯與測試的紀錄，寫在 [平台相容性](PlatformCompatibility.md) 的總表；那些紀錄不包含這個功能。
 
 gate player 是 `Native~/Measurements/scripts/unity/DeviceGate.cs` 建出來的檢查 App：把 bundle 經 `UnityWebRequestAssetBundle` 與 Unity 的快取載入、由 native 讀出 AudioClip、和 `AudioClip.GetData` 比對，再經裝置真實的輸出載入並播放七種素材各 5 次。它的結果怎麼判讀見 `Native~/Measurements/scripts/unity/README.md`；結果檔沒有單一的通過／失敗行，腳本的 exit 0 只代表跑到結尾。
 
 ### 2.1 自動化測試的結果
 
-> 出處：gtest 在 Linux 的三個 log（`logs/linux/tests_release.log`、`tests_asan_ubsan.log`、`tests_tsan.log`）是 commit `f979fbd`、2026-11-30；`logs/macos_m1/tests_release.log` 是 commit `83aafc0`、2026-11-30；`logs/macos_m1/tests_asan_ubsan.log` 與 `logs/waydroid/tests_release.log` 仍是 commit `1462fd4`、2026-11-27，沒有重跑。EditMode：`logs/linux/editmode.txt`（`1462fd4`）。
+> 出處：gtest 在 Linux 的三個 log（`logs/linux/tests_release.log`、`tests_asan_ubsan.log`、`tests_tsan.log`）是 commit `f979fbd`、2026-11-30；`logs/macos_m1/tests_release.log` 是 commit `83aafc0`、2026-11-30；`logs/macos_m1/tests_asan_ubsan.log` 與 `logs/waydroid/tests_release.log` 仍是 commit `1462fd4`、2026-11-27，沒有重跑。EditMode：`logs/linux/editmode.txt`（`fc16bb8`，2026-11-30）。
 
-- **Native（`Native~/Tests`，130 個 gtest；`83aafc0` 加了一個讀回 thread 優先權的測試，在那之前是 129 個）**
-  - 實際跑過的：Linux x64 的 Release、ASan + UBSan、TSan 各 130/130，sanitizer 沒有報告；macOS arm64（M1）Release 130/130。還停在 129 個那一版（`1462fd4`）沒有重跑的：M1 上 clang 的 ASan + UBSan（129/129）、Waydroid x86_64（Android 13，129/129）。
+- **Native（`Native~/Tests`，136 個 gtest；`1462fd4` 那一版是 129 個，之後 `83aafc0` 加了 1 個讀回 thread 優先權的測試、`fc16bb8` 加了 6 個 Auto 模式的測試）**
+  - 實際跑過的：Linux x64 的 Release、ASan + UBSan、TSan 各 130/130，sanitizer 沒有報告；macOS arm64（M1）Release 130/130。`fc16bb8` 的 136 個在 Linux 的三種建置與 M1 的 Release 上也都跑過、全過，那一次沒有存 log。還停在 129 個那一版（`1462fd4`）沒有重跑的：M1 上 clang 的 ASan + UBSan（129/129）、Waydroid x86_64（Android 13，129/129）。
   - TSan 那一次是第二次跑的結果。第一次有一個測試失敗：`Stress.ConcurrentControlWithRealtimeMixer` 斷言一次 callback 的混音時間不超過一個 buffer 的長度，量到 1.002 倍。那時桌機上有別的工作在跑（load average 約 19）；單獨重跑這個測試 5 次，2 次失敗、3 次通過，整套重跑通過。這個斷言在忙碌的機器上會隨機失敗，和這一輪的修改無關（修改不在 Linux 會編譯的分支裡），沒有處理。
   - gtest 在這一版**沒有**跑的：Windows（沒有編譯）、iOS（只編譯函式庫）、Android 實機與 arm 的 ABI（只編譯函式庫）。兩支手機上跑的是 gate player，不是 gtest。其中 36 個是這一版新增的（AssetBundle 讀取、FSB5 解碼並對照 Unity 的 `AudioClip.GetData`、損毀與惡意的 bundle 與 Ogg 檔、平台解碼器對齊），所以它們在那些平台上從來沒跑過。
-- **Unity（`Tests/Editor`，37 個 EditMode 測試）**
-  - 其中 5 個是這一版新增的（建一個含 Vorbis / ADPCM / PCM AudioClip 的 bundle，驗證兩條 native 讀取路徑、與 `AudioClip.GetData` 比對、確認 Unity 沒有建立 AudioClip、讀不了時的錯誤說明）。**這 5 個只在 Linux 的 Unity 6000.3.21f1 Editor 跑過**（37/37，`Native~/Measurements/logs/linux/editmode.txt`）；AudioClip 這條路另外只在 Linux Standalone Player 跑過（效能對照在 5.1；Unity 快取 → native 讀取的檢查見 `logs/linux/gate_linux_player.txt`），EditMode 測試沒有在 Windows、macOS、Android、iOS 上跑過。Android 與 iOS 另由一個檢查 App（`Native~/Measurements/scripts/unity/DeviceGate.cs`）在 Pixel 7a 上跑過一次、iPhone 11 上跑過三次：28 個 clip 全部經 native 載入、frame 數與 Unity 相同、4 個逐 sample 比對，每次執行經手機的輸出裝置載入 35 次沒有 xrun（`logs/pixel7a/gate.txt`、`logs/iphone11/gate.txt`、`gate_2_second_start.txt`、`gate_3.txt`；數字在 5.3）。
+- **Unity（`Tests/Editor`，38 個 EditMode 測試）**
+  - 其中 6 個是這一版新增的（最後一個是 `fc16bb8` 加的 Auto 模式測試），前 5 個（建一個含 Vorbis / ADPCM / PCM AudioClip 的 bundle，驗證兩條 native 讀取路徑、與 `AudioClip.GetData` 比對、確認 Unity 沒有建立 AudioClip、讀不了時的錯誤說明）。**這 6 個只在 Linux 的 Unity 6000.3.21f1 Editor 跑過**（38/38，`Native~/Measurements/logs/linux/editmode.txt`）；AudioClip 這條路另外只在 Linux Standalone Player 跑過（效能對照在 5.1；Unity 快取 → native 讀取的檢查見 `logs/linux/gate_linux_player.txt`），EditMode 測試沒有在 Windows、macOS、Android、iOS 上跑過。Android 與 iOS 另由一個檢查 App（`Native~/Measurements/scripts/unity/DeviceGate.cs`）在 Pixel 7a 上跑過一次、iPhone 11 上跑過三次：28 個 clip 全部經 native 載入、frame 數與 Unity 相同、4 個逐 sample 比對，每次執行經手機的輸出裝置載入 35 次沒有 xrun（`logs/pixel7a/gate.txt`、`logs/iphone11/gate.txt`、`gate_2_second_start.txt`、`gate_3.txt`；數字在 5.3）。
 - **gate 腳本的自我測試**：48 個情境全過；53 個各拿掉一項檢查的腳本副本，每一個都至少讓一個情境失敗。Linux 與 macOS 各跑一次（`logs/linux/gate_selftest.txt`、`logs/macos_m1/gate_selftest.txt`，腳本 commit `fc4f50a`，2026-11-30）。這驗的是腳本怎麼處理工具的回應，用的是假的 adb、devicectl 等工具，不是手機。
 
 每個 log 是什麼、由哪支腳本產生，見附錄 A；文件裡每個數字對到 log 的哪一部分，見附錄 B。
@@ -80,13 +80,13 @@ UNAudioClip preview = file.LoadClip("song", new UNAudioLoadOptions { mode = UNAu
 
 | `UNAudioLoadOptions` 欄位 | 預設 | 作用 |
 |---|---|---|
-| `mode` | `Decode` | `Decode` 或 `Stream`。沒有 Auto，也不會依長度或 Unity 的 Load Type 自動選 |
-| `sampleFormat` | `Int16` | Decode 模式存 PCM 的格式（`Float32` 記憶體加倍） |
+| `mode` | `Decode` | `Decode`、`Stream` 或 `Auto`（由引擎依大小二選一，3.5）。不指定就是 Decode；不會依 Unity 的 Load Type 選 |
+| `sampleFormat` | `Int16` | 整首解碼時存 PCM 的格式（`Float32` 記憶體加倍）；`Auto` 也用它來算解碼後的大小 |
 | `borrow` | false | 不複製來源記憶體。只對「從記憶體載入」有作用；從 bundle 或檔案路徑載入時資料由 native 自己讀，這個欄位沒有作用（`Engine.cpp:370-375`） |
 | `keepSourceRate` | false | false 時在解碼階段重取樣到裝置取樣率；true 時保留原取樣率，由 mixer 即時重取樣 |
 | `priority` | 0 | 數字大的先解。載入後可用 `clip.Priority` 再改 |
 
-- **預設值在哪裡決定**：`UNAudioLoadOptions.Default` 是全零的結構，也就是 Decode、Int16、複製來源、重取樣到裝置取樣率（`Runtime/Scripts/UNAudioClip.cs:15-36`）。`UNAudioAssetBundles.LoadClip` 在沒給 options 時用它（`Runtime/Scripts/UNAudioAssetBundles.cs:104-107`）；`UNAudioBundle.LoadClip` 的參數預設也是它（`Runtime/Scripts/UNAudioBundle.cs:133`、`:140`）。native 端只接受這兩個值，其餘回 `InvalidArgument`（`Engine.cpp:358`）。
+- **預設值在哪裡決定**：`UNAudioLoadOptions.Default` 是全零的結構，也就是 Decode、Int16、複製來源、重取樣到裝置取樣率（`Runtime/Scripts/UNAudioClip.cs:15-36`）。`UNAudioAssetBundles.LoadClip` 在沒給 options 時用它（`Runtime/Scripts/UNAudioAssetBundles.cs:104-107`）；`UNAudioBundle.LoadClip` 的參數預設也是它（`Runtime/Scripts/UNAudioBundle.cs:133`、`:140`）。native 端只接受 Decode、Stream、Auto 三個值，其餘回 `InvalidArgument`。
 - **狀態**：`Loading` → `Ready`（可以播）→ `Loaded`（整首解完，或 Stream 準備好）。`clip.WhenReady`、`clip.WhenLoaded` 是對應的 Task（`UNAudioClip.cs:275`、`:278`）。Ready 之前呼叫 `Play` 會得到 `NotReady`（`Engine.cpp:547`）。
 - **Seek**：`voice.Seek(seconds)` 或 `voice.SeekFrame(frame)`（`Runtime/Scripts/UNAudioVoice.cs:181-190`）。
 - **釋放**：`clip.Dispose()` 立刻返回；還在播的 voice 會把 clip 留到播完（`UNAudioClip.cs:336`、`Engine.cpp:409-439`）。
@@ -95,16 +95,16 @@ UNAudioClip preview = file.LoadClip("song", new UNAudioLoadOptions { mode = UNAu
 
 **可以，每一次載入用 `mode` 選。** 同一份資料也可以各載一次（一個 Decode、一個 Stream）。
 
-現在做不到、要知道的四件事：
+要知道的四件事：
 
 1. **載入之後不能換模式。** 要換就再載一次。
 2. **Decode 沒有「先不要解完」「只解到某處」。** 一載入就會解到完。`Dispose()` 之後，只要沒有 voice 還掛著這個 clip，解碼工作在下一個分段的邊界被丟掉（最多再解 48000 frames）；有 voice 掛著就會繼續解到完，包括正在播的、淡出中的，以及已經停掉但還沒被下一次 `Update` 收回的（`Services.cpp:125-128`、`Engine.cpp:603`、`:511-524`）。程式裡有一個沒有被使用的取消旗標（`Native~/Source/Engine/Clip.h:30`）。記憶體和「還在不在解」無關：整份 PCM 在解碼開始時就一次配置（`Services.cpp:208-212`），clip 被 voice 留著的期間都佔著。
 3. **seek 不會改變解碼的順序。** Decode 模式一律從頭解到尾（3.4）。
-4. **沒有依長度自動選模式。** 忘了指定就是 Decode，一首 120 秒的歌是約 23 MB。
+4. **不指定模式就是 Decode**，一首 120 秒的歌是約 23 MB。要引擎依大小替你選，用 `Auto`（3.5）；預設值沒有改，理由在 3.5。
 
-這四件事是現況的描述，這一輪沒有改程式。如果要補，可以做的方向有三個，都沒有實作，要不要做是 API 設計的決定：
+上一版列了三個可以補的方向，使用者決定都做（A250）。做了哪些：
 
-- **`Auto` 模式**：依解碼後的大小自動選 Decode 或 Stream（例如超過某個秒數就 Stream），補第 4 點。預設值改不改會影響現有呼叫端，要另外決定。
+- **`Auto` 模式**：已實作，見 3.5。
 - **seek 到還沒解到的位置時先解那裡**：讓解碼工作從 seek 目標接著解、之後再回頭補前面，消掉 3.4 的靜音。要改解碼工作與 mixer 判斷「這一段解了沒」的方式（現在只有一個「解到第幾個 frame」的數字）。
 - **可取消的解碼**：`Dispose()` 時不等 voice 就停掉解碼。省的是 CPU，不是記憶體（PCM 已經配置，淡出中的 voice 還要讀它）；淡出時要省記憶體，現在的做法是用 Stream（4.2）。
 
@@ -117,6 +117,66 @@ UNAudioClip preview = file.LoadClip("song", new UNAudioLoadOptions { mode = UNAu
 - **Stream**：stream 執行緒在壓縮資料裡 seek 再重新填滿緩衝，期間 voice 輸出靜音；量到的是一到兩個裝置週期（4.3）。
 
 所以整首解碼的時間只影響一種情況：**在 Decode 模式、剛載入就跳到後面（`Seek`，或 `UNAudioPlayParams.startFrame` 從中段開始播）、而且要立刻有聲音**。從頭播、或等 `WhenLoaded` 之後再 seek，都不受它影響。需要「載入後立刻從中段開始」的場合（例如從副歌試聽），請用 Stream，或等 `WhenLoaded` 再播。實際量到的靜音長度在 4.3。
+
+### 3.5 Auto 模式：讓引擎依大小選 Decode 或 Stream
+
+> 出處：程式 commit `fc16bb8`。量測：`Native~/Measurements/scripts/auto_mode.sh`，2026-11-30，`logs/linux/auto_mode.txt` 與 `logs/macos_m1/auto_mode.txt`（每格是 5 次的中位數；不出聲的 Null 裝置、48 kHz、16-bit PCM、門檻用預設值）。**沒有在手機上跑。**
+
+```csharp
+// 短的整首解開，長的壓縮音樂邊播邊解，由引擎決定
+UNAudioClip clip = await UNAudioAssetBundles.LoadClipAsync(bundle, name, UNAudioLoadOptions.Auto);
+await clip.WhenReady;
+Debug.Log(clip.Info.Mode);   // Decode 或 Stream：引擎選了哪一個
+```
+
+- **規則**：下面兩件事都成立就用 Stream，否則用 Decode。
+  1. 解碼後的 PCM（照你要的 `sampleFormat`、重取樣之後）**超過門檻**。門檻是 `UNAudioConfig.autoStreamBytes`，預設 4 MiB，也就是 48 kHz 立體聲 16-bit 約 22 秒。
+  2. 解碼後的 PCM **至少是壓縮資料的兩倍大**。
+- **為什麼是這兩條**：短的聲音整首解開最划算（播放只是讀記憶體，同一個 clip 疊幾個 voice 都不用多解一次）。第二條擋掉 PCM 這類「存起來和解開一樣大」的資料：把它做成 Stream 省不到記憶體，卻要付 Stream 的代價。
+- **什麼時候決定**：背景執行緒讀完檔頭、知道長度之後。決定之後就不會再變。`clip.Info.Mode`（native：`una_clip_info.mode`）在 clip 進入 Ready 之後回報結果；Ready 之前回報的是 `Auto`。
+- **選了 Stream 之後就完全是一個 Stream clip**：Ready 與 Loaded 同時到、記憶體只有壓縮資料、每個 voice 自己邊播邊解。gtest 確認它播出來的樣本和 Decode 的逐樣本相同（`AutoLoad.AClipItStreamsPlaysTheSamplesOfTheDecodedClip`）。
+
+量到的結果（benchmark bundle 的 8 個 clip；Linux 與 M1 兩台選的都一樣）：
+
+| 素材（44.1 kHz 立體聲） | 以 Stream 載入時佔的記憶體（壓縮資料） | 以 Decode 載入時佔的記憶體（48 kHz 16-bit PCM） | PCM 是壓縮資料的幾倍 | **Auto 選了** | Auto 載入後佔的記憶體 | 到 LOADED：Decode／Stream／Auto（Linux） | 同上（M1） |
+|---|---|---|---|---|---|---|---|
+| 120 秒 Vorbis（Compressed In Memory） | 3.64 MB | 23.04 MB | 6.3 | **Stream** | 3.64 MB | 214.8／7.3／7.3 ms | 179.9／14.9／15.2 ms |
+| 120 秒 Vorbis（Decompress On Load） | 3.64 MB | 23.04 MB | 6.3 | **Stream** | 3.64 MB | 361.0／6.3／9.9 ms | 179.6／15.0／14.7 ms |
+| 120 秒 Vorbis（Streaming） | 3.64 MB | 23.04 MB | 6.3 | **Stream** | 3.64 MB | 238.5／7.2／7.4 ms | 179.4／14.4／13.7 ms |
+| 120 秒 ADPCM | 5.95 MB | 23.04 MB | 3.9 | **Stream** | 5.95 MB | 134.3／9.6／11.5 ms | 105.0／16.4／16.4 ms |
+| 120 秒 PCM | 21.17 MB | 23.04 MB | 1.1 | **Decode** | 23.04 MB | 116.3／30.0／103.1 ms | 74.2／13.0／73.6 ms |
+| 0.25 秒 Vorbis | 13.5 kB | 48.0 kB | 3.6 | **Decode** | 48.0 kB | 1.5／0.9／1.5 ms | 5.3／3.1／5.4 ms |
+| 0.25 秒 ADPCM | 12.6 kB | 48.2 kB | 3.8 | **Decode** | 48.2 kB | 1.0／0.7／1.0 ms | 3.4／2.2／3.4 ms |
+| 0.25 秒 PCM | 44.3 kB | 48.0 kB | 1.1 | **Decode** | 48.0 kB | 0.8／0.6／0.8 ms | 2.7／2.0／2.7 ms |
+
+怎麼讀：
+
+- **三首 120 秒的 Vorbis 與 ADPCM 被選成 Stream**：記憶體從 23.04 MB 變成 3.64 MB（ADPCM 5.95 MB），「到 LOADED」從一兩百毫秒變成十幾毫秒，因為不用整首解。
+- **120 秒的 PCM 仍是 Decode**：它超過門檻，但解開只有存放大小的 1.1 倍，Stream 省不到東西。
+- **三個 0.25 秒的音效都是 Decode**：遠低於門檻。
+- **Linux 那一欄的 Decode 時間不穩**（同一份 Vorbis 資料量到 215、361、239 ms）：那台機器當時有別的工作在跑。這張表要看的是「選了哪一個」和記憶體，時間請看 M1 那一欄或 5.2。
+- **所有情況 `starved` 都是 0。**
+
+邊界上會遇到的兩件事：
+
+- **低取樣率的 PCM 可能被選成 Stream。** 22.05 kHz 的 PCM 重取樣到 48 kHz 之後是原來的 2.2 倍大，過了第二條。這時 Stream 確實省一半以上的記憶體，代價是每次播放都要即時重取樣。
+- **`sampleFormat = Float32` 會讓門檻等於減半**，因為同一段聲音解開是兩倍大。
+
+**預設值沒有改，仍是 Decode。** 這是我的建議，不是量出來的結論；要改只需要改 `UNAudioLoadOptions.Default` 與 importer 的預設值兩處。不改的理由是，預設一改，現有專案裡每一個沒指定模式、又超過 22 秒的壓縮 clip 都會默默換成 Stream，行為有這些差別：
+
+| | 現在的預設（Decode） | 如果預設改成 Auto，長的壓縮 clip 會變成（Stream） |
+|---|---|---|
+| 記憶體 | 整首 PCM（120 秒約 23 MB） | 壓縮資料（3.6 MB），加上每個 voice 一個緩衝 |
+| 載入到可以播 | 幾毫秒到十幾毫秒，之後背景還要解一兩百毫秒 | 十幾毫秒，之後沒有背景工作 |
+| 同一個 clip 同時播好幾個 voice | 不用多解 | 每個 voice 各自解一次 |
+| 播放中的 CPU | 幾乎沒有 | stream 執行緒持續解碼 |
+| seek | 已經解到的位置立刻有聲音 | 每次 seek 有一到兩個裝置週期的靜音（4.3） |
+| `borrow` 借來的記憶體什麼時候可以放 | 解完就可以 | 要到 clip 釋放 |
+| 立即播放的第一個 frame | 讀記憶體 | 要等 stream 執行緒先填好緩衝（手機上的差距見 5.3） |
+
+- **建議**：預設維持 Decode；新寫的載入程式、或是「不知道會拿到多長的聲音」的通用載入路徑，明確寫 `UNAudioLoadOptions.Auto`。確定是音樂就直接寫 `Streaming`，確定是音效就用預設。
+- **門檻 4 MiB 是設計上的選擇**（讓音效與短句都解開、讓歌曲走 Stream），不是量出來的最佳值。可以用 `UNAudioConfig.autoStreamBytes` 改。
+- **沒有驗證的**：Auto 沒有在手機與 Windows 上跑；選擇的規則是純算術、和平台無關，但選了之後的 Stream 在手機上的表現，要看 5.3 的 Stream 那幾列。平台解碼器（`UNAudioDecoder.Platform`）搭配 Auto 的路徑（先用內建解碼器讀檔頭、決定 Decode 之後再用平台解碼器重開一次）只讀過程式，沒有測試。
 
 ## 4. 快速切換播放目標
 
@@ -356,7 +416,7 @@ MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**�
 
 | 平台 | 編譯 | 測試 | log | 備註 |
 |---|---|---|---|---|
-| Linux x64 | ✅ GCC 16.2 | ✅ 130 個 gtest：Release、ASan + UBSan（另加 `float-cast-overflow`）、TSan 各 130/130，sanitizer 沒有報告（commit `f979fbd`，2026-11-30）；Unity 6000.3.21f1 EditMode 37/37；Linux Standalone Player 對照量測；Linux Player 跑 gate（Unity 快取 → VFS、與 `GetData` 比對） | `linux/tests_*.log`、`linux/editmode.txt`、`linux/unity_player_bench.txt`、`linux/gate_linux_player.txt` | bundle 由同一版 Unity 打包：LZ4、LZ4 + `AssetBundleStripUnityVersion`、LZMA、未壓縮、`DisableWriteTypeTree` |
+| Linux x64 | ✅ GCC 16.2 | ✅ 130 個 gtest：Release、ASan + UBSan（另加 `float-cast-overflow`）、TSan 各 130/130，sanitizer 沒有報告（commit `f979fbd`，2026-11-30）；Unity 6000.3.21f1 EditMode 38/38；Linux Standalone Player 對照量測；Linux Player 跑 gate（Unity 快取 → VFS、與 `GetData` 比對） | `linux/tests_*.log`、`linux/editmode.txt`、`linux/unity_player_bench.txt`、`linux/gate_linux_player.txt` | bundle 由同一版 Unity 打包：LZ4、LZ4 + `AssetBundleStripUnityVersion`、LZMA、未壓縮、`DisableWriteTypeTree` |
 | macOS arm64 | ✅ Apple Clang 21（Mac mini M1，macOS 26.3） | ✅ Release 130/130（commit `83aafc0`，2026-11-30），含 AudioToolbox 對齊測試；clang 的 ASan + UBSan（含 `float-cast-overflow`）129/129，沒有報告（commit `1462fd4`，沒有重跑） | `macos_m1/tests_release.log`、`macos_m1/tests_asan_ubsan.log` | 讀的是 Android 與 Linux 目標的 bundle |
 | Android x86_64 | ✅ NDK（android-23） | ✅ Waydroid（Android 13）129/129，含 MediaCodec 對齊測試（native 測試程式，從 shell 執行） | `waydroid/tests_release.log` | 模擬環境，不是手機；Unity App 沒有在上面跑 |
 | Android arm64-v8a / armeabi-v7a | ✅ 編譯（各 44 個 `una_*` 符號、0 個其他符號）；arm64-v8a 與 x86_64 另打進一個 Unity IL2CPP 的 APK | ✅ arm64-v8a：gate player 在 Pixel 7a（Android 17）上跑完，28/28 個 clip 經 native 載入、frame 數與 Unity 相同、Unity 沒有建立 AudioClip；4 個逐 sample 比對（PCM、ADPCM 相同，Vorbis 相對誤差（RMS）1.19e-4，MP3 5.57e-2（就是桌機比對裡 `a44s_mp3_dol` 的訊雜比 25.1 dB，`logs/linux/accuracy_vs_unity.txt`），見 6.2 的 MP3 一段）；經 AAudio 載入 35 次，0 xrun、0 starved。❌ gtest 沒有在手機上跑；armeabi-v7a 未執行 | `android_build/symbols.txt`、`android_build/apk_jar_probe.txt`、`pixel7a/gate.txt` | 一支手機、一次執行。APK 裡沒有副檔名的 bundle 讀不了（預期，見下方 APK 一條），`.bundle` 讀得到 |
@@ -586,16 +646,18 @@ the field. The others:
   replaced by `<repo>` in `build.log`). `macos_m1/tests_asan_ubsan.log`,
   `waydroid/tests_release.log` and every other log not named in this list are still of
   `1462fd4`.
+- `*/auto_mode.txt` and `linux/editmode.txt` were taken on 2026-11-30 at `fc16bb8`.
 - `*/build_flags.txt` (`057e69b`), `*/build_variants.txt` (`f762a5a`) and
   `macos_m1/decode_qos_engine.txt` (two commits, named in its header) were taken on 2026-11-30.
 
-Since `1462fd4` the library changed in one place: commit `83aafc0` raises the QoS class of
+Since `1462fd4` the library changed twice. Commit `fc16bb8` adds `UNA_LOAD_AUTO` (§3.5): the
+decode worker, `Engine::ClipLoad`, `Engine::ClipInfo`, the C# enum and options, on every
+platform. A clip loaded as Decode or Stream takes the same path as before, but the library
+is a different build, so logs of `1462fd4` describe the earlier one. Commit `83aafc0` raises the QoS class of
 decode workers on Apple platforms (`Native~/Source/Core/Platform.cpp`, inside the
 `#elif defined(__APPLE__)` branch of `SetCurrentThreadRole`) and adds one test
-(`Native~/Tests/test_regressions.cpp`). `git diff --stat 1462fd4 HEAD -- Native~/Source
-Native~/ThirdParty Native~/Tools Runtime Tests Native~/Tests` shows those two files only. What
-other platforms compile from `Platform.cpp` is unchanged, which is why their logs of
-`1462fd4` were not taken again. The other commits change documentation, logs and
+(`Native~/Tests/test_regressions.cpp`); what other platforms compile from `Platform.cpp` is
+unchanged by it. The other commits change documentation, logs and
 `Native~/Measurements/scripts` (gate scripts, `switch_stress`, `build_flags.py`,
 `build_variants.sh`, `android_thread_sched.sh`, `thread_sched_summary.py`).
 
@@ -625,6 +687,7 @@ or on 32-bit ARM. The other Unity players that were run are Linux Standalone pla
 | `linux/build_flags.txt`, `macos_m1/build_flags.txt` | per target (Linux, Android arm64-v8a / armeabi-v7a / x86_64; macOS, iOS): the optimization and architecture flags of four translation units from their compile commands, the macros a probe unit sees with those flags, assert references in the library, instructions with vector operands per object | `scripts/build_flags.py` |
 | `linux/build_variants.txt`, `macos_m1/build_variants.txt` | the same loads with the probe built as shipped, with LTO, at -O2, without the SIMD kernels, without dr_mp3's SIMD and (x86-64) for x86-64-v3; three rounds in turn | `scripts/build_variants.sh` |
 | `macos_m1/decode_qos_engine.txt` | the engine flow of `575ab4c` and `83aafc0` in turn on the M1, three rounds | the loop named in its header |
+| `linux/auto_mode.txt`, `macos_m1/auto_mode.txt` | every clip of the benchmark bundle loaded as Decode, as Stream and with `UNA_LOAD_AUTO`: which mode it became, memory, times; medians of 5 | `scripts/auto_mode.sh` |
 | `linux/gate_selftest.txt`, `macos_m1/gate_selftest.txt` | `gate_android.sh`, `gate_ios.sh` and `gate_ios_find.py` against stand-ins for adb, launchctl, security, xcodebuild, plutil and devicectl (48 cases), then against 53 copies of the scripts with one check removed each. This says what they do with the tools' answers, not that the real tools take those options; that part is the two device runs above | `scripts/gate_selftest.sh` |
 | `*/native_bench.txt` | per-stage timings (`decode`, best of 7) and the whole engine path (`engine`, median of 7); on macOS and Waydroid also the operating system's decoders | `scripts/bench_native.sh` |
 | `linux/unpack_budget.txt` | what hostile and edge-of-budget files cost: time of Open and of every clip read, budget, peak memory | `scripts/unpack_budget.sh` |
@@ -656,7 +719,7 @@ under `Native~/Tests/fixtures` are the small set; the LZMA ones are rebuilt by
 |---|---|
 | 129 gtests on Linux (Release, ASan + UBSan, TSan), macOS M1 (Release, ASan + UBSan), Waydroid | the six `tests_*.log`: `[  PASSED  ] 129 tests.` |
 | 44 exported `una_*` symbols, 0 others | `linux/symbols.txt`, `android_build/symbols.txt`, `macos_m1/ios_build.log`, `linux/pipewire_regression.log` |
-| EditMode 37/37 | `linux/editmode.txt`, first line after the header |
+| EditMode 38/38 | `linux/editmode.txt`, first line after the header |
 | player table of §5.1 (blocking, ready, loaded, memory, managed bytes) | `linux/unity_player_bench_summary.txt` |
 | stage and engine tables of §5.2 | `linux/`, `macos_m1/`, `waydroid/native_bench.txt` |
 | LZ4 against LZMA read time; first-use cost of the Vorbis setup table (`first_use=1` row minus the best-of-7 row, `convert_ms`) | `*/native_bench.txt` |
@@ -680,6 +743,7 @@ under `Native~/Tests/fixtures` are the small set; the LZMA ones are rebuilt by
 | fuzzing: 361036 bundle inputs, 372973 bank inputs, 324795 + 885204 Ogg inputs, 1080084 generated streams (456563 opened and decoded), no report | `linux/fuzz.txt`, the `totals` line |
 | header mutation finds nothing in the code before the fixes (1110129 and 1128799 inputs in 60 s each), the generator ends each of its two 60 s runs in a crash or a timeout | `linux/fuzz_setup_mode_check.txt` |
 | the nine iPhone 11 runs of §7.1 (whole-clip decode medians, Unity's own load; ready and first-mix ranges) | the nine `iphone11/gate*.txt`: lines 51 to 55 (`loaded_ms` of `clip=song_vorbis_dol mode=Decode`), the `song_mp3` and `song_pcm` `mode=Decode` lines, line 82 (`way=unity_audioclip`, `block_ms`); `ready_ms` and `first_mix_ms` of the `way=unaudio_file` lines, median of the five loads of a run, then the range over the runs of a library |
+| Auto table of §3.5 | `linux/auto_mode.txt`, `macos_m1/auto_mode.txt`: per clip the `mode=decode16`, `mode=stream` and `mode=auto` lines; `became`, `clip_bytes`, `loaded_ms` |
 | thread table of §9.1 | `pixel7a/thread_sched.txt`: the `thread=` lines |
 | compile-setting table of §9.2 | `linux/build_flags.txt`, `macos_m1/build_flags.txt`: `last_O` and `flags` of the `unit=` lines, the `macros` line, `assert_references`, `with_128bit_vector_operands` of the `object=` lines |
 | build-variant table of §9.3 | `linux/build_variants.txt`, `macos_m1/build_variants.txt`: `loaded_ms` of the `what=engine` lines and `decode_ms` of the `what=decode` lines, median of the three rounds of a build |
