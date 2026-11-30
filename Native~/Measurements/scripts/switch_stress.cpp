@@ -1,5 +1,7 @@
 // What happens when the clip being played is changed quickly, and when a voice seeks into a
-// part of a clip that is not decoded yet. Uses the public C API only, on the Null device (a
+// part of a clip that is not decoded yet. Uses the public C API only (nothing newer than API
+// version 4 as it was when the tool was first written, so that it also builds against the
+// library from before a change it is meant to measure), on the Null device (a
 // real-time paced output thread whose output is discarded), with the engine's default number
 // of decode threads.
 //   switch_stress <a.ogg> <b.ogg> [more]      (long Ogg Vorbis files; 120 s ones were used)
@@ -14,7 +16,10 @@
 //            is released unplayed; only the last one is played
 // One line per scenario. Times are from the call that loads a clip, in ms, read by polling
 // every 0.2 ms; "first_mix" is when VOICE_STARTED was seen, so it is quantized by the device
-// period. Times are reported, not judged. A scenario FAILS (and the exit status is 1) when a
+// period. cpu_ms is the CPU time of the whole process over the scenario, from its first call
+// until the engine is back to nothing: the decode workers, and also the device thread and
+// this tool's own polling, so compare it between runs of the same scenario only. Times are
+// reported, not judged. A scenario FAILS (and the exit status is 1) when a
 // call or a clip or a voice reports an error, a wait exceeds its limit, a command was dropped,
 // or the engine is not back to nothing 15 s after everything was stopped and released: no
 // live clip, no clip memory, no decode job, no stream, no voice.
@@ -25,6 +30,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -35,6 +41,11 @@ namespace {
 using Clock = std::chrono::steady_clock;
 double NowMs() { return std::chrono::duration<double, std::milli>(Clock::now().time_since_epoch()).count(); }
 void Nap(int micros) { std::this_thread::sleep_for(std::chrono::microseconds(micros)); }
+double CpuMs() {
+    timespec ts{};
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
+    return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6;
+}
 
 std::vector<std::vector<uint8_t>> g_files;
 int g_errors = 0;            // of the scenario that is running
@@ -148,15 +159,17 @@ double Quiesce() {
 double Median(std::vector<double> v) {
     if (v.empty()) return -1;
     std::sort(v.begin(), v.end());
-    return v[v.size() / 2];
+    return v.size() % 2 ? v[v.size() / 2] : (v[v.size() / 2 - 1] + v[v.size() / 2]) / 2;
 }
 double Max(const std::vector<double>& v) { return v.empty() ? -1 : *std::max_element(v.begin(), v.end()); }
 
 struct Before {
     una_stats s{};
+    double cpu = 0;
     Before() {
         Pump();
         una_get_stats(&s);
+        cpu = CpuMs();
         g_errors = 0; g_starvedEvents = 0; g_peakClipBytes = 0; g_peakClips = 0; g_peakJobs = 0;
         g_started.clear(); g_ended.clear();
     }
@@ -169,6 +182,7 @@ void Report(const char* scenario, const char* mode, int intervalMs, int switches
     una_stats before = b.s;
     una_stop_all(0.0f);
     const double quiesce = Quiesce();
+    const double cpu = CpuMs() - b.cpu;
     una_stats s{};
     una_get_stats(&s);
     const long long dropped = static_cast<long long>(s.dropped_commands - before.dropped_commands);
@@ -177,11 +191,11 @@ void Report(const char* scenario, const char* mode, int intervalMs, int switches
     if (!pass) ++g_failed;
     std::printf("scenario=%s mode=%s interval_ms=%d switches=%d ready_ms_median=%.2f ready_ms_max=%.2f first_mix_ms_median=%.2f first_mix_ms_max=%.2f "
                 "starved_frames=%lld starved_events=%lld late_commands=%lld device_xruns=%lld peak_live_clips=%d peak_decode_jobs=%d peak_clip_mb=%.1f "
-                "back_to_nothing_ms=%.1f%s errors=%d verdict=%s\n",
+                "back_to_nothing_ms=%.1f cpu_ms=%.1f%s errors=%d verdict=%s\n",
                 scenario, mode, intervalMs, switches, Median(ready), Max(ready), Median(first), Max(first),
                 static_cast<long long>(s.starved_frames - before.starved_frames), static_cast<long long>(g_starvedEvents),
                 static_cast<long long>(s.late_commands - before.late_commands), static_cast<long long>(s.device_xruns - before.device_xruns),
-                g_peakClips, g_peakJobs, g_peakClipBytes / 1e6, quiesce, extra, g_errors, pass ? "pass" : "FAIL");
+                g_peakClips, g_peakJobs, g_peakClipBytes / 1e6, quiesce, cpu, extra, g_errors, pass ? "pass" : "FAIL");
     std::fflush(stdout);
 }
 
@@ -249,60 +263,95 @@ void Abandon(int mode, int intervalMs, int loads) {
     Report("abandon", mode == UNA_LOAD_STREAM ? "Stream" : "Decode", intervalMs, static_cast<int>(ready.size()), ready, first, b, extra);
 }
 
-// Play as soon as the clip is READY, then seek to <secondsBeforeEnd> before the end (or to the
-// middle when that is negative). Reports how much silence the voice was given for frames that
-// were not there yet (silence_ms_after_seek, from the engine's count of starved frames), when
-// the decoder got to the target and to the end, and when the voice ended (-1: it had not, the
-// seek was to the middle and the run stops a second after the decoder got there). A voice's
-// position goes on through the silence, so after a seek to 2 s before the end the voice ends
-// 2 s later whatever was heard of it.
-void SeekAhead(int mode, double secondsBeforeEnd) {
+// A voice sent to a part of the clip that is not decoded yet, as soon as the clip is READY:
+//   end      play from the start, then seek to 2 s before the end
+//   middle   play from the start, then seek to the middle
+//   start    play from the middle (start_frame), no seek
+//   scrub    play from the start, then six seeks 25 ms apart, to 50, 20, 80, 35, 65 and 90 %
+// Reported, from the first of those calls: how much silence the voices were given for frames
+// that were not there (silence_ms, from the engine's count of starved frames, at the device
+// rate), when that count last rose (starving_until_ms, 0: it never did), when the frames
+// decoded from the start of the clip without a gap got to the target (in_order_to_target_ms;
+// for scrub: to the last target) and to the end (clip_fully_decoded_ms), and when the voice
+// ended (-1: it had not when the run stopped, a second after the decode in order got to the
+// target). A voice's position goes on through silence, so after a seek to 2 s before the end
+// it ends 2 s later whatever was heard of it.
+enum SeekKind { kSeekEnd, kSeekMiddle, kStartMiddle, kScrub };
+
+void SeekAhead(int mode, SeekKind kind) {
     Before b;
     std::vector<double> ready, first;
-    char extra[320] = "";
+    char extra[400] = "";
     const double t0 = NowMs();
     const una_clip clip = Load(0, mode);
     const double tr = clip ? WaitState(clip, UNA_CLIP_READY) : -1;
-    const una_voice voice = tr >= 0 ? Play(clip) : 0;
+    una_clip_info info{};
+    if (tr >= 0) una_clip_get_info(clip, &info);
+    const int64_t middle = info.total_frames / 2;
+    una_stats s0{};
+    una_get_stats(&s0);
+    const double decodedAtCall = info.stored_rate > 0 ? static_cast<double>(info.decoded_frames) / info.stored_rate : 0.0;
+    const double tcall = NowMs();
+    una_voice voice = 0;
+    if (tr >= 0) {
+        una_play_params p{};
+        p.struct_size = sizeof(p);
+        p.volume = 1.0f;
+        p.pitch = 1.0f;
+        if (kind == kStartMiddle) p.start_frame = middle;
+        const int rc = una_voice_play(clip, &p, &voice);
+        if (rc != UNA_OK) { Fail("una_voice_play", rc); voice = 0; }
+    }
     const double ts = voice ? WaitEvent(g_started, voice, kWaitLimitMs, "no VOICE_STARTED in 30 s") : -1;
     if (ts >= 0) {
         ready.push_back(tr - t0);
         first.push_back(ts - t0);
-        una_clip_info info{};
-        una_clip_get_info(clip, &info);
-        const int64_t target = secondsBeforeEnd < 0 ? info.total_frames / 2
-                                                     : info.total_frames - static_cast<int64_t>(secondsBeforeEnd * info.stored_rate);
-        una_stats s0{};
-        una_get_stats(&s0);
         una_device_info dev{};
         una_get_device_info(&dev);
-        const double decodedAtSeek = info.stored_rate > 0 ? static_cast<double>(info.decoded_frames) / info.stored_rate : 0.0;
-        const double tseek = NowMs();
-        if (una_voice_seek(voice, target, 0) != UNA_OK) Fail("una_voice_seek");
-        // until the frames from the target on have been there for half a second, or the voice ends
-        double decodedAll = -1, ended = -1, reached = -1;
-        const double limit = tseek + kWaitLimitMs;
+        int64_t target = middle;
+        double tfirst = tcall;   // the call that sent a voice ahead
+        if (kind != kStartMiddle) {
+            una_get_stats(&s0);
+            una_clip_get_info(clip, &info);
+            tfirst = NowMs();
+        }
+        const double decodedThen = kind == kStartMiddle ? decodedAtCall
+                                                        : (info.stored_rate > 0 ? static_cast<double>(info.decoded_frames) / info.stored_rate : 0.0);
+        if (kind == kSeekEnd) target = info.total_frames - static_cast<int64_t>(2.0 * info.stored_rate);
+        const double scrub[6] = {0.5, 0.2, 0.8, 0.35, 0.65, 0.9};
+        int seeks = kind == kScrub ? 6 : (kind == kStartMiddle ? 0 : 1);
+        int sent = 0;
+        double decodedAll = -1, ended = -1, reached = -1, starvingUntil = 0;
+        int64_t starvedSeen = s0.starved_frames;
+        const double limit = tfirst + kWaitLimitMs;
         while (NowMs() < limit) {
+            if (sent < seeks && NowMs() >= tfirst + sent * 25.0) {
+                if (kind == kScrub) target = static_cast<int64_t>(info.total_frames * scrub[sent]);
+                if (una_voice_seek(voice, target, 0) != UNA_OK) Fail("una_voice_seek");
+                ++sent;
+            }
             Pump();
             una_clip_get_info(clip, &info);
-            if (decodedAll < 0 && info.state == UNA_CLIP_LOADED) decodedAll = NowMs() - tseek;
-            if (reached < 0 && (mode == UNA_LOAD_STREAM || info.decoded_frames > target)) reached = NowMs() - tseek;
+            una_stats s{};
+            una_get_stats(&s);
+            if (s.starved_frames != starvedSeen) { starvedSeen = s.starved_frames; starvingUntil = NowMs() - tfirst; }
+            if (decodedAll < 0 && info.state == UNA_CLIP_LOADED) decodedAll = NowMs() - tfirst;
+            if (sent == seeks && reached < 0 && (mode == UNA_LOAD_STREAM || info.decoded_frames > target)) reached = NowMs() - tfirst;
             auto it = g_ended.find(voice);
-            if (it != g_ended.end()) { ended = it->second - tseek; break; }
-            if (secondsBeforeEnd < 0 && reached >= 0 && NowMs() - tseek > reached + 1000.0) break;
+            if (it != g_ended.end()) { ended = it->second - tfirst; break; }
+            if (kind != kSeekEnd && reached >= 0 && NowMs() - tfirst > reached + 1000.0) break;
             Nap(200);
         }
-        if (secondsBeforeEnd >= 0 && ended < 0) Fail("the voice did not end after a seek to near the end");
-        una_stats s1{};
-        una_get_stats(&s1);
-        const double silence = (s1.starved_frames - s0.starved_frames) * 1000.0 / (dev.sample_rate > 0 ? dev.sample_rate : 48000);
-        const char* to = secondsBeforeEnd < 0 ? "middle" : "2s_before_end";
+        if (kind == kSeekEnd && ended < 0) Fail("the voice did not end after a seek to near the end");
+        const double silence = (starvedSeen - s0.starved_frames) * 1000.0 / (dev.sample_rate > 0 ? dev.sample_rate : 48000);
+        const char* to = kind == kSeekEnd ? "2s_before_end" : kind == kSeekMiddle ? "middle" : kind == kStartMiddle ? "start_in_middle" : "scrub_6_places";
         if (mode == UNA_LOAD_STREAM)   // nothing is decoded ahead: the stream thread seeks and refills the voice's ring
-            std::snprintf(extra, sizeof(extra), " seek_to=%s of_s=%.2f silence_ms_after_seek=%.1f voice_ended_ms=%.1f", to, info.length_seconds, silence, ended);
+            std::snprintf(extra, sizeof(extra), " seek_to=%s of_s=%.2f silence_ms=%.1f starving_until_ms=%.1f voice_ended_ms=%.1f", to, info.length_seconds,
+                          silence, starvingUntil, ended);
         else
             std::snprintf(extra, sizeof(extra),
-                          " seek_to=%s decoded_s_at_seek=%.2f of_s=%.2f silence_ms_after_seek=%.1f decoder_reached_target_ms=%.1f clip_fully_decoded_ms=%.1f voice_ended_ms=%.1f",
-                          to, decodedAtSeek, info.length_seconds, silence, reached, decodedAll, ended);
+                          " seek_to=%s decoded_s_at_call=%.2f of_s=%.2f silence_ms=%.1f starving_until_ms=%.1f in_order_to_target_ms=%.1f clip_fully_decoded_ms=%.1f voice_ended_ms=%.1f",
+                          to, decodedThen, info.length_seconds, silence, starvingUntil, reached, decodedAll, ended);
     }
     if (clip) una_clip_release(clip);
     Report("seek", mode == UNA_LOAD_STREAM ? "Stream" : "Decode", 0, static_cast<int>(ready.size()), ready, first, b, extra);
@@ -349,8 +398,7 @@ int main(int argc, char** argv) {
         for (int interval : intervals) Switching(kFade, mode, interval, 16);
         for (int interval : intervals) Switching(kKeep, mode, interval, 8);
         for (int interval : intervals) Abandon(mode, interval, 24);
-        SeekAhead(mode, 2.0);
-        SeekAhead(mode, -1.0);
+        for (SeekKind kind : {kSeekEnd, kSeekMiddle, kStartMiddle, kScrub}) SeekAhead(mode, kind);
     }
     una_shutdown();
     std::printf("switch_stress=%s failed_scenarios=%d\n", g_failed == 0 ? "pass" : "FAIL", g_failed);
