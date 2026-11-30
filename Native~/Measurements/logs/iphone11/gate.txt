@@ -1,0 +1,86 @@
+# date=2026-11-30T11:51:34Z
+# system=Darwin 25.3.0 arm64
+# command=gate_ios.sh <project> <team> <device> <this file>; the player's commit and native library are in its 'build' line
+# bundle_id=com.unaudio.gate
+# started_once_more=no
+build commit=1462fd4ed630a00925c992b6c278234d9fe536b6 target=iOS iOS/libUNAudio.a=0b7cc8be464f09344e8d2369650040fecc44dd59a98395c3a9de647c90c9d479
+unity=6000.3.21f1 platform=IPhonePlayer backend=IL2CPP dev=True rss=unavailable model=iPhone12,1 os=iOS_26.5 cpu=arm64e ram_mb=3852 streaming_assets=file
+vfs engine=manual init=Ok
+cache pass=0 was_cached=False downloaded_bytes=2649223 request_ms=46.364 bundle_name=main can_read_natively=True why_not=-
+cache pass=1 was_cached=True downloaded_bytes=0 request_ms=14.164 bundle_name=main can_read_natively=True why_not=-
+vfs clips=28
+vfs clip=b48m_mp3_cim format=MP3 load_type=CompressedInMemory loaded=True frames=44453 rate=44100 unity_samples=48384 unity_rate=48000 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=c48x6_vorbis_dol format=Vorbis load_type=DecompressOnLoad loaded=True frames=22050 rate=44100 unity_samples=24000 unity_rate=48000 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=a44s_adpcm_dol format=ADPCM load_type=DecompressOnLoad loaded=True frames=88256 rate=44100 unity_samples=88256 unity_rate=44100 frames_match=True unity_had_clip_after_unaudio_load=False compared=yes gain=1.000 rel_err=0.00E+000
+vfs clip=c48x6_adpcm_dol format=ADPCM load_type=DecompressOnLoad loaded=True frames=22050 rate=44100 unity_samples=24000 unity_rate=48000 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=a44s_pcm_dol format=PCM load_type=DecompressOnLoad loaded=True frames=88200 rate=44100 unity_samples=88200 unity_rate=44100 frames_match=True unity_had_clip_after_unaudio_load=False compared=yes gain=1.000 rel_err=0.00E+000
+vfs clip=b48m_vorbis_str format=Vorbis load_type=Streaming loaded=True frames=44100 rate=44100 unity_samples=48000 unity_rate=48000 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=a44s_pcm_str format=PCM load_type=Streaming loaded=True frames=88200 rate=44100 unity_samples=88200 unity_rate=44100 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=a44s_adpcm_cim format=ADPCM load_type=CompressedInMemory loaded=True frames=88256 rate=44100 unity_samples=88256 unity_rate=44100 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=b48m_vorbis_dol format=Vorbis load_type=DecompressOnLoad loaded=True frames=44100 rate=44100 unity_samples=48000 unity_rate=48000 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=a44s_adpcm_str format=ADPCM load_type=Streaming loaded=True frames=88256 rate=44100 unity_samples=88256 unity_rate=44100 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=b48m_adpcm_str format=ADPCM load_type=Streaming loaded=True frames=44100 rate=44100 unity_samples=48000 unity_rate=48000 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=a44s_vorbis_dol format=Vorbis load_type=DecompressOnLoad loaded=True frames=88200 rate=44100 unity_samples=88200 unity_rate=44100 frames_match=True unity_had_clip_after_unaudio_load=False compared=yes gain=1.000 rel_err=1.19E-004
+vfs clip=b48m_mp3_dol format=MP3 load_type=DecompressOnLoad loaded=True frames=44453 rate=44100 unity_samples=48384 unity_rate=48000 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=b48m_pcm_cim format=PCM load_type=CompressedInMemory loaded=True frames=44100 rate=44100 unity_samples=48000 unity_rate=48000 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=oggsrc_vorbis_cim format=Vorbis load_type=CompressedInMemory loaded=True frames=17640 rate=44100 unity_samples=17640 unity_rate=44100 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=b48m_adpcm_cim format=ADPCM load_type=CompressedInMemory loaded=True frames=44100 rate=44100 unity_samples=48000 unity_rate=48000 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=b48m_adpcm_dol format=ADPCM load_type=DecompressOnLoad loaded=True frames=44100 rate=44100 unity_samples=48000 unity_rate=48000 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=a44s_vorbis_str format=Vorbis load_type=Streaming loaded=True frames=88200 rate=44100 unity_samples=88200 unity_rate=44100 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=b48m_mp3_str format=MP3 load_type=Streaming loaded=True frames=44453 rate=44100 unity_samples=48384 unity_rate=48000 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=c48x6_pcm_dol format=PCM load_type=DecompressOnLoad loaded=True frames=22050 rate=44100 unity_samples=24000 unity_rate=48000 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=a44s_vorbis_cim format=Vorbis load_type=CompressedInMemory loaded=True frames=88200 rate=44100 unity_samples=88200 unity_rate=44100 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=a44s_mp3_cim format=MP3 load_type=CompressedInMemory loaded=True frames=88704 rate=44100 unity_samples=88704 unity_rate=44100 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=b48m_pcm_str format=PCM load_type=Streaming loaded=True frames=44100 rate=44100 unity_samples=48000 unity_rate=48000 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=a44s_mp3_dol format=MP3 load_type=DecompressOnLoad loaded=True frames=88704 rate=44100 unity_samples=88704 unity_rate=44100 frames_match=True unity_had_clip_after_unaudio_load=False compared=yes gain=1.000 rel_err=5.57E-002
+vfs clip=a44s_pcm_cim format=PCM load_type=CompressedInMemory loaded=True frames=88200 rate=44100 unity_samples=88200 unity_rate=44100 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=b48m_vorbis_cim format=Vorbis load_type=CompressedInMemory loaded=True frames=44100 rate=44100 unity_samples=48000 unity_rate=48000 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=b48m_pcm_dol format=PCM load_type=DecompressOnLoad loaded=True frames=44100 rate=44100 unity_samples=48000 unity_rate=48000 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs clip=a44s_mp3_str format=MP3 load_type=Streaming loaded=True frames=88704 rate=44100 unity_samples=88704 unity_rate=44100 frames_match=True unity_had_clip_after_unaudio_load=False compared=no
+vfs loaded=28/28 frames_match=28/28 compared_with_getdata=4
+file name=no_extension open=ok open_ms=0.902 clips=28
+file name=no_extension loaded=28/28
+file name=dot_bundle open=ok open_ms=0.771 clips=28
+file name=dot_bundle loaded=28/28
+device backend=CoreAudio rate=48000 buffer_frames=128 latency_frames=613 latency_ms=12.771 exclusive=False
+device way=unaudio_file clip=song_vorbis_cim mode=Stream run=0 block_ms=0.095 ready_ms=15.918 first_mix_ms=20.298 loaded_ms=20.302 clip_bytes=3636891 peak_clip_bytes_seen=3636891 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_vorbis_cim mode=Stream run=1 block_ms=0.057 ready_ms=13.815 first_mix_ms=16.033 loaded_ms=16.035 clip_bytes=3636891 peak_clip_bytes_seen=3636891 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_vorbis_cim mode=Stream run=2 block_ms=0.040 ready_ms=13.534 first_mix_ms=15.659 loaded_ms=15.670 clip_bytes=3636891 peak_clip_bytes_seen=3636891 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_vorbis_cim mode=Stream run=3 block_ms=0.045 ready_ms=13.277 first_mix_ms=17.092 loaded_ms=17.093 clip_bytes=3636891 peak_clip_bytes_seen=3636891 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_vorbis_cim mode=Stream run=4 block_ms=0.056 ready_ms=13.587 first_mix_ms=15.851 loaded_ms=15.863 clip_bytes=3636891 peak_clip_bytes_seen=3636891 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_vorbis_dol mode=Decode run=0 block_ms=0.044 ready_ms=13.720 first_mix_ms=14.594 loaded_ms=822.275 clip_bytes=23040000 peak_clip_bytes_seen=26676891 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_vorbis_dol mode=Decode run=1 block_ms=0.026 ready_ms=11.779 first_mix_ms=12.175 loaded_ms=825.738 clip_bytes=23040000 peak_clip_bytes_seen=26676891 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_vorbis_dol mode=Decode run=2 block_ms=0.027 ready_ms=11.993 first_mix_ms=12.699 loaded_ms=819.200 clip_bytes=23040000 peak_clip_bytes_seen=26676891 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_vorbis_dol mode=Decode run=3 block_ms=0.016 ready_ms=11.879 first_mix_ms=13.334 loaded_ms=813.478 clip_bytes=23040000 peak_clip_bytes_seen=26676891 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_vorbis_dol mode=Decode run=4 block_ms=0.019 ready_ms=11.913 first_mix_ms=12.199 loaded_ms=825.077 clip_bytes=23040000 peak_clip_bytes_seen=26676891 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=sfx_vorbis mode=Decode run=0 block_ms=0.021 ready_ms=3.080 first_mix_ms=5.265 loaded_ms=5.266 clip_bytes=48000 peak_clip_bytes_seen=48000 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=sfx_vorbis mode=Decode run=1 block_ms=0.026 ready_ms=3.250 first_mix_ms=4.047 loaded_ms=4.047 clip_bytes=48000 peak_clip_bytes_seen=48000 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=sfx_vorbis mode=Decode run=2 block_ms=0.024 ready_ms=3.293 first_mix_ms=5.447 loaded_ms=5.447 clip_bytes=48000 peak_clip_bytes_seen=48000 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=sfx_vorbis mode=Decode run=3 block_ms=0.029 ready_ms=3.527 first_mix_ms=4.286 loaded_ms=4.290 clip_bytes=48000 peak_clip_bytes_seen=48000 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=sfx_vorbis mode=Decode run=4 block_ms=0.029 ready_ms=3.371 first_mix_ms=5.351 loaded_ms=5.352 clip_bytes=48000 peak_clip_bytes_seen=48000 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_adpcm mode=Stream run=0 block_ms=0.022 ready_ms=15.661 first_mix_ms=17.461 loaded_ms=17.461 clip_bytes=5953632 peak_clip_bytes_seen=5953632 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_adpcm mode=Stream run=1 block_ms=0.030 ready_ms=15.549 first_mix_ms=18.489 loaded_ms=18.489 clip_bytes=5953632 peak_clip_bytes_seen=5953632 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_adpcm mode=Stream run=2 block_ms=0.022 ready_ms=14.190 first_mix_ms=14.645 loaded_ms=14.646 clip_bytes=5953632 peak_clip_bytes_seen=5953632 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_adpcm mode=Stream run=3 block_ms=0.018 ready_ms=13.376 first_mix_ms=15.949 loaded_ms=15.949 clip_bytes=5953632 peak_clip_bytes_seen=5953632 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_adpcm mode=Stream run=4 block_ms=0.015 ready_ms=13.574 first_mix_ms=14.704 loaded_ms=14.705 clip_bytes=5953632 peak_clip_bytes_seen=5953632 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_pcm mode=Decode run=0 block_ms=0.016 ready_ms=13.816 first_mix_ms=15.882 loaded_ms=365.738 clip_bytes=23040000 peak_clip_bytes_seen=44208128 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_pcm mode=Decode run=1 block_ms=0.013 ready_ms=14.614 first_mix_ms=16.299 loaded_ms=361.123 clip_bytes=23040000 peak_clip_bytes_seen=44208128 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_pcm mode=Decode run=2 block_ms=0.021 ready_ms=14.637 first_mix_ms=14.871 loaded_ms=363.801 clip_bytes=23040000 peak_clip_bytes_seen=44208128 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_pcm mode=Decode run=3 block_ms=0.014 ready_ms=15.595 first_mix_ms=18.092 loaded_ms=354.074 clip_bytes=23040000 peak_clip_bytes_seen=44208128 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_pcm mode=Decode run=4 block_ms=0.023 ready_ms=14.345 first_mix_ms=16.179 loaded_ms=355.645 clip_bytes=23040000 peak_clip_bytes_seen=44208128 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_mp3 mode=Decode run=0 block_ms=0.018 ready_ms=6.134 first_mix_ms=6.248 loaded_ms=565.309 clip_bytes=23041256 peak_clip_bytes_seen=26401439 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_mp3 mode=Decode run=1 block_ms=0.021 ready_ms=6.238 first_mix_ms=6.498 loaded_ms=562.323 clip_bytes=23041256 peak_clip_bytes_seen=26401439 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_mp3 mode=Decode run=2 block_ms=0.021 ready_ms=6.488 first_mix_ms=7.264 loaded_ms=561.224 clip_bytes=23041256 peak_clip_bytes_seen=26401439 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_mp3 mode=Decode run=3 block_ms=0.025 ready_ms=5.955 first_mix_ms=7.926 loaded_ms=555.573 clip_bytes=23041256 peak_clip_bytes_seen=26401439 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_mp3 mode=Decode run=4 block_ms=0.019 ready_ms=6.282 first_mix_ms=6.386 loaded_ms=557.885 clip_bytes=23041256 peak_clip_bytes_seen=26401439 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_mp3 mode=Stream run=0 block_ms=0.020 ready_ms=5.502 first_mix_ms=6.871 loaded_ms=6.872 clip_bytes=3360183 peak_clip_bytes_seen=3360183 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_mp3 mode=Stream run=1 block_ms=0.018 ready_ms=5.286 first_mix_ms=8.353 loaded_ms=8.354 clip_bytes=3360183 peak_clip_bytes_seen=3360183 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_mp3 mode=Stream run=2 block_ms=0.028 ready_ms=5.514 first_mix_ms=6.812 loaded_ms=6.813 clip_bytes=3360183 peak_clip_bytes_seen=3360183 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_mp3 mode=Stream run=3 block_ms=0.025 ready_ms=8.011 first_mix_ms=11.026 loaded_ms=11.027 clip_bytes=3360183 peak_clip_bytes_seen=3360183 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unaudio_file clip=song_mp3 mode=Stream run=4 block_ms=0.026 ready_ms=8.170 first_mix_ms=9.474 loaded_ms=9.479 clip_bytes=3360183 peak_clip_bytes_seen=3360183 rss_delta_kb=unavailable starved=0 xruns=0
+device way=unity_audioclip clip=song_vorbis_cim mode=CompressedInMemory block_ms=1.810 loaded_ms=1.820 mem_bytes=3612680
+device way=unity_audioclip clip=song_vorbis_dol mode=DecompressOnLoad block_ms=291.995 loaded_ms=292.006 mem_bytes=21168800
+device way=unity_audioclip clip=sfx_vorbis mode=DecompressOnLoad block_ms=0.896 loaded_ms=0.898 mem_bytes=44876
+device way=unity_audioclip clip=song_pcm mode=DecompressOnLoad block_ms=15.685 loaded_ms=15.700 mem_bytes=21168776
+device way=unity_audioclip clip=song_mp3 mode=CompressedInMemory block_ms=1.066 loaded_ms=1.075 mem_bytes=3363632
+gate=done

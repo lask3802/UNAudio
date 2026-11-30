@@ -1,12 +1,14 @@
 # Build artifacts
-Native/build*/
-Native/build*.meta
+Native~/build*/
+Native~/build*.meta
 *.o
 *.obj
 *.dll
 *.so
 *.dylib
 *.bundle
+# Unity AssetBundles used as native test fixtures
+!Native~/Tests/fixtures/bundles/*.bundle
 *.framework
 *.a
 *.lib
@@ -29,15 +31,17 @@ Library/
 Temp/
 obj/
 Logs/
+# Measurement logs kept with the code they describe (the rule above also matches "logs")
+!Native~/Measurements/logs/
 UserSettings/
 *.csproj
 *.unityproj
-*.meta
 
 # Local/sample workspaces
 SampleProject~/
 docs/plans/
 Plugins/
+Plugins.meta
 
 # CMake
 CMakeFiles/

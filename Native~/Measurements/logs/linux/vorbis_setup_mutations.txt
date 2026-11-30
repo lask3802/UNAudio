@@ -1,0 +1,15 @@
+# commit=1462fd4ed630a00925c992b6c278234d9fe536b6 uncommitted_files=0
+# date=2026-11-27T20:27:15Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=vorbis_setup_mutations.py <repo> <scratch>
+# build: -fsanitize=address,undefined,float-cast-overflow -fno-omit-frame-pointer -fno-sanitize-recover=undefined; g++ (GCC) 16.2.1 20260810
+mutation=none (the code as it is) failed=none
+mutation=no_table_check (the lookup table is not checked against the budget before it is allocated) failed=LookupTableWhoseSizeOverflowsIsRefused(sanitizer) first_report="ERROR: AddressSanitizer: heap-buffer-overflow at stb_vorbis.c:4036"
+mutation=no_budget (setup_malloc and setup_temp_malloc do not count; the check above still compares with 8 MB) failed=ResidueClassTablesByTheGigabyteAreRefused(expectation),SetupHeaderAllocatesOutOfOneBudget(expectation)
+mutation=no_table_check_no_budget (both of the above) failed=LookupTableWhoseSizeOverflowsIsRefused(sanitizer),LookupTableOfTwoGigabytesIsRefused(expectation),LookupValuesByTheGigabyteAreRefused(expectation),ResidueClassTablesByTheGigabyteAreRefused(expectation),SetupHeaderAllocatesOutOfOneBudget(expectation) first_report="ERROR: AddressSanitizer: heap-buffer-overflow at stb_vorbis.c:4036"
+mutation=fifteen_submaps (a mapping holds 15 floor and residue numbers) failed=MappingWithSixteenSubmapsDecodes(sanitizer),DecodingFromACodebookWithNoEntriesInUseEnds(sanitizer) first_report="runtime error: index 15 out of bounds for type 'unsigned char [15]'"
+mutation=residue_block_on_the_stack (decode_residue takes its block from the stack) failed=ResidueScratchMemoryIsNotTakenFromTheStack(sanitizer) first_report="AddressSanitizer:DEADLYSIGNAL at stb_vorbis.c:2205"
+mutation=no_slot_for_an_empty_book (a sparse codebook with no entry in use has no sorted_values) failed=DecodingFromACodebookWithNoEntriesInUseEnds(sanitizer) first_report="runtime error: applying non-zero offset 18446744073709551612 to null pointer"
+mutation=residue_end_sign (the end-of-block clamp of a type 2 residue as upstream has it) failed=ResidueAtTheEndOfABlockStaysInsideItsCodebookEntry(sanitizer) first_report="ERROR: AddressSanitizer: heap-buffer-overflow at stb_vorbis.c:1983"
+mutation=float_lookup1_values (lookup1_values as upstream has it, in floating point) failed=LookupTableWhoseSizeOverflowsIsRefused(sanitizer),LookupTableOfTwoGigabytesIsRefused(sanitizer) first_report="runtime error: inf is outside the range of representable values of type 'int' at stb_vorbis.c:1285"

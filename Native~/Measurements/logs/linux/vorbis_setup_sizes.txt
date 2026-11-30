@@ -1,0 +1,19 @@
+# commit=1462fd4ed630a00925c992b6c278234d9fe536b6 uncommitted_files=0
+# date=2026-11-27T20:26:37Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=vorbis_setup_sizes.sh <repo> <build> <scratch> <2 bundles>
+embedded: setups=161 files=1288
+embedded channels=1 opened=64 largest_setup_bytes=258880
+embedded channels=2 opened=161 largest_setup_bytes=271496
+embedded channels=3 opened=65 largest_setup_bytes=284128
+embedded channels=4 opened=65 largest_setup_bytes=296744
+embedded channels=5 opened=68 largest_setup_bytes=309360
+embedded channels=6 opened=68 largest_setup_bytes=321992
+embedded channels=7 opened=68 largest_setup_bytes=334608
+embedded channels=8 opened=68 largest_setup_bytes=347224
+embedded setups_that_opened_with_some_channel_count=161
+embedded summary opened=627 not_opened=661 largest_codebook_entries=6561 most_entries_in_one_stream=19391 largest_setup_bytes=347224 limit_bytes=8388608 limit_over_largest=24.2 largest_in=setup_7913ed7f_8ch.ogg
+bundles summary opened=246 not_opened=0 largest_codebook_entries=6561 most_entries_in_one_stream=11813 largest_setup_bytes=268904 limit_bytes=8388608 limit_over_largest=31.2 largest_in=b1__sw_c48x6_0_100.fsb.ogg
+fixtures summary opened=4 not_opened=0 largest_codebook_entries=6561 most_entries_in_one_stream=13411 largest_setup_bytes=466312 limit_bytes=8388608 limit_over_largest=18.0 largest_in=tone_48k_51_1s.ogg
+limits_in_stb_vorbis: 65536 entries per codebook, 262144 per stream, (8 << 20) bytes of setup allocations per stream

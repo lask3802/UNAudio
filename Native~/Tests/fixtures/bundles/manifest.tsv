@@ -1,0 +1,11 @@
+# clip	channels	rate	frames	crc32 of Unity's AudioClip.GetData as int16le	kind
+m22m_vorbis	1	22050	5512	0de81f12	lossy
+m44s_vorbis	2	44100	11025	de6563ee	lossy
+x6_vorbis	6	24000	2400	bfe8b75b	lossy
+m22m_adpcm	1	22050	5568	577790d7	exact
+m44s_adpcm	2	44100	11072	74b2303c	exact
+x6_adpcm	6	24000	2432	87f31b2f	exact
+m22m_pcm	1	22050	5512	1738ea82	exact
+m22m_pcm_str	1	22050	5512	1738ea82	exact
+m22m_mp3	1	22050	5760	e0d4faf6	lossy
+m44s_mp3	2	44100	11520	34fd39bc	lossy

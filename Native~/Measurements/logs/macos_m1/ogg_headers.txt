@@ -1,0 +1,38 @@
+# commit=1462fd4ed630a00925c992b6c278234d9fe536b6
+# date=2026-11-27T20:24:48Z
+# system=Darwin 25.3.0 arm64
+# cpu=Apple M1
+# os=macOS 26.3
+# command=remote_macos_asan.sh: ogg_open_check.c built with cc -O2 -DNDEBUG against the stb_vorbis.c given as 'before' and this one; peak memory from /usr/bin/time -l
+# before: sha256=cb5610db2a4ea1dbf5719e7aff34d4f257e67f2a9254b973ad49d119222ee607 (the file given on the command line)
+damaged_ogg_lookup1_overflow.ogg before: exit=138  peak_rss_bytes=5521408
+damaged_ogg_lookup1_overflow.ogg now: exit=0 opened=0 error=20 open_ms=1.9 peak_rss_bytes=2260992
+damaged_ogg_lookup1_table.ogg before: exit=0 opened=0 error=4 open_ms=985.7 peak_rss_bytes=2149515264
+damaged_ogg_lookup1_table.ogg now: exit=0 opened=0 error=20 open_ms=1.8 peak_rss_bytes=2260992
+damaged_ogg_lookup2_values.ogg before: exit=0 opened=0 error=4 open_ms=1735.0 peak_rss_bytes=3223142400
+damaged_ogg_lookup2_values.ogg now: exit=0 opened=0 error=20 open_ms=1.7 peak_rss_bytes=2260992
+damaged_ogg_residue_classdata.ogg before: exit=0 opened=1 error=0 open_ms=12423.0 peak_rss_bytes=4314578944
+damaged_ogg_residue_classdata.ogg now: exit=0 opened=0 error=3 open_ms=22.0 peak_rss_bytes=9748480
+ogg_setup_within_budget.ogg before: exit=0 opened=1 error=0 open_ms=4.6 peak_rss_bytes=8634368
+ogg_setup_within_budget.ogg now: exit=0 opened=1 error=0 open_ms=4.6 peak_rss_bytes=8634368
+ogg_setup_over_budget.ogg before: exit=0 opened=1 error=0 open_ms=9.2 peak_rss_bytes=15826944
+ogg_setup_over_budget.ogg now: exit=0 opened=0 error=20 open_ms=6.4 peak_rss_bytes=9469952
+ogg_sixteen_submaps.ogg before: exit=0 opened=1 error=0 open_ms=0.0 peak_rss_bytes=1392640
+ogg_sixteen_submaps.ogg now: exit=0 opened=1 error=0 open_ms=0.0 peak_rss_bytes=1392640
+ogg_residue_partitions.ogg before: exit=0 opened=1 error=0 open_ms=0.2 peak_rss_bytes=1818624
+ogg_residue_partitions.ogg now: exit=0 opened=1 error=0 open_ms=0.2 peak_rss_bytes=1851392
+damaged_ogg_empty_codebook.ogg before: exit=139  peak_rss_bytes=1425408
+damaged_ogg_empty_codebook.ogg now: exit=0 opened=1 error=0 open_ms=0.1 peak_rss_bytes=1425408
+tone_44k_mono_2s.ogg before: exit=0 opened=1 error=0 open_ms=0.2 peak_rss_bytes=1654784
+tone_44k_mono_2s.ogg now: exit=0 opened=1 error=0 open_ms=0.2 peak_rss_bytes=1622016
+# damaged_ogg_lookup1_overflow.ogg before the fixes, under ASan + UBSan (set to go on after a report):
+scratch/before/stb_vorbis.c:1244:8: runtime error: inf is outside the range of representable values of type 'int'
+==77264==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x00010708c800 at pc 0x000104dda184 bp 0x00016b03e2f0 sp 0x00016b03e2e8
+WRITE of size 4 at 0x00010708c800 thread T0
+    #0 0x000104dda180 in start_decoder stb_vorbis.c:3933
+    #1 0x000104de0fe8 in stb_vorbis_open_memory stb_vorbis.c:5175
+    #2 0x000104de6e3c in main ogg_open_check.c:33
+0x00010708c800 is located 0 bytes after 262144-byte region [0x00010704c800,0x00010708c800)
+    #0 0x000105599164 in malloc+0x78 (libclang_rt.asan_osx_dynamic.dylib:arm64e+0x41164)
+    #1 0x000104dd0bb4 in start_decoder stb_vorbis.c:3924
+    #2 0x000104de0fe8 in stb_vorbis_open_memory stb_vorbis.c:5175

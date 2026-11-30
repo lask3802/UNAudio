@@ -1,0 +1,47 @@
+# commit=1462fd4ed630a00925c992b6c278234d9fe536b6 uncommitted_files=0
+# date=2026-11-27T20:33:26Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=vorbis_variants.py <probe> <bundle "sweep"> <source wav dir> <scratch>; Linux target, then Android target
+# Linux target
+clips=238 decoded=238 bad=0 channel_counts=[1, 2, 6]
+stored_rate=8000 {"clips": 22, "max_abs_lag": 0, "min_corr": 0.944}
+stored_rate=11000 {"clips": 22, "max_abs_lag": 0, "min_corr": 0.954}
+stored_rate=16000 {"clips": 28, "max_abs_lag": 0, "min_corr": 0.667}
+stored_rate=22050 {"clips": 22, "max_abs_lag": 0, "min_corr": 0.782}
+stored_rate=24000 {"clips": 25, "max_abs_lag": 0, "min_corr": 0.766}
+stored_rate=32000 {"clips": 25, "max_abs_lag": 0, "min_corr": 0.952}
+stored_rate=44100 {"clips": 25, "max_abs_lag": 0, "min_corr": 0.955}
+stored_rate=48000 {"clips": 69, "max_abs_lag": 0, "min_corr": 0.952}
+requested_rate=0 stored_as=[16000, 24000, 32000, 44100, 48000]
+requested_rate=8000 stored_as=[8000]
+requested_rate=11025 stored_as=[11000]
+requested_rate=16000 stored_as=[16000]
+requested_rate=22050 stored_as=[22050]
+requested_rate=24000 stored_as=[24000]
+requested_rate=32000 stored_as=[32000]
+requested_rate=44100 stored_as=[44100]
+requested_rate=48000 stored_as=[48000]
+requested_rate=96000 stored_as=[48000]
+requested_rate=192000 stored_as=[48000]
+# Android target
+clips=238 decoded=238 bad=0 channel_counts=[1, 2, 6]
+stored_rate=8000 {"clips": 22, "max_abs_lag": 0, "min_corr": 0.944}
+stored_rate=11000 {"clips": 22, "max_abs_lag": 0, "min_corr": 0.954}
+stored_rate=16000 {"clips": 28, "max_abs_lag": 0, "min_corr": 0.667}
+stored_rate=22050 {"clips": 22, "max_abs_lag": 0, "min_corr": 0.782}
+stored_rate=24000 {"clips": 25, "max_abs_lag": 0, "min_corr": 0.766}
+stored_rate=32000 {"clips": 25, "max_abs_lag": 0, "min_corr": 0.952}
+stored_rate=44100 {"clips": 25, "max_abs_lag": 0, "min_corr": 0.955}
+stored_rate=48000 {"clips": 69, "max_abs_lag": 0, "min_corr": 0.952}
+requested_rate=0 stored_as=[16000, 24000, 32000, 44100, 48000]
+requested_rate=8000 stored_as=[8000]
+requested_rate=11025 stored_as=[11000]
+requested_rate=16000 stored_as=[16000]
+requested_rate=22050 stored_as=[22050]
+requested_rate=24000 stored_as=[24000]
+requested_rate=32000 stored_as=[32000]
+requested_rate=44100 stored_as=[44100]
+requested_rate=48000 stored_as=[48000]
+requested_rate=96000 stored_as=[48000]
+requested_rate=192000 stored_as=[48000]

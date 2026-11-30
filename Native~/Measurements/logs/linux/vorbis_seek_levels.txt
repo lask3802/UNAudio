@@ -1,0 +1,15 @@
+# commit=1462fd4ed630a00925c992b6c278234d9fe536b6 uncommitted_files=0
+# date=2026-11-27T20:25:05Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=vorbis_seek_levels.sh
+before -O0: TIMEOUT: seek did not return 
+now -O0: length=4294967294 seek(1000)=0 error=37 read=4096 
+before -O1: TIMEOUT: seek did not return 
+now -O1: length=4294967294 seek(1000)=0 error=37 read=4096 
+before -Os: TIMEOUT: seek did not return 
+now -Os: length=4294967294 seek(1000)=0 error=37 read=4096 
+before -O2: length=4294967294 seek(1000)=0 error=37 read=4096 
+now -O2: length=4294967294 seek(1000)=0 error=37 read=4096 
+before -O3: length=4294967294 seek(1000)=0 error=37 read=4096 
+now -O3: length=4294967294 seek(1000)=0 error=37 read=4096 

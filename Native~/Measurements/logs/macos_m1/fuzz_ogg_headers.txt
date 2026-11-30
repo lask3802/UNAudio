@@ -1,0 +1,12 @@
+# commit=1462fd4ed630a00925c992b6c278234d9fe536b6
+# date=2026-11-27T20:25:24Z
+# system=Darwin 25.3.0 arm64
+# cpu=Apple M1
+# os=macOS 26.3
+# command=remote_macos_asan.sh: fuzz_mutate.cpp, 4 processes of 300 s (1 and 2: ogg; 3 and 4: setup), built by clang++ -O2 with the flags below against the library of tests_asan_ubsan.log
+# build: -fsanitize=address,undefined,float-cast-overflow -fno-omit-frame-pointer -fno-sanitize-recover=undefined,float-cast-overflow
+# seeds of the ogg mode: process 1 the four good .ogg fixtures, the two small complete streams (ogg_sixteen_submaps.ogg, ogg_residue_partitions.ogg) and the three damaged comment headers; process 2 every .ogg fixture. The setup mode takes none.
+process=1 mode=ogg seed=17289283371550219985 iters=1184203 opened=70200 decoded=70200 worst_ms=24.0 over_250ms=0 peak_rss_mb=0 peak_rss_at_start_mb=0 over_64_mb_above_start=0 exit=0 kept_inputs=0
+process=2 mode=ogg seed=7548531027323874981 iters=248431 opened=12557 decoded=12557 worst_ms=44.4 over_250ms=0 peak_rss_mb=0 peak_rss_at_start_mb=0 over_64_mb_above_start=0 exit=0 kept_inputs=0
+process=3 mode=setup seed=4857259385946700644 iters=147082 opened=61743 decoded=61743 worst_ms=82.0 over_250ms=0 peak_rss_mb=0 peak_rss_at_start_mb=0 over_64_mb_above_start=0 exit=0 kept_inputs=0
+process=4 mode=setup seed=13568669027695250375 iters=147676 opened=62092 decoded=62092 worst_ms=77.8 over_250ms=0 peak_rss_mb=0 peak_rss_at_start_mb=0 over_64_mb_above_start=0 exit=0 kept_inputs=0
