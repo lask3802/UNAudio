@@ -88,6 +88,14 @@ Reading a result:
     about 6e-2 for MP3 against Unity's decoder; the measured values are in
     `Documentation/AssetBundleAudioClips.md`, section 6.4);
   - `first_mix_ms=-1` (the voice did not start within 2 s), `starved` or `xruns` above 0;
+  - in the `device way=seek_ahead` lines (a Decode clip played as soon as it is Ready and sent
+    to 2 s before its end or to its middle; three clips, two targets, three runs: 18 lines, 12
+    for a bundle without MP3) a `silence_ms` far above a device period: the voice waited for
+    the decode, which is what these lines are there to show (`in_order_to_target_ms` is how
+    long it would have waited for the decode from the start of the clip), or `started=no`;
+  - in the `device way=release_in_fade` lines (a clip released while its only voice fades out
+    over 250 ms; 6 lines, 3 without MP3) a `starved` above 0 (the fade was cut), a
+    `decode_ended_ms` or `clip_freed_ms` of -1 (not seen within 5 s), or `started=no`;
   - an `exception_logged=` line (an exception Unity logged while the player ran).
 
   This list is what the player writes today, not a complete definition of failure: there is
