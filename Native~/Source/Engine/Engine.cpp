@@ -115,6 +115,7 @@ int Engine::Init(const una_config& cfgIn) {
     cfg_ = cfgIn;
     if (cfg_.decoder != UNA_DECODER_AUTO && cfg_.decoder != UNA_DECODER_SOFTWARE && cfg_.decoder != UNA_DECODER_PLATFORM)
         return UNA_E_INVALID_ARG;
+    if (cfg_.auto_stream_bytes < 0) return UNA_E_INVALID_ARG;
     platformDecode_.store(cfg_.decoder == UNA_DECODER_PLATFORM ||
                               (cfg_.decoder == UNA_DECODER_AUTO && kAutoDecoderIsPlatform),
                           std::memory_order_relaxed);
@@ -355,14 +356,15 @@ int Engine::ClipLoad(const void* data, int64_t size, const char* path, const una
         if (p->struct_size != static_cast<int32_t>(sizeof(una_clip_params))) return UNA_E_ABI_MISMATCH;
         params = *p;
     }
-    if (params.mode != UNA_LOAD_DECODE && params.mode != UNA_LOAD_STREAM) return UNA_E_INVALID_ARG;
+    if (params.mode != UNA_LOAD_DECODE && params.mode != UNA_LOAD_STREAM && params.mode != UNA_LOAD_AUTO)
+        return UNA_E_INVALID_ARG;
     if (params.sample_format != UNA_SAMPLE_INT16 && params.sample_format != UNA_SAMPLE_FLOAT32)
         return UNA_E_INVALID_ARG;
     if (!path && !bundle && (!data || size <= 0)) return UNA_E_INVALID_ARG;
     if (!initialized_.load(std::memory_order_acquire)) return UNA_E_NOT_INITIALIZED;
 
     auto clip = std::make_unique<Clip>();
-    clip->mode = params.mode;
+    clip->requestedMode = clip->mode = params.mode;
     clip->sampleFormat = params.sample_format;
     clip->flags = params.flags;
     clip->priority.store(params.priority, std::memory_order_relaxed);
@@ -447,7 +449,8 @@ int Engine::ClipInfo(una_clip h, una_clip_info& out) {
     if (!c) return UNA_E_INVALID_HANDLE;
     const int st = c->state.load(std::memory_order_acquire);
     out.state = st;
-    out.mode = c->mode;
+    // The worker writes its choice for UNA_LOAD_AUTO before it publishes READY (or FAILED).
+    out.mode = st >= UNA_CLIP_READY ? c->mode : c->requestedMode;
     out.sample_format = c->sampleFormat;
     out.memory_bytes = c->memoryBytes.load(std::memory_order_relaxed);
     if (st == UNA_CLIP_FAILED) {

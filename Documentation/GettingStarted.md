@@ -18,7 +18,7 @@ Importer 設定：
 
 | 欄位 | 建議 |
 |---|---|
-| Load Mode | 音效用 `Decode`（整段解成 PCM，播放零成本）；長音樂用 `Stream`（記憶體只放壓縮資料） |
+| Load Mode | 音效用 `Decode`（整段解成 PCM，播放零成本）；長音樂用 `Stream`（記憶體只放壓縮資料）；`Auto` 讓引擎依長度替你選（規則見 [API 參考](API.md) 的 `UNAudioLoadOptions`） |
 | Sample Format | `Int16` 記憶體減半，對遊戲音效足夠；需要後製級動態範圍才用 `Float32` |
 | Keep Source Rate | 關閉（預設）時在解碼階段重取樣到裝置取樣率，mixer 走最快路徑；開啟可省記憶體但每次播放都要即時重取樣 |
 | Priority | 同時載入很多檔案時，數字大的先解碼 |

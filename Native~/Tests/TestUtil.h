@@ -23,7 +23,7 @@ std::vector<uint8_t> MakeWavPcm(int rate, int channels, int frames, int bits,
 /// Engine in MANUAL mode for deterministic rendering.
 class ManualEngine {
 public:
-    explicit ManualEngine(int rate = 48000, int buffer = 256, int maxVoices = 64);
+    explicit ManualEngine(int rate = 48000, int buffer = 256, int maxVoices = 64, int autoStreamBytes = 0);
     ~ManualEngine();
     bool ok() const { return rc_ == UNA_OK; }
     int rc() const { return rc_; }

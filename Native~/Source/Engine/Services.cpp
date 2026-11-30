@@ -37,6 +37,18 @@ bool ReadWholeFile(const std::string& path, std::vector<uint8_t>& out) {
     return ok;
 }
 
+// UNA_LOAD_AUTO: stream what would be large as PCM and is much smaller as it is stored.
+// Written with divisions so a length a damaged header claims cannot overflow; such a clip
+// streams, where decoding it would ask for memory it never fills.
+int AutoLoadMode(int64_t totalFrames, uint64_t frameBytes, size_t sourceBytes, int64_t streamAboveBytes) {
+    if (totalFrames <= 0 || frameBytes == 0) return UNA_LOAD_DECODE;
+    const uint64_t frames = static_cast<uint64_t>(totalFrames);
+    if (frames <= static_cast<uint64_t>(streamAboveBytes) / frameBytes) return UNA_LOAD_DECODE;  // small enough
+    const uint64_t twice = 2 * static_cast<uint64_t>(sourceBytes);
+    if (frames < (twice + frameBytes - 1) / frameBytes) return UNA_LOAD_DECODE;  // a stream would save little
+    return UNA_LOAD_STREAM;
+}
+
 } // namespace
 
 // ── DecodeService ──────────────────────────────────────────────
@@ -176,11 +188,25 @@ bool DecodeService::Step(Clip* clip) {
                 }
             }
         }
+        // Streams always read with the built-in decoders. UNA_LOAD_AUTO opens like a stream to
+        // learn the length, and opens once more only when it decodes and the engine decodes whole
+        // clips with a platform decoder.
         auto pipe = std::make_unique<DecodePipeline>();
-        const int rc = clip->mode == UNA_LOAD_STREAM
-                           ? pipe->Open(clip->src, clip->srcSize, clip->targetRate)
-                           : pipe->Open(clip->src, clip->srcSize, clip->targetRate, 0, engine_->DecodeChoice());
+        const DecoderChoice whole = engine_->DecodeChoice();
+        int rc = pipe->Open(clip->src, clip->srcSize, clip->targetRate, 0,
+                            clip->mode == UNA_LOAD_DECODE ? whole : DecoderChoice::Software);
         if (rc != UNA_OK) return fail(rc);
+        if (clip->mode == UNA_LOAD_AUTO) {
+            const uint64_t frameBytes = static_cast<uint64_t>(pipe->StoredChannels()) *
+                                        (clip->sampleFormat == UNA_SAMPLE_FLOAT32 ? 4 : 2);
+            const int mode = AutoLoadMode(pipe->TotalFrames(), frameBytes, clip->srcSize, engine_->AutoStreamBytes());
+            if (mode == UNA_LOAD_DECODE && whole != DecoderChoice::Software) {
+                pipe = std::make_unique<DecodePipeline>();
+                rc = pipe->Open(clip->src, clip->srcSize, clip->targetRate, 0, whole);
+                if (rc != UNA_OK) return fail(rc);
+            }
+            clip->mode = mode;  // read by other threads only once the state says READY or FAILED
+        }
 
         clip->channels = pipe->StoredChannels();
         clip->sourceChannels = pipe->SourceChannels();

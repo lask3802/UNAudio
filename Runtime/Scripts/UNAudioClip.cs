@@ -15,7 +15,7 @@ namespace UNAudio
     public struct UNAudioLoadOptions
     {
         public UNAudioLoadMode mode;
-        /// <summary>PCM storage for <see cref="UNAudioLoadMode.Decode"/>.</summary>
+        /// <summary>PCM storage when the clip is decoded (<see cref="UNAudioLoadMode.Decode"/>, or <see cref="UNAudioLoadMode.Auto"/> choosing it).</summary>
         public UNAudioSampleFormat sampleFormat;
         /// <summary>
         /// Zero-copy: the engine reads the caller's memory directly instead of copying it.
@@ -34,6 +34,9 @@ namespace UNAudio
         public static UNAudioLoadOptions Default => default;
 
         public static UNAudioLoadOptions Streaming => new UNAudioLoadOptions { mode = UNAudioLoadMode.Stream };
+
+        /// <summary>Decode short clips, stream long compressed ones (<see cref="UNAudioLoadMode.Auto"/>).</summary>
+        public static UNAudioLoadOptions Auto => new UNAudioLoadOptions { mode = UNAudioLoadMode.Auto };
 
         internal una_clip_params ToNative()
         {

@@ -28,7 +28,9 @@
 
 ## UNAudioConfig
 
-`deviceType`（Default / Null / Manual）、`sampleRate`、`bufferFrames`、`exclusive`、`maxVoices`、`maxClips`、`decodeThreads`。0 代表交給引擎決定。
+`deviceType`（Default / Null / Manual）、`sampleRate`、`bufferFrames`、`exclusive`、`maxVoices`、`maxClips`、`decodeThreads`、`autoStreamBytes`。0 代表交給引擎決定。
+
+`autoStreamBytes` 只影響 `UNAudioLoadMode.Auto`：解碼後的 PCM 超過這個位元組數的壓縮 clip 會改用 Stream。0 是 4 MiB（48 kHz 立體聲 16-bit 約 22 秒）。
 
 `decoder`（`UNAudioDecoder`）決定 Decode 模式整首解碼時用哪個解碼器：`Auto`（預設）與 `Software` 都是內建解碼器，每個平台輸出相同的 sample；`Platform` 在作業系統有對應解碼器時改用它（iOS / macOS 的 AudioToolbox 解 MP3、Android 的 MediaCodec 解 Vorbis 與 MP3），其餘格式仍是內建。Stream 模式一律用內建解碼器。`Auto` 為什麼是內建，見 [AssetBundle 裡的 AudioClip：權威報告](AssetBundleAudioClips.md) 6.3 的實測。
 
@@ -56,13 +58,13 @@
 
 | 欄位 | 預設 | 說明 |
 |---|---|---|
-| `mode` | `Decode` | `Decode` 整段解碼；`Stream` 邊播邊解 |
-| `sampleFormat` | `Int16` | Decode 模式的 PCM 格式 |
+| `mode` | `Decode` | `Decode` 整段解碼；`Stream` 邊播邊解；`Auto` 由引擎讀到檔頭後二選一：解碼後的 PCM 超過 `UNAudioConfig.autoStreamBytes`、而且至少是壓縮資料的兩倍大時用 Stream，其餘用 Decode。選了哪一個看 `clip.Info.Mode`（clip Ready 之後）。怎麼選、量到什麼見 [權威報告](AssetBundleAudioClips.md) 3.5 |
+| `sampleFormat` | `Int16` | 整段解碼時的 PCM 格式（`Decode`，或 `Auto` 選了 Decode） |
 | `borrow` | false | 零複製，記憶體要活到 `IsSourceReleased` |
 | `keepSourceRate` | false | 保留原始取樣率，mixer 即時重取樣 |
 | `priority` | 0 | 數字大的先解碼 |
 
-`UNAudioLoadOptions.Default`、`UNAudioLoadOptions.Streaming`。
+`UNAudioLoadOptions.Default`、`UNAudioLoadOptions.Streaming`、`UNAudioLoadOptions.Auto`。
 
 ## UNAudioPlayParams（struct）
 

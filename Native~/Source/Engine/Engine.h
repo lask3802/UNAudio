@@ -254,6 +254,8 @@ public:
     void PostWorkerEvent(int type, uint32_t handle, int64_t value);
     void AddClipMemory(int64_t bytes) { clipMemory_.fetch_add(bytes, std::memory_order_relaxed); }
     int SampleRate() const { return sampleRate_.load(std::memory_order_relaxed); }
+    /// UNA_LOAD_AUTO streams a compressed clip whose PCM would be larger than this.
+    int64_t AutoStreamBytes() const { return cfg_.auto_stream_bytes > 0 ? cfg_.auto_stream_bytes : kDefaultAutoStreamBytes; }
     /// Decoder for whole-clip decodes (una_config.decoder resolved for this platform).
     DecoderChoice DecodeChoice() const {
         return platformDecode_.load(std::memory_order_relaxed) ? DecoderChoice::PlatformFirst : DecoderChoice::Software;
@@ -278,6 +280,8 @@ private:
     static constexpr int kMaxBlock = 2048;      // frames mixed per inner block
     static constexpr int kChunk = 256;          // voice kernel chunk
     static constexpr int kMaxStepInt = 8;       // max source frames per output frame
+    /// una_config.auto_stream_bytes when it is 0: about 22 s of 48 kHz stereo 16-bit PCM.
+    static constexpr int64_t kDefaultAutoStreamBytes = 4 * 1024 * 1024;
     static constexpr int kStagingFrames = kChunk * kMaxStepInt + 8;
 
     void ProcessBlock(float* out, int frames, int channels);

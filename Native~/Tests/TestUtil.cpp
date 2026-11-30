@@ -81,7 +81,7 @@ std::vector<uint8_t> MakeWavPcm(int rate, int channels, int frames, int bits, co
     return v;
 }
 
-ManualEngine::ManualEngine(int rate, int buffer, int maxVoices) {
+ManualEngine::ManualEngine(int rate, int buffer, int maxVoices, int autoStreamBytes) {
     una_config cfg{};
     cfg.struct_size = sizeof(cfg);
     cfg.device_type = UNA_DEVICE_MANUAL;
@@ -90,6 +90,7 @@ ManualEngine::ManualEngine(int rate, int buffer, int maxVoices) {
     cfg.channels = 2;
     cfg.max_voices = maxVoices;
     cfg.decode_threads = 2;
+    cfg.auto_stream_bytes = autoStreamBytes;
     // Mix volumes outlive a session; start every test from unity gain.
     una_set_master_volume(1.0f, 0.0f);
     for (int b = 0; b < UNA_MAX_BUSES; ++b) una_bus_set_volume(b, 1.0f, 0.0f);

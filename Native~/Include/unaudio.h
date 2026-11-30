@@ -99,7 +99,9 @@ typedef struct una_config {
     int32_t decode_threads;   /* 0 = auto (1–2)                               */
     int32_t channels;         /* 0 = device channels (mixer is stereo)        */
     int32_t decoder;          /* una_decoder                                  */
-    int32_t reserved[6];
+    int32_t auto_stream_bytes; /* UNA_LOAD_AUTO: decoded size above which a
+                                 compressed clip is streamed; 0 = 4 MiB       */
+    int32_t reserved[5];
 } una_config;
 
 typedef struct una_device_info {
@@ -162,9 +164,16 @@ UNA_API double   una_audible_frame_at(int64_t host_ns);
 
 /* ── Clips ───────────────────────────────────────────────────────── */
 
+/* UNA_LOAD_AUTO picks one of the other two on the worker, once the header has
+ * been read. It streams a clip whose PCM in the requested sample format would
+ * take more than una_config.auto_stream_bytes and at least twice the bytes of
+ * its compressed data; everything else is decoded (short clips, and PCM, which
+ * a stream would not make smaller). una_clip_info.mode says which it became,
+ * from UNA_CLIP_READY on. */
 typedef enum una_load_mode {
     UNA_LOAD_DECODE = 0,     /* async decode whole clip to PCM (playable early) */
-    UNA_LOAD_STREAM = 1      /* keep compressed, decode per voice on a worker   */
+    UNA_LOAD_STREAM = 1,     /* keep compressed, decode per voice on a worker   */
+    UNA_LOAD_AUTO   = 2      /* DECODE or STREAM, by the size of the clip       */
 } una_load_mode;
 
 typedef enum una_sample_format {
@@ -189,7 +198,7 @@ typedef enum una_clip_state {
 typedef struct una_clip_params {
     int32_t struct_size;
     int32_t mode;            /* una_load_mode                                   */
-    int32_t sample_format;   /* una_sample_format (DECODE only)                 */
+    int32_t sample_format;   /* una_sample_format (used when the clip decodes)  */
     int32_t flags;           /* UNA_CLIP_FLAG_*                                 */
     int32_t priority;        /* higher decodes first                            */
     int32_t reserved[3];
@@ -202,7 +211,7 @@ typedef struct una_clip_info {
     int32_t source_channels;
     int32_t source_rate;
     int32_t stored_rate;     /* rate of the frames the mixer reads              */
-    int32_t mode;
+    int32_t mode;            /* una_load_mode; AUTO only until READY            */
     int32_t sample_format;
     int64_t total_frames;    /* at stored rate                                  */
     int64_t decoded_frames;  /* at stored rate                                  */

@@ -30,7 +30,10 @@ struct Clip {
     std::atomic<bool> cancel{false};
 
     // Load request (immutable after creation)
-    int mode = 0;                       // una_load_mode
+    int requestedMode = 0;              // una_load_mode as asked for
+    // una_load_mode in effect. A worker replaces UNA_LOAD_AUTO with its choice before state
+    // becomes READY (release); immutable afterwards, like the format fields below.
+    int mode = 0;
     int sampleFormat = 0;               // una_sample_format
     int flags = 0;
     int targetRate = 0;

@@ -513,6 +513,48 @@ TEST(Bundle, ApiLoadsDecodesAndStreamsClips) {
     una_clip_release(streamedVorbis);
 }
 
+TEST(Bundle, AutoModeFollowsTheStoredAndTheDecodedSize) {
+    // A limit of one byte takes the size limit out of the way; what is left of the rule is
+    // "stream when the PCM is at least twice the stored bytes".
+    ManualEngine engine(48000, 256, 64, 1);
+    ASSERT_TRUE(engine.ok());
+    una_bundle bundle = 0;
+    ASSERT_EQ(una_bundle_open_file(FixturePath("bundles/linux_lz4.bundle").c_str(), 0, 0, &bundle), UNA_OK);
+    auto load = [&](const char* name, int mode, int flags) {
+        una_clip_params p{};
+        p.struct_size = sizeof(p);
+        p.mode = mode;
+        p.sample_format = UNA_SAMPLE_INT16;
+        p.flags = flags;
+        una_clip c = 0;
+        EXPECT_EQ(una_clip_load_bundle(bundle, una_bundle_find_clip(bundle, name), &p, &c), UNA_OK);
+        EXPECT_EQ(WaitClip(c, UNA_CLIP_LOADED), UNA_CLIP_LOADED);
+        una_clip_info ci{};
+        EXPECT_EQ(una_clip_get_info(c, &ci), UNA_OK);
+        una_clip_release(c);
+        return ci;
+    };
+    int streamed = 0, decoded = 0;
+    for (const char* name : {"m44s_vorbis", "m22m_vorbis", "m44s_adpcm", "m22m_adpcm", "m22m_pcm"}) {
+        for (int flags : {0, static_cast<int>(UNA_CLIP_FLAG_NO_RESAMPLE)}) {
+            const int64_t stored = load(name, UNA_LOAD_STREAM, flags).memory_bytes;  // the stream the decoders read
+            const int64_t pcm = load(name, UNA_LOAD_DECODE, flags).memory_bytes;
+            const una_clip_info ci = load(name, UNA_LOAD_AUTO, flags);
+            const bool stream = pcm >= 2 * stored;
+            EXPECT_EQ(ci.mode, stream ? UNA_LOAD_STREAM : UNA_LOAD_DECODE) << name << " flags " << flags << " pcm " << pcm << " stored " << stored;
+            EXPECT_EQ(ci.memory_bytes, stream ? stored : pcm) << name;
+            (stream ? streamed : decoded) += 1;
+        }
+    }
+    EXPECT_GT(streamed, 0);
+    EXPECT_GT(decoded, 0);
+    // Two that must not change sides: Vorbis decodes to many times its size, and PCM kept at its
+    // own rate decodes to exactly what is stored.
+    EXPECT_EQ(load("m44s_vorbis", UNA_LOAD_AUTO, 0).mode, UNA_LOAD_STREAM);
+    EXPECT_EQ(load("m22m_pcm", UNA_LOAD_AUTO, UNA_CLIP_FLAG_NO_RESAMPLE).mode, UNA_LOAD_DECODE);
+    EXPECT_EQ(una_bundle_close(bundle), UNA_OK);
+}
+
 TEST(Bundle, BorrowedBankIsReleasedAsSoonAsItIsRewritten) {
     ManualEngine engine(48000, 256);
     ASSERT_TRUE(engine.ok());
