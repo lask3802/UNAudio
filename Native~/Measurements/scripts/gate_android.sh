@@ -10,7 +10,8 @@
 # passed: the lines that report an error are printed at the end. Otherwise what was fetched
 # is still written to <out file>; for a run that did not finish, do it again and read
 # 'adb logcat -d -s Unity' while the app is still installed.
-# Not yet run on a device; what it does with adb's answers is checked by gate_selftest.sh.
+# Run on a Pixel 7a (Native~/Measurements/logs/pixel7a/gate.txt); what it does with adb's
+# answers is checked by gate_selftest.sh.
 set -u
 [ $# -eq 2 ] || { echo "usage: gate_android.sh <gate.apk> <out file>" >&2; exit 2; }
 APK="$1"; OUT="$2"; PKG=com.unaudio.gate; WAIT="${GATE_WAIT_S:-360}"; POLL="${GATE_POLL_S:-2}"
