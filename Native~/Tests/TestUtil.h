@@ -23,7 +23,7 @@ std::vector<uint8_t> MakeWavPcm(int rate, int channels, int frames, int bits,
 /// Engine in MANUAL mode for deterministic rendering.
 class ManualEngine {
 public:
-    explicit ManualEngine(int rate = 48000, int buffer = 256, int maxVoices = 64);
+    explicit ManualEngine(int rate = 48000, int buffer = 256, int maxVoices = 64, int autoStreamBytes = 0);
     ~ManualEngine();
     bool ok() const { return rc_ == UNA_OK; }
     int rc() const { return rc_; }
@@ -33,6 +33,23 @@ public:
 
 private:
     int rc_;
+};
+
+/// From its construction on, the decode workers decode nothing more of a clip that is READY
+/// except the rounds a test hands out (a round: a chunk of 2048 frames in order, and a block
+/// of 2048 where a voice was sent ahead, if one was). One clip at a time may be decoding
+/// while it is used. See DecodeService::testRounds.
+struct DecodeGate {
+    DecodeGate();
+    ~DecodeGate();
+    /// No limit again.
+    void Open();
+    /// Hands out `n` rounds and waits until they have been decoded; false after 10 s.
+    bool Rounds(int n);
+    /// Hands out `n` rounds without waiting (a large n: no limit, but counted).
+    void Allow(int64_t n);
+    /// Rounds decoded so far, of those handed out.
+    static int64_t Done();
 };
 
 una_clip LoadClip(const std::vector<uint8_t>& data, int mode = UNA_LOAD_DECODE,

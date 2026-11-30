@@ -143,6 +143,11 @@ struct VoiceSlot {
     // control thread (under Engine::mutex_)
     uint16_t gen = 0;
     bool allocated = false;
+    bool stopRequested = false;   // a Stop (or StopAll) was queued for it: no longer one of clip->listeners
+    bool loop = false;            // loop settings as last queued (the mixer has its own copy)
+    int64_t loopStart = 0, loopEnd = 0;
+    int64_t lateFrames = 0;       // UNA_PLAY_CATCH_UP: dsp frames its start time was in the past when queued
+    int64_t unsettledUntil = 0;   // dsp frame before which a queued Seek or Loop may not be applied yet
     Clip* clip = nullptr;
     std::shared_ptr<Stream> stream;
     // shared
@@ -169,9 +174,23 @@ public:
     void Reprioritize();
     int Pending() const { return pending_.load(std::memory_order_relaxed); }
 
+    /// Tests only. testRounds: how many more rounds (a block ahead and a chunk in order) the
+    /// workers may decode of clips that are already READY; negative: no limit. testRoundsDone:
+    /// how many rounds taken from it have been completed. Lets a test hold the background
+    /// decode at a known point.
+    static std::atomic<int64_t> testRounds;
+    static std::atomic<int64_t> testRoundsDone;
+    /// Tests only, one switch for each thing that can go wrong with the pipeline that decodes
+    /// ahead. While true: every seek of it fails; it cannot be opened; every read of it fails.
+    static std::atomic<bool> testFailAheadSeek;
+    static std::atomic<bool> testFailAheadOpen;
+    static std::atomic<bool> testFailAheadRead;
+
 private:
     void Run();
     bool Step(Clip* clip);     // returns true when the job is finished
+    enum class Round { None, Free, Counted };
+    static Round TestRound();  // None: none left for now, give the worker back
 
     Engine* engine_ = nullptr;
     std::vector<std::thread> threads_;
@@ -254,6 +273,8 @@ public:
     void PostWorkerEvent(int type, uint32_t handle, int64_t value);
     void AddClipMemory(int64_t bytes) { clipMemory_.fetch_add(bytes, std::memory_order_relaxed); }
     int SampleRate() const { return sampleRate_.load(std::memory_order_relaxed); }
+    /// UNA_LOAD_AUTO streams a compressed clip whose PCM would be larger than this.
+    int64_t AutoStreamBytes() const { return cfg_.auto_stream_bytes > 0 ? cfg_.auto_stream_bytes : kDefaultAutoStreamBytes; }
     /// Decoder for whole-clip decodes (una_config.decoder resolved for this platform).
     DecoderChoice DecodeChoice() const {
         return platformDecode_.load(std::memory_order_relaxed) ? DecoderChoice::PlatformFirst : DecoderChoice::Software;
@@ -269,15 +290,21 @@ private:
     Clip* LookupClip(una_clip h);
     VoiceSlot* LookupVoice(una_voice v);
     int PushCmd(Cmd& c);
-    void ReclaimVoices();
+    void ReclaimVoices(const Clip* only = nullptr);
     void CollectClips();
     void ReleaseClipRef(Clip* c);
+    /// A Stop was queued for the voice (at dsp frame `at`, <= 0 at once, fading over
+    /// `fadeFrames`): its clip is told what the voice can still read, see Clip::listeners.
+    void NoteStopping(VoiceSlot& slot, int64_t at, int fadeFrames);
+    void NoteUnsettled(VoiceSlot& slot, int64_t at);
     int FramesFromSeconds(float s) const;
 
     // audio helpers
     static constexpr int kMaxBlock = 2048;      // frames mixed per inner block
     static constexpr int kChunk = 256;          // voice kernel chunk
     static constexpr int kMaxStepInt = 8;       // max source frames per output frame
+    /// una_config.auto_stream_bytes when it is 0: about 22 s of 48 kHz stereo 16-bit PCM.
+    static constexpr int64_t kDefaultAutoStreamBytes = 4 * 1024 * 1024;
     static constexpr int kStagingFrames = kChunk * kMaxStepInt + 8;
 
     void ProcessBlock(float* out, int frames, int channels);
@@ -291,10 +318,19 @@ private:
     void HeapPop();
     void MixRange(int offset, int frames, int64_t dsp);
     void RenderVoice(VoiceSlot& slot, int slotIndex, float* out, int frames, int64_t dsp);
-    void FetchDecoded(const VoiceRT& v, int64_t start, int count, float* dst, int64_t end);
+    /// Copies `count` frames from `start` of a DECODE clip, following the loop; silence for those
+    /// not decoded yet. Returns how many of the first `judged` frames were not.
+    int FetchDecoded(const VoiceRT& v, int64_t start, int count, float* dst, int64_t end, int judged);
     double EffectiveRate(const VoiceRT& v) const;
     /// A fade-out only advances while the voice is rendered; otherwise stop at once.
     bool CanFade(const VoiceRT& v) const { return v.started && !v.paused && !buses_[v.bus].paused; }
+    // A voice that is already fading out can be made to end sooner, never later: what it can
+    // still read of a clip that is released meanwhile was settled when it was first told to
+    // stop (NoteStopping), and the decode of the rest may have ended by now.
+    static void FadeOut(VoiceRT& v, int rampFrames) {
+        if (!v.stopAfterFade || rampFrames < v.gain.left) v.gain.To(0.0f, rampFrames);
+        v.stopAfterFade = true;
+    }
     void StartVoice(VoiceSlot& slot, int slotIndex, int64_t dsp, int64_t lateFrames);
     void EndVoice(VoiceSlot& slot, int slotIndex, int64_t dsp);
     /// Stream voice that cannot decode: VOICE_ERROR, then VOICE_ENDED.
@@ -342,7 +378,7 @@ private:
     std::vector<float> staging_;      // interleaved source frames
     BusRT buses_[UNA_MAX_BUSES];
     Ramp master_;
-    std::atomic<int64_t> dspFrame_{0};
+    std::atomic<int64_t> dspFrame_{0};     // the mixer's write head, published after every block of a callback
     int64_t audioDsp_ = 0;            // audio-thread copy
     int64_t fallbackLatencyNs_ = 0;
 

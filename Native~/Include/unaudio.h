@@ -99,7 +99,9 @@ typedef struct una_config {
     int32_t decode_threads;   /* 0 = auto (1–2)                               */
     int32_t channels;         /* 0 = device channels (mixer is stereo)        */
     int32_t decoder;          /* una_decoder                                  */
-    int32_t reserved[6];
+    int32_t auto_stream_bytes; /* UNA_LOAD_AUTO: decoded size above which a
+                                 compressed clip is streamed; 0 = 4 MiB       */
+    int32_t reserved[5];
 } una_config;
 
 typedef struct una_device_info {
@@ -162,9 +164,16 @@ UNA_API double   una_audible_frame_at(int64_t host_ns);
 
 /* ── Clips ───────────────────────────────────────────────────────── */
 
+/* UNA_LOAD_AUTO picks one of the other two on the worker, once the header has
+ * been read. It streams a clip whose PCM in the requested sample format would
+ * take more than una_config.auto_stream_bytes and at least twice the bytes of
+ * its compressed data; everything else is decoded (short clips, and PCM, which
+ * a stream would not make smaller). una_clip_info.mode says which it became,
+ * from UNA_CLIP_READY on. */
 typedef enum una_load_mode {
     UNA_LOAD_DECODE = 0,     /* async decode whole clip to PCM (playable early) */
-    UNA_LOAD_STREAM = 1      /* keep compressed, decode per voice on a worker   */
+    UNA_LOAD_STREAM = 1,     /* keep compressed, decode per voice on a worker   */
+    UNA_LOAD_AUTO   = 2      /* DECODE or STREAM, by the size of the clip       */
 } una_load_mode;
 
 typedef enum una_sample_format {
@@ -189,7 +198,7 @@ typedef enum una_clip_state {
 typedef struct una_clip_params {
     int32_t struct_size;
     int32_t mode;            /* una_load_mode                                   */
-    int32_t sample_format;   /* una_sample_format (DECODE only)                 */
+    int32_t sample_format;   /* una_sample_format (used when the clip decodes)  */
     int32_t flags;           /* UNA_CLIP_FLAG_*                                 */
     int32_t priority;        /* higher decodes first                            */
     int32_t reserved[3];
@@ -202,10 +211,12 @@ typedef struct una_clip_info {
     int32_t source_channels;
     int32_t source_rate;
     int32_t stored_rate;     /* rate of the frames the mixer reads              */
-    int32_t mode;
+    int32_t mode;            /* una_load_mode; AUTO only until READY            */
     int32_t sample_format;
     int64_t total_frames;    /* at stored rate                                  */
-    int64_t decoded_frames;  /* at stored rate                                  */
+    int64_t decoded_frames;  /* decoded from the start without a gap, at stored
+                                rate (parts a voice was sent to may be decoded
+                                beyond it, see una_voice_seek)                  */
     int64_t memory_bytes;
     double  length_seconds;
 } una_clip_info;
@@ -224,7 +235,15 @@ UNA_API int32_t  una_clip_load_memory(const void* data, int64_t size,
 UNA_API int32_t  una_clip_load_file(const char* utf8_path,
                                     const una_clip_params* params,
                                     una_clip* out_clip);
-/* Drops the caller's reference. Playing voices keep the data alive. */
+/* Drops the caller's reference. Playing voices keep the data alive.
+ * A DECODE clip that is still decoding is decoded to its end only while a
+ * voice that was not told to stop plays it. Otherwise the decode ends: at
+ * once when no voice holds the clip, else as soon as the frames the voices
+ * that were told to stop can still read (a fade-out) are decoded. A voice
+ * that was told to stop, whose clip was then released, and that is sent
+ * somewhere else after that (a seek, a new loop region) gets silence for
+ * what was not decoded. Voices of this clip that have ended are reclaimed
+ * by this call (their handles become invalid), not at the next una_update. */
 UNA_API int32_t  una_clip_release(una_clip clip);
 UNA_API int32_t  una_clip_get_info(una_clip clip, una_clip_info* out);
 UNA_API int32_t  una_clip_set_priority(una_clip clip, int32_t priority);
@@ -344,10 +363,18 @@ typedef struct una_voice_timing {
 UNA_API int32_t  una_voice_play(una_clip clip, const una_play_params* params,
                                 una_voice* out_voice);
 /* at_dsp_frame <= 0 means immediately. fade_seconds > 0 ramps to silence
- * before the voice ends (the ramp starts at at_dsp_frame). */
+ * before the voice ends (the ramp starts at at_dsp_frame). A voice that is
+ * already fading out can be made to end sooner by another stop, not later:
+ * a longer fade does not replace the one that is running. */
 UNA_API int32_t  una_voice_stop(una_voice v, int64_t at_dsp_frame, float fade_seconds);
 UNA_API int32_t  una_voice_pause(una_voice v, int64_t at_dsp_frame);
 UNA_API int32_t  una_voice_resume(una_voice v, int64_t at_dsp_frame);
+/* A DECODE clip is playable while the rest of it is still being decoded. A
+ * voice sent to a part that is not decoded yet (here, or with
+ * una_play_params.start_frame) has that part decoded first, the frames in
+ * between afterwards; until it is there the voice gets silence, counted in
+ * una_stats.starved_frames. Not with una_config.decoder = PLATFORM, and not in
+ * data in which a seek fails: such a clip is decoded from start to end only. */
 UNA_API int32_t  una_voice_seek(una_voice v, int64_t source_frame, int64_t at_dsp_frame);
 UNA_API int32_t  una_voice_set_volume(una_voice v, float volume, float ramp_seconds,
                                       int64_t at_dsp_frame);

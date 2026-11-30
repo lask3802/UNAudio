@@ -391,6 +391,132 @@ public class DeviceGate : MonoBehaviour
                 yield return null;
             }
         }
+        // A voice sent ahead of the decode: play a Decode clip as soon as it is Ready, then seek
+        // (to 2 s before the end, or to the middle). silence_ms is what the voice was given for
+        // frames that were not decoded yet (the engine's count of starved frames, at the device
+        // rate), starving_until_ms when that count last rose, in_order_to_target_ms when the
+        // frames decoded from the start of the clip without a gap got to the target.
+        int aheadRuns = int.Parse(Arg("-gateAheadRuns", "3"));
+        double deviceRate = d.SampleRate > 0 ? d.SampleRate : 48000;
+        foreach (string name in new[] { "song_vorbis_dol", "song_mp3", "song_pcm" })
+        {
+            if (!file.Contains(name)) continue;
+            foreach (string to in new[] { "2s_before_end", "middle" })
+            {
+                for (int r = 0; r < aheadRuns; r++)
+                {
+                    GC.Collect();
+                    yield return null;
+                    var clip = file.LoadClip(name, new UNAudioLoadOptions { mode = UNAudioLoadMode.Decode });
+                    while (!clip.IsReady && !clip.IsFailed)
+                    {
+                        UNAudioEngine.Update();
+                        System.Threading.Thread.Yield();
+                    }
+                    if (clip.IsFailed)
+                    {
+                        Line($"device way=seek_ahead clip={name} to={to} failed");
+                        clip.Dispose();
+                        break;
+                    }
+                    startedAt = 0;
+                    var p = UNAudioPlayParams.Default;
+                    p.volume = 0f;
+                    started = clip.Play(p);
+                    long deadline = Stopwatch.GetTimestamp() + 2 * Stopwatch.Frequency;
+                    while (startedAt == 0 && Stopwatch.GetTimestamp() < deadline)
+                    {
+                        UNAudioEngine.Update();
+                        System.Threading.Thread.Yield();
+                    }
+                    var info = clip.Info;
+                    long target = to == "middle" ? info.Frames / 2 : info.Frames - 2L * info.SampleRate;
+                    long starved0 = UNAudioEngine.GetStats().StarvedFrames, seen = starved0;
+                    double starvingUntil = 0, inOrder = -1, loaded = -1;
+                    long t0 = Stopwatch.GetTimestamp();
+                    started.SeekFrame(target);
+                    // until the clip is whole and nothing has been missing for 100 ms
+                    while (Ms(t0) < 20000 && !clip.IsFailed)
+                    {
+                        UNAudioEngine.Update();
+                        long now = UNAudioEngine.GetStats().StarvedFrames;
+                        if (now != seen)
+                        {
+                            seen = now;
+                            starvingUntil = Ms(t0);
+                        }
+                        if (inOrder < 0 && clip.Info.DecodedFrames > target) inOrder = Ms(t0);
+                        if (loaded < 0 && clip.IsLoaded) loaded = Ms(t0);
+                        if (loaded >= 0 && Ms(t0) > Math.Max(loaded, starvingUntil) + 100) break;
+                        System.Threading.Thread.Yield();
+                    }
+                    Line($"device way=seek_ahead clip={name} to={to} run={r} started={(startedAt != 0 ? "yes" : "no")} decoded_s_at_seek={F(info.DecodedFrames / (double)info.SampleRate)} of_s={F(info.Length)} " +
+                         $"silence_ms={F((seen - starved0) * 1000.0 / deviceRate)} starving_until_ms={F(starvingUntil)} in_order_to_target_ms={F(inOrder)} loaded_ms={F(loaded)} xruns={UNAudioEngine.GetStats().DeviceXRuns}");
+                    started.Stop();
+                    clip.Dispose();
+                    yield return null;
+                }
+            }
+        }
+
+        // A clip released while its only voice fades out (0.25 s): when the decode of the clip
+        // ended (no decode job left) and when the clip was freed (no live clip left), from the
+        // call that stops the voice; starved is what the fade was given as silence.
+        foreach (string name in new[] { "song_vorbis_dol", "song_mp3" })
+        {
+            if (!file.Contains(name)) continue;
+            for (int r = 0; r < aheadRuns; r++)
+            {
+                GC.Collect();
+                yield return null;
+                long wait0 = Stopwatch.GetTimestamp();
+                while (Ms(wait0) < 5000 && (UNAudioEngine.GetStats().DecodeJobs != 0 || UNAudioEngine.GetStats().LiveClips != 0))
+                {
+                    UNAudioEngine.Update();   // nothing left of the run before
+                    System.Threading.Thread.Yield();
+                }
+                var clip = file.LoadClip(name, new UNAudioLoadOptions { mode = UNAudioLoadMode.Decode });
+                while (!clip.IsReady && !clip.IsFailed)
+                {
+                    UNAudioEngine.Update();
+                    System.Threading.Thread.Yield();
+                }
+                if (clip.IsFailed)
+                {
+                    Line($"device way=release_in_fade clip={name} failed");
+                    clip.Dispose();
+                    break;
+                }
+                startedAt = 0;
+                var p = UNAudioPlayParams.Default;
+                p.volume = 0f;
+                started = clip.Play(p);
+                long deadline = Stopwatch.GetTimestamp() + 2 * Stopwatch.Frequency;
+                while (startedAt == 0 && Stopwatch.GetTimestamp() < deadline)
+                {
+                    UNAudioEngine.Update();
+                    System.Threading.Thread.Yield();
+                }
+                var info = clip.Info;
+                long starved0 = UNAudioEngine.GetStats().StarvedFrames;
+                double decodeEnded = -1, freed = -1;
+                long t0 = Stopwatch.GetTimestamp();
+                started.Stop(0.25f);
+                clip.Dispose();
+                while (Ms(t0) < 5000 && (decodeEnded < 0 || freed < 0))
+                {
+                    UNAudioEngine.Update();
+                    var s = UNAudioEngine.GetStats();
+                    if (decodeEnded < 0 && s.DecodeJobs == 0) decodeEnded = Ms(t0);
+                    if (freed < 0 && s.LiveClips == 0) freed = Ms(t0);
+                    System.Threading.Thread.Yield();
+                }
+                Line($"device way=release_in_fade clip={name} run={r} started={(startedAt != 0 ? "yes" : "no")} fade_ms=250 decoded_s_at_stop={F(info.DecodedFrames / (double)info.SampleRate)} of_s={F(info.Length)} " +
+                     $"decode_ended_ms={F(decodeEnded)} clip_freed_ms={F(freed)} starved={UNAudioEngine.GetStats().StarvedFrames - starved0} xruns={UNAudioEngine.GetStats().DeviceXRuns}");
+                yield return null;
+            }
+        }
+
         UNAudioEngine.VoiceStarted -= onStarted;
         file.Dispose();
 

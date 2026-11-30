@@ -115,6 +115,7 @@ int Engine::Init(const una_config& cfgIn) {
     cfg_ = cfgIn;
     if (cfg_.decoder != UNA_DECODER_AUTO && cfg_.decoder != UNA_DECODER_SOFTWARE && cfg_.decoder != UNA_DECODER_PLATFORM)
         return UNA_E_INVALID_ARG;
+    if (cfg_.auto_stream_bytes < 0) return UNA_E_INVALID_ARG;
     platformDecode_.store(cfg_.decoder == UNA_DECODER_PLATFORM ||
                               (cfg_.decoder == UNA_DECODER_AUTO && kAutoDecoderIsPlatform),
                           std::memory_order_relaxed);
@@ -355,14 +356,15 @@ int Engine::ClipLoad(const void* data, int64_t size, const char* path, const una
         if (p->struct_size != static_cast<int32_t>(sizeof(una_clip_params))) return UNA_E_ABI_MISMATCH;
         params = *p;
     }
-    if (params.mode != UNA_LOAD_DECODE && params.mode != UNA_LOAD_STREAM) return UNA_E_INVALID_ARG;
+    if (params.mode != UNA_LOAD_DECODE && params.mode != UNA_LOAD_STREAM && params.mode != UNA_LOAD_AUTO)
+        return UNA_E_INVALID_ARG;
     if (params.sample_format != UNA_SAMPLE_INT16 && params.sample_format != UNA_SAMPLE_FLOAT32)
         return UNA_E_INVALID_ARG;
     if (!path && !bundle && (!data || size <= 0)) return UNA_E_INVALID_ARG;
     if (!initialized_.load(std::memory_order_acquire)) return UNA_E_NOT_INITIALIZED;
 
     auto clip = std::make_unique<Clip>();
-    clip->mode = params.mode;
+    clip->requestedMode = clip->mode = params.mode;
     clip->sampleFormat = params.sample_format;
     clip->flags = params.flags;
     clip->priority.store(params.priority, std::memory_order_relaxed);
@@ -416,6 +418,9 @@ int Engine::ClipRelease(una_clip h) {
     c->released.store(true, std::memory_order_release);
     ReleaseClipRef(c);
     releasedClips_.push_back(c);
+    // Its voices that have ended let go of it now, not at the next Update: with none left,
+    // the decode of the clip stops (DecodeService::Step). Voices of other clips are left to Update.
+    ReclaimVoices(c);
     CollectClips();
     return UNA_OK;
 }
@@ -447,7 +452,8 @@ int Engine::ClipInfo(una_clip h, una_clip_info& out) {
     if (!c) return UNA_E_INVALID_HANDLE;
     const int st = c->state.load(std::memory_order_acquire);
     out.state = st;
-    out.mode = c->mode;
+    // The worker writes its choice for UNA_LOAD_AUTO before it publishes READY (or FAILED).
+    out.mode = st >= UNA_CLIP_READY ? c->mode : c->requestedMode;
     out.sample_format = c->sampleFormat;
     out.memory_bytes = c->memoryBytes.load(std::memory_order_relaxed);
     if (st == UNA_CLIP_FAILED) {
@@ -508,19 +514,24 @@ int Engine::PushCmd(Cmd& c) {
     return UNA_OK;
 }
 
-void Engine::ReclaimVoices() {
+void Engine::ReclaimVoices(const Clip* only) {
     for (size_t i = 0; i < voices_.size(); ++i) {
         VoiceSlot& s = voices_[i];
         if (!s.allocated) continue;
+        if (only && s.clip != only) continue;
         if (s.phase.load(std::memory_order_acquire) != static_cast<int32_t>(VoicePhase::Ended)) continue;
         if (s.stream) {
             s.stream->dead.store(true, std::memory_order_release);
             streamer_.Remove(s.stream.get());
             s.stream.reset();
         }
-        if (s.clip) ReleaseClipRef(s.clip);
+        if (s.clip) {
+            if (!s.stopRequested) s.clip->listeners.fetch_sub(1, std::memory_order_release);  // ended by itself
+            ReleaseClipRef(s.clip);
+        }
         s.clip = nullptr;
         s.allocated = false;
+        s.stopRequested = false;
         s.phase.store(static_cast<int32_t>(VoicePhase::Free), std::memory_order_release);
         freeVoiceSlots_.push_back(static_cast<int>(i));
     }
@@ -618,7 +629,18 @@ int Engine::VoicePlay(una_clip h, const una_play_params* p, una_voice* out) {
         return rc;
     }
     freeVoiceSlots_.pop_front();
+    slot.stopRequested = false;
+    slot.unsettledUntil = 0;
+    slot.loop = params.loop != 0;
+    slot.loopStart = ls;
+    slot.loopEnd = le;
+    slot.lateFrames = (params.flags & UNA_PLAY_CATCH_UP) && params.start_dsp_frame > 0 && params.start_dsp_frame < head
+                          ? head - params.start_dsp_frame
+                          : 0;
+    clip->listeners.fetch_add(1, std::memory_order_release);
     *out = VoiceHandle(slotIndex, c.gen);
+    // Not from the start: have that part decoded first if the decode is not there yet.
+    if (!stream && startFrame > 0) clip->seekHint.store(startFrame, std::memory_order_release);
     return UNA_OK;
 }
 
@@ -637,7 +659,67 @@ int Engine::VoiceStop(una_voice v, int64_t at, float fade) {
     c.type = CmdType::Stop;
     c.dsp = at;
     c.f.rampFrames = FramesFromSeconds(fade);
-    return PushCmd(c);
+    const int rc = PushCmd(c);
+    if (rc == UNA_OK) NoteStopping(*slot, at, c.f.rampFrames);
+    return rc;
+}
+
+void Engine::NoteStopping(VoiceSlot& slot, int64_t at, int fadeFrames) {
+    if (slot.stopRequested || !slot.clip) return;
+    slot.stopRequested = true;
+    Clip* clip = slot.clip;
+    if (!slot.stream && clip->state.load(std::memory_order_acquire) == UNA_CLIP_READY) {
+        // The clip is still decoding. What this voice can still read of it: from where it is at
+        // the mixer's write head, for as long as it goes on (until `at`, then the fade, and what
+        // the mixer renders before it sees the command), at the fastest rate a voice can have.
+        const int64_t total = clip->totalFrames;
+        const int64_t head = dspFrame_.load(std::memory_order_acquire);
+        // Before the timeline: StartVoice publishes the phase after the timeline it resets.
+        const int32_t ph = slot.phase.load(std::memory_order_acquire);
+        VoiceTiming::Copy t;
+        slot.timing.Read(t);
+        int64_t segDsp = 0;
+        double segSrc = 0.0, segRate = 0.0;
+        const double timed = EvalSegments(t, static_cast<double>(head), &segDsp, &segSrc, &segRate);
+        // A voice the mixer has not started yet starts at the beginning of its segment, however
+        // far the timeline VoicePlay predicted has got by now. That is where the range begins;
+        // it still ends as far on as the prediction would have it (a voice that catches up
+        // starts further on by the time the mixer took to see it).
+        const bool unstarted = head < segDsp || ph == static_cast<int32_t>(VoicePhase::Pending) ||
+                               ph == static_cast<int32_t>(VoicePhase::Scheduled);
+        const double first = unstarted ? segSrc : timed;
+        const int64_t from = std::max<int64_t>(0, std::min(total, static_cast<int64_t>(std::floor(first)) - 1));
+        const int64_t upto = std::max<int64_t>(0, std::min(total, static_cast<int64_t>(std::floor(std::max(first, timed))) - 1));
+        int buffer = 0;
+        {
+            std::lock_guard<std::mutex> dl(devMutex_);
+            buffer = devInfo_.bufferFrames;
+        }
+        // (A voice that catches up starts further on than the timeline says until the mixer has seen it.)
+        const double output = static_cast<double>(at > head ? at - head : 0) + fadeFrames + 2 * kMaxBlock + 2 * std::max(buffer, 0) +
+                              static_cast<double>(slot.lateFrames);
+        const double reach = output * kMaxStepInt + 4;
+        int64_t lo = from;
+        int64_t hi = reach >= static_cast<double>(total - upto) ? total : upto + static_cast<int64_t>(reach);
+        if (head < slot.unsettledUntil) {
+            // A Seek or a Loop queued before this may not be applied yet: where the voice goes
+            // is not in the timeline. No guess: the whole clip, as before clips ended their decode.
+            lo = 0;
+            hi = total;
+        } else if (slot.loop && slot.loopStart < slot.loopEnd && from <= slot.loopEnd + 1 && hi > slot.loopEnd) {
+            // It wraps before it gets that far, and stays in the loop from then on. The mixer
+            // wraps a voice at or before loopEnd; a voice past it, sent there by a seek, plays
+            // on to the end of the clip. `from` and `upto` are one frame behind the voice and
+            // come from the timeline, which may be a frame off the mixer's own position: within
+            // a frame of loopEnd it is taken to do either.
+            lo = std::min(lo, slot.loopStart);
+            if (upto < slot.loopEnd - 1) hi = slot.loopEnd;
+        }
+        if (lo < clip->stopLo.load(std::memory_order_relaxed)) clip->stopLo.store(lo, std::memory_order_release);
+        if (hi > clip->stopHi.load(std::memory_order_relaxed)) clip->stopHi.store(hi, std::memory_order_release);
+    }
+    // After the range: the worker looks at it once nobody is listening any more.
+    clip->listeners.fetch_sub(1, std::memory_order_release);
 }
 
 int Engine::VoicePause(una_voice v, int64_t at, bool pause) {
@@ -652,7 +734,28 @@ int Engine::VoiceSeek(una_voice v, int64_t frame, int64_t at) {
     c.type = CmdType::Seek;
     c.dsp = at;
     c.seek.frame = std::max<int64_t>(0, frame);
-    return PushCmd(c);
+    const int rc = PushCmd(c);
+    if (rc == UNA_OK) {
+        NoteUnsettled(*slot, at);
+        // A clip that is still decoding goes there first, also for a seek scheduled for later.
+        if (slot->clip && !slot->stream) slot->clip->seekHint.store(c.seek.frame, std::memory_order_release);
+    }
+    return rc;
+}
+
+// A Seek or a Loop was queued for the voice. Until the mixer has applied it (at `at`, or
+// within two blocks of its write head), neither the voice's timeline nor the mixer's loop
+// shows it, so where the voice will read cannot be worked out from them (NoteStopping).
+void Engine::NoteUnsettled(VoiceSlot& slot, int64_t at) {
+    const int64_t from = std::max(at, dspFrame_.load(std::memory_order_acquire));
+    const int64_t until = from > INT64_MAX - 2 * kMaxBlock ? INT64_MAX : from + 2 * kMaxBlock;
+    slot.unsettledUntil = std::max(slot.unsettledUntil, until);
+    // Already told to stop: what was worked out then no longer holds. The whole clip, while
+    // its decode still runs; after a release that ended the decode there is nothing to widen.
+    if (slot.stopRequested && slot.clip && !slot.stream) {
+        slot.clip->stopLo.store(0, std::memory_order_release);
+        slot.clip->stopHi.store(INT64_MAX, std::memory_order_release);
+    }
 }
 
 int Engine::VoiceVolume(una_voice v, float vol, float ramp, int64_t at) {
@@ -693,7 +796,14 @@ int Engine::VoiceLoop(una_voice v, int loop, int64_t ls, int64_t le) {
     c.loop.loop = loop != 0;
     c.loop.start = ls;
     c.loop.end = le;
-    return PushCmd(c);
+    const int rc = PushCmd(c);
+    if (rc == UNA_OK) {
+        slot->loop = loop != 0;
+        slot->loopStart = ls;
+        slot->loopEnd = le;
+        NoteUnsettled(*slot, 0);
+    }
+    return rc;
 }
 
 #undef UNA_VOICE_CMD_PROLOGUE
@@ -741,7 +851,12 @@ int Engine::StopAll(float fade) {
     Cmd c{};
     c.type = CmdType::StopAll;
     c.f.rampFrames = FramesFromSeconds(fade);
-    return PushCmd(c);
+    const int rc = PushCmd(c);
+    if (rc == UNA_OK) {
+        for (VoiceSlot& s : voices_)
+            if (s.allocated) NoteStopping(s, 0, c.f.rampFrames);
+    }
+    return rc;
 }
 
 // ── Mix controls ───────────────────────────────────────────────

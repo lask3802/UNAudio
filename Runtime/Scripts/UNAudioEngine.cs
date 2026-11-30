@@ -106,6 +106,7 @@ namespace UNAudio
                 max_clips = config.maxClips,
                 decode_threads = config.decodeThreads,
                 decoder = (int)config.decoder,
+                auto_stream_bytes = config.autoStreamBytes,
             };
             int r = UNAudioNative.una_init(&c);
             if (r < 0 && config.deviceType == UNAudioDeviceType.Default)
@@ -335,6 +336,8 @@ namespace UNAudio
             UNAudioException.ThrowIfFailed(UNAudioNative.una_bus_set_paused(bus, paused ? 1 : 0, atDspFrame), "SetBusPaused");
         }
 
+        /// <summary>Stops every voice, optionally fading out over <paramref name="fadeSeconds"/>.</summary>
+        /// <remarks>A voice that is already fading out can be made to end sooner by this, not later.</remarks>
         public static void StopAll(float fadeSeconds = 0f)
         {
             if (s_Initialized) UNAudioNative.una_stop_all(fadeSeconds);

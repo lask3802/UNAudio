@@ -2,6 +2,8 @@
 # Builds switch_stress.cpp against a build of the library made here, and runs it: what changing
 # the clip that is played does when it is done quickly, and a seek into what is not decoded yet.
 #   sh switch_stress.sh <repo> <scratch dir> <release|asan|tsan> [more of those]
+# <repo> is where the library is built from; give a tree of another commit (and its hash in
+# UNA_LIBRARY_COMMIT when it is not a git checkout) to run this tool against that library.
 # release is -O2; asan is ASan + UBSan (with float-cast-overflow); tsan is ThreadSanitizer.
 # The inputs are <scratch>/in/song1.ogg .. song4.ogg: 120 s, 44.1 kHz stereo, Vorbis quality 5.
 # They are made with ffmpeg when they are not there (the tones of
@@ -18,6 +20,9 @@ S="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$2/in" && T="$(cd "$2" && pwd)" || exit 2
 shift 2
 log_header "switch_stress.sh <repo> <scratch> $*"
+# The library is built from <repo>, the tool is the one next to this script. They differ when a
+# change is measured: <repo> is then a tree of the commit before it (UNA_LIBRARY_COMMIT says which).
+echo "# library=$(git -C "$R" rev-parse HEAD 2> /dev/null || echo "${UNA_LIBRARY_COMMIT:-unknown}")"
 export PATH="/opt/homebrew/bin:$PATH"
 sha() { if command -v sha256sum > /dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 n=1

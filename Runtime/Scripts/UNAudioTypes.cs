@@ -62,6 +62,12 @@ namespace UNAudio
         Decode = 0,
         /// <summary>Keep the compressed data; each voice decodes ahead on the stream thread. For music.</summary>
         Stream = 1,
+        /// <summary>
+        /// Let the engine choose once it has read the header: <see cref="Stream"/> for a clip whose PCM would be
+        /// larger than <see cref="UNAudioConfig.autoStreamBytes"/> and at least twice its compressed size,
+        /// <see cref="Decode"/> for everything else. <see cref="UNAudioClipInfo.Mode"/> says which, once the clip is ready.
+        /// </summary>
+        Auto = 2,
     }
 
     public enum UNAudioSampleFormat
@@ -115,6 +121,11 @@ namespace UNAudio
         public int decodeThreads;
         /// <summary>Which decoder decodes whole clips (<see cref="UNAudioLoadMode.Decode"/>).</summary>
         public UNAudioDecoder decoder;
+        /// <summary>
+        /// <see cref="UNAudioLoadMode.Auto"/> streams a compressed clip whose decoded PCM would be larger than this
+        /// many bytes. 0 = 4 MiB (about 22 s of 48 kHz stereo 16-bit).
+        /// </summary>
+        public int autoStreamBytes;
 
         public static UNAudioConfig Default => default;
     }

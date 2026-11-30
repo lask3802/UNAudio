@@ -1,0 +1,30 @@
+# commit=0ae313191eeeef88f3c27bb8d75b3033c1f3f359 (thread_sched_summary.py and android_thread_sched.sh are of this commit; the listing was taken on a Mac with a copy of the loop that is android_thread_sched.sh, under the lock of the QA setup the phone belongs to)
+# date=2026-11-30T15:28:35Z
+# system=Darwin 25.3.0 arm64 (adb host); the listing is the phone's own toybox ps
+# command=android_thread_sched.sh <gate.apk> <raw listing> <gate result>; thread_sched_summary.py <raw listing>
+# the app is the gate player of pixel7a/gate.txt (apk_sha256 c0439561d956c4b4a0e5258b729df198fe4de22c050173930370420bfa9dce1c, library commit 1462fd4); its result of this run is pixel7a/gate_2.txt, the raw listing pixel7a/thread_sched_raw.txt
+# two engines run one after the other in the player (a manual one for the checks, then one on the output device), so the UNAudio threads appear twice
+# model=Pixel 7a android=17 sdk=37
+# cpu0 max_khz=1803000
+# cpu1 max_khz=1803000
+# cpu2 max_khz=1803000
+# cpu3 max_khz=1803000
+# cpu4 max_khz=2348000
+# cpu5 max_khz=2348000
+# cpu6 max_khz=2850000
+# cpu7 max_khz=2850000
+samples=29 threads_seen=81
+thread=Audio_Mixer_Thr tid=19800 seen=28 policy=0 rtprio=- nice=-16 last_ran_on cpu4:11 cpu5:4 cpu6:6 cpu7:7
+thread=Audio_Stream_Th tid=19804 seen=28 policy=0 rtprio=- nice=-16 last_ran_on cpu4:11 cpu5:9 cpu6:3 cpu7:5
+thread=AudioPortEventH tid=19799 seen=28 policy=0 rtprio=- nice=0 last_ran_on cpu4:2 cpu5:15 cpu6:11
+thread=FMOD_Android_AA tid=19801 seen=28 policy=0 rtprio=- nice=-19 last_ran_on cpu4:28
+thread=UNAudio_Decode tid=19865 seen=5 policy=0 rtprio=- nice=5 last_ran_on cpu4:3 cpu6:1 cpu7:1
+thread=UNAudio_Decode tid=19866 seen=5 policy=0 rtprio=- nice=5 last_ran_on cpu4:3 cpu5:1 cpu7:1
+thread=UNAudio_Decode tid=19905 seen=15 policy=0 rtprio=- nice=5 last_ran_on cpu4:2 cpu5:1 cpu6:10 cpu7:2
+thread=UNAudio_Decode tid=19906 seen=15 policy=0 rtprio=- nice=5 last_ran_on cpu4:6 cpu5:7 cpu6:1 cpu7:1
+thread=UNAudio_Oboe tid=19909 seen=15 policy=1 rtprio=2 nice=0 last_ran_on cpu4:5 cpu5:3 cpu6:6 cpu7:1
+thread=UNAudio_OboeTS tid=19903 seen=15 policy=0 rtprio=- nice=0 last_ran_on cpu4:6 cpu5:4 cpu6:3 cpu7:2
+thread=UNAudio_Stream tid=19867 seen=5 policy=0 rtprio=- nice=-8 last_ran_on cpu4:3 cpu6:1 cpu7:1
+thread=UNAudio_Stream tid=19907 seen=15 policy=0 rtprio=- nice=-8 last_ran_on cpu4:6 cpu5:5 cpu6:1 cpu7:3
+thread=UnityMain tid=19739 seen=28 policy=0 rtprio=- nice=0 last_ran_on cpu4:3 cpu5:1 cpu6:10 cpu7:14
+thread=om.unaudio.gate tid=19701 seen=29 policy=0 rtprio=- nice=-10 last_ran_on cpu3:1 cpu4:5 cpu6:20 cpu7:3

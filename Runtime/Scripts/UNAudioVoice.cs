@@ -162,6 +162,7 @@ namespace UNAudio
         }
 
         /// <summary>Stops at a dsp frame (0 = now), optionally fading out over <paramref name="fadeSeconds"/>.</summary>
+        /// <remarks>A voice that is already fading out can be made to end sooner by another stop, not later.</remarks>
         public void Stop(float fadeSeconds = 0f, long atDspFrame = 0)
         {
             if (Live) Call(UNAudioNative.una_voice_stop(Handle, atDspFrame, fadeSeconds));

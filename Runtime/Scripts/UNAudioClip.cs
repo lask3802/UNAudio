@@ -15,7 +15,7 @@ namespace UNAudio
     public struct UNAudioLoadOptions
     {
         public UNAudioLoadMode mode;
-        /// <summary>PCM storage for <see cref="UNAudioLoadMode.Decode"/>.</summary>
+        /// <summary>PCM storage when the clip is decoded (<see cref="UNAudioLoadMode.Decode"/>, or <see cref="UNAudioLoadMode.Auto"/> choosing it).</summary>
         public UNAudioSampleFormat sampleFormat;
         /// <summary>
         /// Zero-copy: the engine reads the caller's memory directly instead of copying it.
@@ -34,6 +34,9 @@ namespace UNAudio
         public static UNAudioLoadOptions Default => default;
 
         public static UNAudioLoadOptions Streaming => new UNAudioLoadOptions { mode = UNAudioLoadMode.Stream };
+
+        /// <summary>Decode short clips, stream long compressed ones (<see cref="UNAudioLoadMode.Auto"/>).</summary>
+        public static UNAudioLoadOptions Auto => new UNAudioLoadOptions { mode = UNAudioLoadMode.Auto };
 
         internal una_clip_params ToNative()
         {
@@ -333,6 +336,13 @@ namespace UNAudio
         // ── Lifetime ─────────────────────────────────────────────────
 
         /// <summary>Releases the clip. Playing voices finish normally; the data is freed after them.</summary>
+        /// <remarks>
+        /// A Decode clip that is still decoding in the background is decoded to its end only while a voice
+        /// that was not stopped plays it. Otherwise decoding ends: at once when no voice plays the clip,
+        /// else once the frames a fading voice can still reach are decoded.
+        /// Voices of this clip that have already ended are collected by this call: their handles are
+        /// invalid from here on, not from the next update.
+        /// </remarks>
         public void Dispose()
         {
             if (m_Released) return;

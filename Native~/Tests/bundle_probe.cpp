@@ -4,7 +4,8 @@
 //   una_bundle_probe extract <bundle> <dir> <prefix> write every clip's FSB5 bank to <dir>/<prefix>__<name>.fsb
 //   una_bundle_probe fsb <file.fsb> [out.f32]       decode one FSB5 bank (interleaved float32)
 //   una_bundle_probe file <audio file> [out.f32|-] [software|platform] [repeat]   decode an .mp3/.ogg/.wav/.flac
-//   una_bundle_probe engine <bundle> <clip> <decode16|decode32|stream> [software|platform] [repeat]
+//   una_bundle_probe engine <bundle> <clip> <decode16|decode32|stream|auto> [software|platform] [repeat]
+//       (auto: UNA_LOAD_AUTO with 16-bit PCM; `became` is what the engine chose)
 //                                                   the whole path through the C API on the Null device:
 //                                                   open bundle, load, ready, first mixed frame, loaded, memory
 //   una_bundle_probe decode <bundle> <clip> [out.f32] [software|platform] [repeat]
@@ -289,7 +290,7 @@ int CmdEngine(int argc, char** argv) {
     const int repeat = argc >= 7 ? std::atoi(argv[6]) : 5;
     std::vector<double> openMs, readyMs, firstMixMs, loadedMs;
     long long clipBytes = 0, peakBytes = 0, starved = 0, frames = 0;
-    int storedRate = 0, channels = 0;
+    int storedRate = 0, channels = 0, became = -1;
     long rssBefore = 0, rssPeak = 0, rssAfter = 0;
     for (int r = 0; r < repeat; ++r) {
         una_config cfg{};
@@ -307,7 +308,7 @@ int CmdEngine(int argc, char** argv) {
         const double tOpen = NowMs();
         una_clip_params p{};
         p.struct_size = sizeof(p);
-        p.mode = mode == "stream" ? UNA_LOAD_STREAM : UNA_LOAD_DECODE;
+        p.mode = mode == "stream" ? UNA_LOAD_STREAM : mode == "auto" ? UNA_LOAD_AUTO : UNA_LOAD_DECODE;
         p.sample_format = mode == "decode32" ? UNA_SAMPLE_FLOAT32 : UNA_SAMPLE_INT16;
         una_clip clip = 0;
         const int index = una_bundle_find_clip(bundle, clipName);
@@ -336,6 +337,7 @@ int CmdEngine(int argc, char** argv) {
                 frames = info.total_frames;
                 storedRate = info.stored_rate;
                 channels = info.channels;
+                became = info.mode;
             }
             una_event events[32];
             const int n = una_poll_events(events, 32);
@@ -347,7 +349,7 @@ int CmdEngine(int argc, char** argv) {
             rss = std::max(rss, RssKb());
             std::this_thread::sleep_for(std::chrono::microseconds(50));
         }
-        if (mode == "stream") std::this_thread::sleep_for(std::chrono::milliseconds(500));  // let it play
+        if (became == UNA_LOAD_STREAM) std::this_thread::sleep_for(std::chrono::milliseconds(500));  // let it play
         una_stats stats{};
         una_get_stats(&stats);
         starved += stats.starved_frames;
@@ -362,9 +364,10 @@ int CmdEngine(int argc, char** argv) {
         una_bundle_close(bundle);
         una_shutdown();
     }
-    std::printf("clip=%s mode=%s decoder=%s runs=%d open_ms=%.3f ready_ms=%.3f first_mix_ms=%.3f loaded_ms=%.3f "
+    std::printf("clip=%s mode=%s became=%s decoder=%s runs=%d open_ms=%.3f ready_ms=%.3f first_mix_ms=%.3f loaded_ms=%.3f "
                 "frames=%lld rate=%d ch=%d clip_bytes=%lld peak_clip_bytes=%lld starved=%lld rss_kb_before=%ld rss_kb_peak=%ld rss_kb_after=%ld\n",
-                clipName, mode.c_str(), platform ? "platform" : "software", repeat, Median(openMs), Median(readyMs),
+                clipName, mode.c_str(), became == UNA_LOAD_STREAM ? "stream" : became == UNA_LOAD_DECODE ? "decode" : "?",
+                platform ? "platform" : "software", repeat, Median(openMs), Median(readyMs),
                 Median(firstMixMs), Median(loadedMs), frames, storedRate, channels, clipBytes, peakBytes, starved, rssBefore,
                 rssPeak, rssAfter);
     return 0;
@@ -442,7 +445,7 @@ int main(int argc, char** argv) {
     if (argc >= 2 && std::strcmp(argv[1], "sweep") == 0) return CmdSweep(argc, argv);
     std::fprintf(stderr, "usage: una_bundle_probe list <bundle> | extract <bundle> <dir> <prefix> | fsb <file.fsb> [out.f32] |\n"
                          "       decode <bundle> <clip> [out.f32|-] [software|platform] [repeat] | file <audio file> [out.f32|-] [software|platform] [repeat] |\n"
-                         "       engine <bundle> <clip> <decode16|decode32|stream> [software|platform] [repeat] |\n"
+                         "       engine <bundle> <clip> <decode16|decode32|stream|auto> [software|platform] [repeat] |\n"
                          "       cost <bundle> | sweep <bundle>...\n");
     return 2;
 }

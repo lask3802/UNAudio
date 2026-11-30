@@ -280,5 +280,46 @@ namespace UNAudio.Tests
             Assert.Throws<UNAudioException>(() => UNAudioAssetBundles.LoadClip(ab, "nope"));
             ab.Unload(true);
         }
+
+        [UnityTest]
+        public IEnumerator AutoModeDecodesAShortClipAndStreamsAboveTheLimit()
+        {
+            // The default limit is 4 MiB of PCM; a quarter of a second is far below it.
+            StartManual(44100);
+            using (var bundle = UNAudioBundle.Open(BundlePath))
+            {
+                var clip = bundle.LoadClip("clip_vorbis", UNAudioLoadOptions.Auto);
+                yield return Wait(() => clip.IsLoaded || clip.IsFailed);
+                Assert.IsTrue(clip.IsLoaded);
+                Assert.AreEqual(UNAudioLoadMode.Decode, clip.Info.Mode);
+                clip.Dispose();
+            }
+
+            // With the limit at 16 KiB the same clip (44 KiB as 16-bit PCM, a few KiB of Vorbis) is a
+            // stream. The PCM clip is not: a stream of it would hold as many bytes as the decoded clip.
+            UNAudioEngine.Shutdown();
+            Assert.AreEqual(UNAudioResult.Ok, UNAudioEngine.Initialize(new UNAudioConfig
+            {
+                deviceType = UNAudioDeviceType.Manual, sampleRate = 44100, bufferFrames = 256, autoStreamBytes = 16 * 1024,
+            }));
+            using (var bundle = UNAudioBundle.Open(BundlePath))
+            {
+                var vorbis = bundle.LoadClip("clip_vorbis", UNAudioLoadOptions.Auto);
+                var pcm = bundle.LoadClip("clip_pcm", UNAudioLoadOptions.Auto);
+                yield return Wait(() => (vorbis.IsLoaded || vorbis.IsFailed) && (pcm.IsLoaded || pcm.IsFailed));
+                Assert.IsTrue(vorbis.IsLoaded && pcm.IsLoaded);
+                Assert.AreEqual(UNAudioLoadMode.Stream, vorbis.Info.Mode);
+                Assert.AreEqual(UNAudioLoadMode.Decode, pcm.Info.Mode);
+
+                var voice = vorbis.PlayScheduled(UNAudioClock.MixFrame + 256);
+                System.Threading.Thread.Sleep(200);  // a stream voice primes on the stream thread
+                float[] o = Render(256 + Frames);
+                Assert.Greater(Rms(o, 0, 256, 256 + Frames), 0.01);
+                Assert.AreEqual(UNAudioResult.Ok, voice.Error);
+                voice.Stop();
+                vorbis.Dispose();
+                pcm.Dispose();
+            }
+        }
     }
 }

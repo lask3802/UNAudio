@@ -122,7 +122,11 @@ void SetCurrentThreadRole(ThreadRole role) {
     if (role == ThreadRole::AudioRealtime || role == ThreadRole::StreamService)
         pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     else if (role == ThreadRole::Decoder)
-        pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+        // A clip being decoded is something the caller waits for (LOADED, or a position it
+        // seeks to), so this is not utility work: at QOS_CLASS_UTILITY the scheduler keeps
+        // these threads on the efficiency cores. Still below the stream service and below
+        // the device's real-time IO thread.
+        pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
 #else
     if (role == ThreadRole::AudioRealtime) {
         sched_param sp{};

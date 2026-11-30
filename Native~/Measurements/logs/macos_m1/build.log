@@ -1,14 +1,105 @@
-# commit=1462fd4ed630a00925c992b6c278234d9fe536b6
-# date=2026-11-27T20:22:28Z
+# commit=c8a6050fdd63438c434a2e54664cf8550084b764
+# date=2026-11-30T22:32:49Z
 # system=Darwin 25.3.0 arm64
 # cpu=Apple M1
 # os=macOS 26.3
 # command=cmake Release build, macOS
 -- The C compiler identification is AppleClang 21.0.0.21000099
 -- The CXX compiler identification is AppleClang 21.0.0.21000099
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
 -- The OBJCXX compiler identification is AppleClang 21.0.0.21000099
+-- Detecting OBJCXX compiler ABI info
+-- Detecting OBJCXX compiler ABI info - done
+-- Check for working OBJCXX compiler: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/c++ - skipped
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Configuring done (2.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: <repo>/build
+[  1%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Core/Platform.cpp.o
+[  3%] Building CXX object _deps/googletest-build/googletest/CMakeFiles/gtest.dir/src/gtest-all.cc.o
+[  4%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Decode/SourceDecoder.cpp.o
+[  6%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Decode/VorbisSource.cpp.o
+[  8%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Decode/FlacSource.cpp.o
+[  9%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Decode/FsbSource.cpp.o
+[ 11%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Decode/Mp3Source.cpp.o
+[ 13%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Decode/WavSource.cpp.o
+In file included from <repo>/Native~/Source/Decode/VorbisSource.cpp:26:
 <repo>/Native~/Source/Decode/../../ThirdParty/stb_vorbis.c:1443:75: warning: pointer comparison always evaluates to false [-Wtautological-compare]
-[ 55%] Built target UNAudio
-[ 58%] Built target una_bundle_probe
+ 1443 |       if (f->stream_start + loc >= f->stream_end || f->stream_start + loc < f->stream_start) {
+      |                                                                           ^
+[ 14%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Core/Compression.cpp.o
+[ 16%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Bundle/UnityBundle.cpp.o
+[ 18%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Decode/Resampler.cpp.o
+[ 19%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Decode/DecodePipeline.cpp.o
+[ 21%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Engine/Clip.cpp.o
+[ 22%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Engine/Clock.cpp.o
+[ 24%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Engine/Stream.cpp.o
+[ 26%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Engine/Services.cpp.o
+[ 27%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Engine/Engine.cpp.o
+1 warning generated.
+[ 29%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Engine/Mixer.cpp.o
+[ 31%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Engine/MixKernels.cpp.o
+[ 32%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Platform/NullDevice.cpp.o
+[ 34%] Building OBJCXX object CMakeFiles/unaudio_core.dir/Source/Platform/Apple/CoreAudioDevice.mm.o
+[ 36%] Building CXX object CMakeFiles/unaudio_core.dir/Source/Platform/Apple/AudioToolboxDecoder.cpp.o
+[ 37%] Linking CXX static library libunaudio_core.a
+[ 37%] Built target unaudio_core
+[ 40%] Building CXX object CMakeFiles/una_bundle_probe.dir/Tests/bundle_probe.cpp.o
+[ 40%] Building CXX object CMakeFiles/UNAudio.dir/Source/Engine/Api.cpp.o
+[ 42%] Building CXX object CMakeFiles/una_bundle_probe.dir/Source/Engine/Api.cpp.o
+[ 45%] Building CXX object CMakeFiles/una_bench.dir/Source/Engine/Api.cpp.o
+[ 45%] Building CXX object CMakeFiles/una_device_probe.dir/Source/Engine/Api.cpp.o
+[ 47%] Building CXX object CMakeFiles/una_device_probe.dir/Tests/device_probe.cpp.o
+[ 49%] Building CXX object CMakeFiles/una_bench.dir/Tests/bench_mixer.cpp.o
+[ 50%] Linking CXX executable una_bench
+[ 52%] Linking CXX shared library libUNAudio.dylib
+[ 52%] Built target una_bench
+[ 52%] Built target UNAudio
+[ 54%] Linking CXX executable una_bundle_probe
+[ 55%] Linking CXX executable una_device_probe
+[ 55%] Built target una_bundle_probe
+[ 55%] Built target una_device_probe
+[ 57%] Linking CXX static library ../../../lib/libgtest.a
+[ 57%] Built target gtest
+[ 59%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_queues.cpp.o
+[ 63%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/TestUtil.cpp.o
+[ 63%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_formats.cpp.o
+[ 63%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_resampler.cpp.o
+[ 65%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_decode.cpp.o
+[ 67%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_main.cpp.o
+[ 68%] Building CXX object _deps/googletest-build/googletest/CMakeFiles/gtest_main.dir/src/gtest_main.cc.o
+[ 70%] Building CXX object _deps/googletest-build/googlemock/CMakeFiles/gmock.dir/src/gmock-all.cc.o
+[ 72%] Linking CXX static library ../../../lib/libgtest_main.a
+[ 73%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_clock.cpp.o
+[ 73%] Built target gtest_main
+[ 75%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_engine.cpp.o
+[ 77%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_timing.cpp.o
+[ 78%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_stream.cpp.o
+[ 80%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_stress.cpp.o
+[ 81%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_regressions.cpp.o
+[ 83%] Linking CXX static library ../../../lib/libgmock.a
+[ 85%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_simd.cpp.o
+[ 85%] Built target gmock
+[ 86%] Building CXX object _deps/googletest-build/googlemock/CMakeFiles/gmock_main.dir/src/gmock_main.cc.o
+[ 88%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_stream_errors.cpp.o
+[ 90%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_bundle.cpp.o
+[ 91%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_decode_ahead.cpp.o
+[ 93%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_decode_release.cpp.o
+[ 95%] Building CXX object CMakeFiles/UNAudioTests.dir/Tests/test_decode_release_race.cpp.o
+[ 96%] Building CXX object CMakeFiles/UNAudioTests.dir/Source/Engine/Api.cpp.o
+[ 98%] Linking CXX static library ../../../lib/libgmock_main.a
+[ 98%] Built target gmock_main
+[100%] Linking CXX executable UNAudioTests
 [100%] Built target UNAudioTests
 # exit=0

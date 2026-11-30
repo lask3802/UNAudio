@@ -21,6 +21,8 @@ sh $S/ogg_headers.sh . /tmp/una_ogg f190814          # takes 4 GB and a minute: 
 python3 -I $S/vorbis_setup_mutations.py . /tmp/una_mutations
 sh $S/gate_selftest.sh /tmp/una_gate                 # about 40 minutes: every case again for each mutant of the scripts
 sh $S/switch_stress.sh . /tmp/una_switch release asan tsan   # needs ffmpeg for its four inputs; three builds of the library
+UNA_LIBRARY_COMMIT=<commit> sh $S/switch_stress.sh <a tree of that commit> /tmp/una_switch_before release asan tsan   # the same tool on an earlier library
+sh $S/seek_exact.sh . build <bundles and audio files>   # a seek against the same frames decoded from the start
 sh $S/bench_native.sh build/una_bundle_probe <dir with bench_linux, bench_android, ...>
 python3 $S/compare_unity.py build/una_bundle_probe <bundle> <dir of Unity's decodes> /tmp/una_cmp
 ```

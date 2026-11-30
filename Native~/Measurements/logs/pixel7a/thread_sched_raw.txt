@@ -1,0 +1,2066 @@
+# model=Pixel 7a android=17 sdk=37
+# cpu0 max_khz=1803000
+# cpu1 max_khz=1803000
+# cpu2 max_khz=1803000
+# cpu3 max_khz=1803000
+# cpu4 max_khz=2348000
+# cpu5 max_khz=2348000
+# cpu6 max_khz=2850000
+# cpu7 max_khz=2850000
+sample=23
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   7 Jit thread pool
+19711   0      -   4  15   7 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   7 binder:19701_1
+19717   0      -   0  19   3 binder:19701_2
+19720   0      -   0  19   2 binder:19701_3
+19725   0      -   9  10   6 Profile Saver
+19730   0      -   0  19   7 binder:19701_4
+19731   0      - -10  29   7 TracingMuxer
+19739   0      - -10  29   6 Thread-2
+19740   0      -  10   9   0 android.bg
+sample=24
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   3 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   7 Jit thread pool
+19711   0      -   4  15   7 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   7 binder:19701_1
+19717   0      -   0  19   3 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   3 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   7 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   7 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   7 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   4 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   4 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   7 Background Job.
+19772   0      -  10   9   7 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   7 BatchDeleteObje
+19788   0      -   0  19   0 Loading.AsyncRe
+19792   0      - -20  39   5 mali-event-hand
+19793   0      -   0  19   6 mali-mem-purge
+19795   0      -  -2  21   6 UnityGfxDeviceW
+19799   0      -   0  19   6 AudioPortEventH
+19800   0      - -16  35   4 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   5 Audio Stream Th
+19811   0      -   0  19   4 Filter0
+19812   0      -   0  19   0 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   6 Loading.Preload
+19815   0      - -10  29   4 mali-compiler
+sample=25
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   4 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   7 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   5 binder:19701_1
+19717   0      -   0  19   3 binder:19701_2
+19720   0      -   0  19   1 binder:19701_3
+19725   0      -   9  10   2 Profile Saver
+19730   0      -   0  19   3 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   5 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   7 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   5 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   4 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   7 Background Job.
+19772   0      -  10   9   7 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   7 BatchDeleteObje
+19788   0      -   0  19   0 Loading.AsyncRe
+19792   0      - -20  39   5 mali-event-hand
+19793   0      -   0  19   7 mali-mem-purge
+19795   0      -  -2  21   4 UnityGfxDeviceW
+19799   0      -   0  19   6 AudioPortEventH
+19800   0      - -16  35   4 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   5 Audio Stream Th
+19812   0      -   0  19   2 Thread-4
+19813   0      -  -8  27   5 Thread-5
+19814   0      -   1  18   6 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   4 UnityGfxDeviceW
+19817   0      -   0  19   1 InteractionJank
+19821   0      -   0  19   1 Filter0
+sample=26
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   4 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   7 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   5 binder:19701_1
+19717   0      -   0  19   3 binder:19701_2
+19720   0      -   0  19   1 binder:19701_3
+19725   0      -   9  10   4 Profile Saver
+19730   0      -   0  19   3 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   6 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   7 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   6 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   4 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   7 Background Job.
+19772   0      -  10   9   7 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   7 BatchDeleteObje
+19788   0      -   0  19   0 Loading.AsyncRe
+19792   0      - -20  39   4 mali-event-hand
+19793   0      -   0  19   7 mali-mem-purge
+19795   0      -  -2  21   7 UnityGfxDeviceW
+19799   0      -   0  19   6 AudioPortEventH
+19800   0      - -16  35   6 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   4 Audio Stream Th
+19812   0      -   0  19   3 Thread-4
+19813   0      -  -8  27   5 Thread-5
+19814   0      -   1  18   6 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   6 UnityGfxDeviceW
+19817   0      -   0  19   1 InteractionJank
+19821   0      -   0  19   2 Filter0
+sample=27
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   4 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   7 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   5 binder:19701_1
+19717   0      -   0  19   3 binder:19701_2
+19720   0      -   0  19   1 binder:19701_3
+19725   0      -   9  10   4 Profile Saver
+19730   0      -   0  19   3 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   4 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   7 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   0 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   4 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   7 Background Job.
+19772   0      -  10   9   7 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   7 BatchDeleteObje
+19788   0      -   0  19   0 Loading.AsyncRe
+19792   0      - -20  39   4 mali-event-hand
+19793   0      -   0  19   5 mali-mem-purge
+19795   0      -  -2  21   4 UnityGfxDeviceW
+19799   0      -   0  19   6 AudioPortEventH
+19800   0      - -16  35   7 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   7 Audio Stream Th
+19812   0      -   0  19   2 Thread-4
+19813   0      -  -8  27   5 Thread-5
+19814   0      -   1  18   6 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   7 UnityGfxDeviceW
+19817   0      -   0  19   1 InteractionJank
+19821   0      -   0  19   3 Filter0
+sample=28
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   4 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   7 Jit thread pool
+19711   0      -   4  15   1 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   5 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   4 Profile Saver
+19730   0      -   0  19   5 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   6 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   7 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   2 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   4 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   7 Background Job.
+19772   0      -  10   9   7 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   7 BatchDeleteObje
+19788   0      -   0  19   0 Loading.AsyncRe
+19792   0      - -20  39   6 mali-event-hand
+19793   0      -   0  19   5 mali-mem-purge
+19795   0      -  -2  21   5 UnityGfxDeviceW
+19799   0      -   0  19   6 AudioPortEventH
+19800   0      - -16  35   6 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   6 Audio Stream Th
+19812   0      -   0  19   3 Thread-4
+19813   0      -  -8  27   5 Thread-5
+19814   0      -   1  18   6 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   5 UnityGfxDeviceW
+19817   0      -   0  19   1 InteractionJank
+19821   0      -   0  19   2 Filter0
+sample=29
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   4 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   5 Jit thread pool
+19711   0      -   4  15   1 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   7 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   6 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   4 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   7 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   4 binder:19701_4
+19760   0      -   0  19   5 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   6 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   7 Background Job.
+19772   0      -  10   9   7 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   7 BatchDeleteObje
+19788   0      -   0  19   0 Loading.AsyncRe
+19792   0      - -20  39   6 mali-event-hand
+19793   0      -   0  19   5 mali-mem-purge
+19795   0      -  -2  21   5 UnityGfxDeviceW
+19799   0      -   0  19   6 AudioPortEventH
+19800   0      - -16  35   5 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   5 Audio Stream Th
+19812   0      -   0  19   1 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   4 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   4 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19821   0      -   0  19   0 Filter0
+19864   0      -  -2  21   6 Thread-6
+sample=30
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   5 Jit thread pool
+19711   0      -   4  15   1 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   3 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   1 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   6 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   7 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   4 binder:19701_4
+19760   0      -   0  19   7 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   6 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   7 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   7 BatchDeleteObje
+19788   0      -   0  19   7 Loading.AsyncRe
+19792   0      - -20  39   6 mali-event-hand
+19793   0      -   0  19   5 mali-mem-purge
+19795   0      -  -2  21   4 UnityGfxDeviceW
+19799   0      -   0  19   6 AudioPortEventH
+19800   0      - -16  35   7 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   4 Audio Stream Th
+19812   0      -   0  19   3 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   5 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   7 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   7 Thread-6
+19865   0      -   5  14   6 UNAudio Decode
+19866   0      -   5  14   7 UNAudio Decode
+19867   0      -  -8  27   4 UNAudio Stream
+19869   0      -  -8  27   6 Filter0
+sample=31
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   5 Jit thread pool
+19711   0      -   4  15   1 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   3 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   0 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   7 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   7 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   0 binder:19701_4
+19760   0      -   0  19   7 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   6 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   6 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   7 BatchDeleteObje
+19788   0      -   0  19   4 Loading.AsyncRe
+19792   0      - -20  39   7 mali-event-hand
+19793   0      -   0  19   4 mali-mem-purge
+19795   0      -  -2  21   6 UnityGfxDeviceW
+19799   0      -   0  19   6 AudioPortEventH
+19800   0      - -16  35   6 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   6 Audio Stream Th
+19812   0      -   0  19   3 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   5 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   4 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   4 Thread-6
+19865   0      -   5  14   4 UNAudio Decode
+19866   0      -   5  14   5 UNAudio Decode
+19867   0      -  -8  27   6 UNAudio Stream
+19869   0      -  -8  27   7 Filter0
+sample=32
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   7 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   5 Jit thread pool
+19711   0      -   4  15   1 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   3 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   4 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   7 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   1 binder:19701_4
+19760   0      -   0  19   6 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   4 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   4 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   7 BatchDeleteObje
+19788   0      -   0  19   4 Loading.AsyncRe
+19792   0      - -20  39   4 mali-event-hand
+19793   0      -   0  19   4 mali-mem-purge
+19795   0      -  -2  21   7 UnityGfxDeviceW
+19799   0      -   0  19   6 AudioPortEventH
+19800   0      - -16  35   4 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   4 Audio Stream Th
+19812   0      -   0  19   1 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   5 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   7 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   4 Thread-6
+19865   0      -   5  14   4 UNAudio Decode
+19866   0      -   5  14   4 UNAudio Decode
+19867   0      -  -8  27   7 UNAudio Stream
+19880   0      -   0  19   2 Filter0
+sample=33
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   7 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   5 Jit thread pool
+19711   0      -   4  15   1 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   3 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   6 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   6 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   0 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   6 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   4 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   6 mali-event-hand
+19793   0      -   0  19   4 mali-mem-purge
+19795   0      -  -2  21   7 UnityGfxDeviceW
+19799   0      -   0  19   6 AudioPortEventH
+19800   0      - -16  35   7 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   7 Audio Stream Th
+19812   0      -   0  19   3 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   4 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   7 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   0 Thread-6
+19865   0      -   5  14   4 UNAudio Decode
+19866   0      -   5  14   4 UNAudio Decode
+19867   0      -  -8  27   4 UNAudio Stream
+19880   0      -   0  19   1 Filter0
+sample=34
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   7 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   5 Jit thread pool
+19711   0      -   4  15   1 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   2 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   6 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   6 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   1 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   6 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   7 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   4 mali-event-hand
+19793   0      -   0  19   7 mali-mem-purge
+19795   0      -  -2  21   7 UnityGfxDeviceW
+19799   0      -   0  19   6 AudioPortEventH
+19800   0      - -16  35   7 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   7 Audio Stream Th
+19812   0      -   0  19   0 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   4 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   4 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   4 Thread-6
+19865   0      -   5  14   7 UNAudio Decode
+19866   0      -   5  14   4 UNAudio Decode
+19867   0      -  -8  27   4 UNAudio Stream
+19880   0      -   0  19   2 Filter0
+sample=35
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   6 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   2 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   7 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   7 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   2 binder:19701_4
+19760   0      -   0  19   6 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   7 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   4 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   4 mali-event-hand
+19793   0      -   0  19   5 mali-mem-purge
+19795   0      -  -2  21   4 UnityGfxDeviceW
+19799   0      -   0  19   5 AudioPortEventH
+19800   0      - -16  35   7 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   7 Audio Stream Th
+19812   0      -   0  19   1 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   6 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   7 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   4 Thread-6
+19880   0      -   0  19   1 Filter0
+19903   0      -   0  19   6 UNAudio OboeTS
+19905   0      -   5  14   6 UNAudio Decode
+19906   0      -   5  14   5 UNAudio Decode
+19907   0      -  -8  27   7 UNAudio Stream
+19909   1      2   0  42   4 UNAudio Oboe
+sample=36
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   6 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   2 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   5 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   6 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   5 binder:19701_4
+19760   0      -   0  19   6 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   7 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   5 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   5 mali-event-hand
+19793   0      -   0  19   7 mali-mem-purge
+19795   0      -  -2  21   7 UnityGfxDeviceW
+19799   0      -   0  19   5 AudioPortEventH
+19800   0      - -16  35   7 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   5 Audio Stream Th
+19812   0      -   0  19   0 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   6 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   7 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   3 Thread-6
+19880   0      -   0  19   2 Filter0
+19903   0      -   0  19   7 UNAudio OboeTS
+19905   0      -   5  14   6 UNAudio Decode
+19906   0      -   5  14   5 UNAudio Decode
+19907   0      -  -8  27   7 UNAudio Stream
+19909   1      2   0  42   5 UNAudio Oboe
+sample=37
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   6 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   2 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   3 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   7 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   1 binder:19701_4
+19760   0      -   0  19   6 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   6 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   4 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   5 mali-event-hand
+19793   0      -   0  19   5 mali-mem-purge
+19795   0      -  -2  21   4 UnityGfxDeviceW
+19799   0      -   0  19   5 AudioPortEventH
+19800   0      - -16  35   4 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   4 Audio Stream Th
+19812   0      -   0  19   3 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   6 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   5 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   0 Thread-6
+19880   0      -   0  19   3 Filter0
+19903   0      -   0  19   4 UNAudio OboeTS
+19905   0      -   5  14   6 UNAudio Decode
+19906   0      -   5  14   4 UNAudio Decode
+19907   0      -  -8  27   4 UNAudio Stream
+19909   1      2   0  42   6 UNAudio Oboe
+sample=38
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   6 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   2 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   4 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   7 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   0 binder:19701_4
+19760   0      -   0  19   6 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   5 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   5 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   6 mali-event-hand
+19793   0      -   0  19   5 mali-mem-purge
+19795   0      -  -2  21   4 UnityGfxDeviceW
+19799   0      -   0  19   5 AudioPortEventH
+19800   0      - -16  35   6 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   6 Audio Stream Th
+19812   0      -   0  19   0 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   6 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   6 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   6 Thread-6
+19880   0      -   0  19   2 Filter0
+19903   0      -   0  19   6 UNAudio OboeTS
+19905   0      -   5  14   6 UNAudio Decode
+19906   0      -   5  14   5 UNAudio Decode
+19907   0      -  -8  27   6 UNAudio Stream
+19909   1      2   0  42   6 UNAudio Oboe
+sample=39
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   6 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   2 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   0 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   7 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   3 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   4 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   5 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   6 mali-event-hand
+19793   0      -   0  19   4 mali-mem-purge
+19795   0      -  -2  21   5 UnityGfxDeviceW
+19799   0      -   0  19   5 AudioPortEventH
+19800   0      - -16  35   4 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   5 Audio Stream Th
+19812   0      -   0  19   0 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   4 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   4 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   5 Thread-6
+19880   0      -   0  19   3 Filter0
+19903   0      -   0  19   6 UNAudio OboeTS
+19905   0      -   5  14   6 UNAudio Decode
+19906   0      -   5  14   4 UNAudio Decode
+19907   0      -  -8  27   5 UNAudio Stream
+19909   1      2   0  42   4 UNAudio Oboe
+sample=40
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   6 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   2 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   0 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   7 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   3 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   6 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   5 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   6 mali-event-hand
+19793   0      -   0  19   4 mali-mem-purge
+19795   0      -  -2  21   5 UnityGfxDeviceW
+19799   0      -   0  19   5 AudioPortEventH
+19800   0      - -16  35   4 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   4 Audio Stream Th
+19812   0      -   0  19   2 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   5 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   4 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   4 Thread-6
+19880   0      -   0  19   2 Filter0
+19903   0      -   0  19   5 UNAudio OboeTS
+19905   0      -   5  14   4 UNAudio Decode
+19906   0      -   5  14   6 UNAudio Decode
+19907   0      -  -8  27   4 UNAudio Stream
+19909   1      2   0  42   6 UNAudio Oboe
+sample=41
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   6 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   2 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   0 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   7 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   2 binder:19701_4
+19760   0      -   0  19   5 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   6 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   4 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   6 mali-event-hand
+19793   0      -   0  19   5 mali-mem-purge
+19795   0      -  -2  21   5 UnityGfxDeviceW
+19799   0      -   0  19   5 AudioPortEventH
+19800   0      - -16  35   5 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   5 Audio Stream Th
+19812   0      -   0  19   2 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   4 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   4 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   5 Thread-6
+19880   0      -   0  19   1 Filter0
+19903   0      -   0  19   4 UNAudio OboeTS
+19905   0      -   5  14   6 UNAudio Decode
+19906   0      -   5  14   5 UNAudio Decode
+19907   0      -  -8  27   5 UNAudio Stream
+19909   1      2   0  42   6 UNAudio Oboe
+sample=42
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   6 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   2 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   5 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   4 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   5 binder:19701_4
+19760   0      -   0  19   7 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   7 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   4 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   5 mali-event-hand
+19793   0      -   0  19   4 mali-mem-purge
+19795   0      -  -2  21   7 UnityGfxDeviceW
+19799   0      -   0  19   5 AudioPortEventH
+19800   0      - -16  35   4 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   4 Audio Stream Th
+19812   0      -   0  19   2 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   4 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   4 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   4 Thread-6
+19880   0      -   0  19   1 Filter0
+19903   0      -   0  19   7 UNAudio OboeTS
+19905   0      -   5  14   7 UNAudio Decode
+19906   0      -   5  14   5 UNAudio Decode
+19907   0      -  -8  27   5 UNAudio Stream
+19909   1      2   0  42   5 UNAudio Oboe
+sample=43
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   6 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   2 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   3 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   6 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   5 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   5 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   4 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   7 mali-event-hand
+19793   0      -   0  19   4 mali-mem-purge
+19795   0      -  -2  21   5 UnityGfxDeviceW
+19799   0      -   0  19   5 AudioPortEventH
+19800   0      - -16  35   5 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   5 Audio Stream Th
+19812   0      -   0  19   1 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   7 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   4 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   0 Thread-6
+19880   0      -   0  19   3 Filter0
+19903   0      -   0  19   5 UNAudio OboeTS
+19905   0      -   5  14   5 UNAudio Decode
+19906   0      -   5  14   7 UNAudio Decode
+19907   0      -  -8  27   5 UNAudio Stream
+19909   1      2   0  42   7 UNAudio Oboe
+sample=44
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   6 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   2 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   0 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   7 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   3 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   6 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   6 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   5 mali-event-hand
+19793   0      -   0  19   4 mali-mem-purge
+19795   0      -  -2  21   5 UnityGfxDeviceW
+19799   0      -   0  19   5 AudioPortEventH
+19800   0      - -16  35   6 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   4 Audio Stream Th
+19812   0      -   0  19   3 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   7 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   4 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   4 Thread-6
+19880   0      -   0  19   2 Filter0
+19903   0      -   0  19   4 UNAudio OboeTS
+19905   0      -   5  14   4 UNAudio Decode
+19906   0      -   5  14   5 UNAudio Decode
+19907   0      -  -8  27   4 UNAudio Stream
+19909   1      2   0  42   4 UNAudio Oboe
+sample=45
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   6 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   7 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   7 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   6 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   0 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   7 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   4 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   7 mali-event-hand
+19793   0      -   0  19   7 mali-mem-purge
+19795   0      -  -2  21   7 UnityGfxDeviceW
+19799   0      -   0  19   5 AudioPortEventH
+19800   0      - -16  35   4 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   4 Audio Stream Th
+19812   0      -   0  19   0 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   4 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   6 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   2 Thread-6
+19880   0      -   0  19   0 Filter0
+19903   0      -   0  19   5 UNAudio OboeTS
+19905   0      -   5  14   7 UNAudio Decode
+19906   0      -   5  14   4 UNAudio Decode
+19907   0      -  -8  27   7 UNAudio Stream
+19909   1      2   0  42   4 UNAudio Oboe
+sample=46
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   6 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   1 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   0 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   7 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19757   0      -   0  19   5 SharedPreferenc
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   1 binder:19701_4
+19760   0      -   0  19   6 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   4 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   6 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   4 mali-event-hand
+19793   0      -   0  19   5 mali-mem-purge
+19795   0      -  -2  21   6 UnityGfxDeviceW
+19799   0      -   0  19   5 AudioPortEventH
+19800   0      - -16  35   6 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   4 Audio Stream Th
+19812   0      -   0  19   0 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   7 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   7 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   3 Thread-6
+19880   0      -   0  19   1 Filter0
+19903   0      -   0  19   4 UNAudio OboeTS
+19905   0      -   5  14   6 UNAudio Decode
+19906   0      -   5  14   4 UNAudio Decode
+19907   0      -  -8  27   4 UNAudio Stream
+19909   1      2   0  42   6 UNAudio Oboe
+sample=47
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   5 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   6 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   0 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   7 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   3 binder:19701_4
+19760   0      -   0  19   5 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   6 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   5 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   7 mali-event-hand
+19793   0      -   0  19   5 mali-mem-purge
+19795   0      -  -2  21   5 UnityGfxDeviceW
+19799   0      -   0  19   5 AudioPortEventH
+19800   0      - -16  35   4 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   4 Audio Stream Th
+19812   0      -   0  19   0 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   7 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   7 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   1 Thread-6
+19880   0      -   0  19   1 Filter0
+19903   0      -   0  19   5 UNAudio OboeTS
+19905   0      -   5  14   6 UNAudio Decode
+19906   0      -   5  14   4 UNAudio Decode
+19907   0      -  -8  27   4 UNAudio Stream
+19909   1      2   0  42   6 UNAudio Oboe
+sample=48
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   5 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   2 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   0 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   7 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   7 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   5 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   4 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   4 mali-event-hand
+19793   0      -   0  19   4 mali-mem-purge
+19795   0      -  -2  21   5 UnityGfxDeviceW
+19799   0      -   0  19   5 AudioPortEventH
+19800   0      - -16  35   5 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   5 Audio Stream Th
+19812   0      -   0  19   2 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   5 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   7 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   4 Thread-6
+19880   0      -   0  19   2 Filter0
+19903   0      -   0  19   4 UNAudio OboeTS
+19905   0      -   5  14   6 UNAudio Decode
+19906   0      -   5  14   4 UNAudio Decode
+19907   0      -  -8  27   5 UNAudio Stream
+19909   1      2   0  42   4 UNAudio Oboe
+sample=49
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   5 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   0 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   0 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   6 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   0 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   5 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   5 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   1 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   7 mali-event-hand
+19793   0      -   0  19   4 mali-mem-purge
+19795   0      -  -2  21   4 UnityGfxDeviceW
+19799   0      -   0  19   5 AudioPortEventH
+19800   0      - -16  35   4 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   4 Audio Stream Th
+19812   0      -   0  19   0 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   5 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   5 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   0 Thread-6
+19880   0      -   0  19   3 Filter0
+19903   0      -   0  19   4 UNAudio OboeTS
+19905   0      -   5  14   6 UNAudio Decode
+19906   0      -   5  14   5 UNAudio Decode
+19907   0      -  -8  27   4 UNAudio Stream
+19909   1      2   0  42   5 UNAudio Oboe
+sample=50
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   5 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   7 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   7 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   6 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   1 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   5 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   4 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   4 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   7 mali-event-hand
+19793   0      -   0  19   7 mali-mem-purge
+19795   0      -  -2  21   4 UnityGfxDeviceW
+19799   0      -   0  19   4 AudioPortEventH
+19800   0      - -16  35   4 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   7 Audio Stream Th
+19812   0      -   0  19   1 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   6 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   4 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   7 Thread-6
+19880   0      -   0  19   3 Filter0
+sample=51
+  TID SCH RTPRIO  NI PRI PSR CMD            
+19701   0      - -10  29   6 om.unaudio.gate
+19707   0      - -20  39   6 Signal Catcher
+19708   0      - -20  39   7 perfetto_hprof_
+19709   0      - -20  39   6 ADB-JDWP Connec
+19710   0      -   9  10   5 Jit thread pool
+19711   0      -   4  15   4 HeapTaskDaemon
+19712   0      -   4  15   4 ReferenceQueueD
+19713   0      -   4  15   7 FinalizerDaemon
+19714   0      -   4  15   7 FinalizerWatchd
+19716   0      -   0  19   7 binder:19701_1
+19717   0      -   0  19   1 binder:19701_2
+19720   0      -   0  19   0 binder:19701_3
+19725   0      -   9  10   1 Profile Saver
+19730   0      -   0  19   7 binder:19701_4
+19731   0      - -10  29   6 TracingMuxer
+19739   0      -   0  19   7 UnityMain
+19740   0      -  10   9   6 android.bg
+19741   0      -   0  19   1 ProtoLogBackgro
+19742   0      -  -2  21   6 hwuiTask0
+19743   0      -  -2  21   6 hwuiTask1
+19748   0      -   0  19   5 SurfaceSyncGrou
+19749   0      -  10   9   6 Profiler.Dispat
+19750   0      -   0  19   7 AssetGarbageCol
+19751   0      -   0  19   6 AssetGarbageCol
+19752   0      -   0  19   6 InsetsAnimation
+19754   0      -   0  19   4 AssetGarbageCol
+19755   0      -   0  19   4 AssetGarbageCol
+19758   0      -  -2  21   4 queued-work-loo
+19759   0      -   0  19   4 binder:19701_4
+19760   0      -   0  19   4 GC Finalizer
+19761   0      -   0  19   7 Job.Worker 0
+19762   0      -   0  19   5 Job.Worker 1
+19763   0      -   0  19   7 Job.Worker 2
+19764   0      -   0  19   7 Job.Worker 3
+19766   0      -  10   9   7 Background Job.
+19771   0      -  10   9   4 Thread-7
+19772   0      -  10   9   4 Background Job.
+19773   0      -  10   9   7 Background Job.
+19775   0      -  10   9   7 Background Job.
+19776   0      -  10   9   7 Background Job.
+19777   0      -  10   9   7 Background Job.
+19778   0      -  10   9   5 Background Job.
+19779   0      -  10   9   7 Background Job.
+19780   0      -  10   9   6 Background Job.
+19781   0      -  10   9   7 Background Job.
+19782   0      -  10   9   7 Background Job.
+19783   0      -  10   9   7 Background Job.
+19784   0      -  10   9   7 Background Job.
+19785   0      -  10   9   7 Background Job.
+19786   0      -  10   9   5 Background Job.
+19787   0      -   1  18   4 BatchDeleteObje
+19788   0      -   0  19   5 Loading.AsyncRe
+19792   0      - -20  39   7 mali-event-hand
+19793   0      -   0  19   7 mali-mem-purge
+19795   0      -  -2  21   5 UnityGfxDeviceW
+19799   0      -   0  19   4 AudioPortEventH
+19800   0      - -16  35   7 Audio Mixer Thr
+19801   0      - -19  38   4 FMOD Android AA
+19804   0      - -16  35   5 Audio Stream Th
+19812   0      -   0  19   3 Thread-4
+19813   0      -  -8  27   7 Thread-5
+19814   0      -   1  18   6 Loading.Preload
+19815   0      - -10  29   6 mali-compiler
+19816   0      -  -2  21   4 UnityGfxDeviceW
+19817   0      -   0  19   3 InteractionJank
+19864   0      -  -2  21   4 Thread-6
+19880   0      -   0  19   3 Filter0

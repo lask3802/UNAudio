@@ -1,5 +1,7 @@
 #include "TestUtil.h"
 
+#include "Engine/Engine.h"
+
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -81,7 +83,7 @@ std::vector<uint8_t> MakeWavPcm(int rate, int channels, int frames, int bits, co
     return v;
 }
 
-ManualEngine::ManualEngine(int rate, int buffer, int maxVoices) {
+ManualEngine::ManualEngine(int rate, int buffer, int maxVoices, int autoStreamBytes) {
     una_config cfg{};
     cfg.struct_size = sizeof(cfg);
     cfg.device_type = UNA_DEVICE_MANUAL;
@@ -90,6 +92,7 @@ ManualEngine::ManualEngine(int rate, int buffer, int maxVoices) {
     cfg.channels = 2;
     cfg.max_voices = maxVoices;
     cfg.decode_threads = 2;
+    cfg.auto_stream_bytes = autoStreamBytes;
     // Mix volumes outlive a session; start every test from unity gain.
     una_set_master_volume(1.0f, 0.0f);
     for (int b = 0; b < UNA_MAX_BUSES; ++b) una_bus_set_volume(b, 1.0f, 0.0f);
@@ -114,6 +117,23 @@ int64_t ManualEngine::MixFrame() const {
     una_clock c{};
     una_get_clock(&c);
     return c.mix_frame;
+}
+
+DecodeGate::DecodeGate() { una::DecodeService::testRounds.store(0); }
+DecodeGate::~DecodeGate() { Open(); }
+void DecodeGate::Open() { una::DecodeService::testRounds.store(-1); }
+void DecodeGate::Allow(int64_t n) { una::DecodeService::testRounds.store(n); }
+int64_t DecodeGate::Done() { return una::DecodeService::testRoundsDone.load(); }
+
+bool DecodeGate::Rounds(int n) {
+    const int64_t before = Done();
+    Allow(n);
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (Done() < before + n) {
+        if (std::chrono::steady_clock::now() > until) return false;
+        std::this_thread::sleep_for(std::chrono::microseconds(200));
+    }
+    return true;
 }
 
 una_clip LoadClip(const std::vector<uint8_t>& data, int mode, int format, int flags) {
