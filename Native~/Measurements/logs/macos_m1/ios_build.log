@@ -1,9 +1,9 @@
-# commit=002107655d541f88d47e128b7c46c89387a5f572
-# date=2026-11-30T20:31:19Z
+# commit=fb32d182f29740c65afa4bf0347935689afdd382
+# date=2026-11-30T20:59:40Z
 # system=Darwin 25.3.0 arm64
 # cpu=Apple M1
 # os=macOS 26.3
 # command=cmake -G Xcode -DCMAKE_SYSTEM_NAME=iOS, Release, iphoneos, unsigned
 ** BUILD SUCCEEDED **
-library=build-ios/Release-iphoneos/libUNAudio.a bytes=672320 arch=arm64
+library=build-ios/Release-iphoneos/libUNAudio.a bytes=672336 arch=arm64
 exported_una_symbols=44
