@@ -115,7 +115,7 @@ Waydroid（Android 13）上的同一個 bench（64 voices）：x86_64 原生為 
 
 - **音效用 Decode + Int16**。解碼後播放幾乎零成本，記憶體是 `frames × 聲道 × 2 bytes`（3 秒立體聲 48 kHz 約 576 KB）。
 - **音樂用 Stream**。每個串流 voice 約 16 × 1024 frames 的 ring（立體聲 float 約 128 KB）加一個解碼器，記憶體只放壓縮檔。四種格式的串流 seek 都是樣本精準的。
-- **在載入畫面 `await clip.WhenLoaded`**。READY 就能播，但解碼還在進行時遇到 seek 到後段，未解碼的部分會播靜音。
+- **在載入畫面 `await clip.WhenLoaded`**，進場之後就沒有背景解碼在跑。READY 就能播；解碼還在進行時 seek 到後段，解碼工作會先解那裡（行為、界線與量測見 [AssetBundle 報告](AssetBundleAudioClips.md) 的 3.4 與 4.3）。
 - **大量載入時設 priority**，讓馬上要用的先解。
 - **不要每幀 Play 同一個音效幾十次**：voice 有上限（預設 128），滿了會回 `NoFreeVoice`。
 - **監看 `UNAudioEngine.GetStats()`**：`StarvedFrames` 不為 0 代表解碼或串流跟不上；`DeviceXRuns` 增加代表音訊執行緒趕不上裝置 period（可增大 `bufferFrames` 或在 Linux 啟用 `rtkit`／`rtprio`）；`CpuLoadPeak` 接近 1 代表 period 太短；`LateCommands` 增加代表排程時間給得太近（用 `EarliestScheduleFrame`）。
