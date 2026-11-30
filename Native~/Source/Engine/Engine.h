@@ -147,6 +147,7 @@ struct VoiceSlot {
     bool loop = false;            // loop settings as last queued (the mixer has its own copy)
     int64_t loopStart = 0, loopEnd = 0;
     int64_t lateFrames = 0;       // UNA_PLAY_CATCH_UP: dsp frames its start time was in the past when queued
+    int64_t unsettledUntil = 0;   // dsp frame before which a queued Seek or Loop may not be applied yet
     Clip* clip = nullptr;
     std::shared_ptr<Stream> stream;
     // shared
@@ -286,12 +287,13 @@ private:
     Clip* LookupClip(una_clip h);
     VoiceSlot* LookupVoice(una_voice v);
     int PushCmd(Cmd& c);
-    void ReclaimVoices();
+    void ReclaimVoices(const Clip* only = nullptr);
     void CollectClips();
     void ReleaseClipRef(Clip* c);
     /// A Stop was queued for the voice (at dsp frame `at`, <= 0 at once, fading over
     /// `fadeFrames`): its clip is told what the voice can still read, see Clip::listeners.
     void NoteStopping(VoiceSlot& slot, int64_t at, int fadeFrames);
+    void NoteUnsettled(VoiceSlot& slot, int64_t at);
     int FramesFromSeconds(float s) const;
 
     // audio helpers
@@ -319,6 +321,13 @@ private:
     double EffectiveRate(const VoiceRT& v) const;
     /// A fade-out only advances while the voice is rendered; otherwise stop at once.
     bool CanFade(const VoiceRT& v) const { return v.started && !v.paused && !buses_[v.bus].paused; }
+    // A voice that is already fading out can be made to end sooner, never later: what it can
+    // still read of a clip that is released meanwhile was settled when it was first told to
+    // stop (NoteStopping), and the decode of the rest may have ended by now.
+    static void FadeOut(VoiceRT& v, int rampFrames) {
+        if (!v.stopAfterFade || rampFrames < v.gain.left) v.gain.To(0.0f, rampFrames);
+        v.stopAfterFade = true;
+    }
     void StartVoice(VoiceSlot& slot, int slotIndex, int64_t dsp, int64_t lateFrames);
     void EndVoice(VoiceSlot& slot, int slotIndex, int64_t dsp);
     /// Stream voice that cannot decode: VOICE_ERROR, then VOICE_ENDED.

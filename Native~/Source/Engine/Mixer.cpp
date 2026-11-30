@@ -44,6 +44,9 @@ void Engine::OnRender(float* out, int frames, int channels, int64_t presentNs) {
         const int n = std::min(kMaxBlock, frames - done);
         ProcessBlock(out + static_cast<size_t>(done) * channels, n, channels);
         done += n;
+        // Per block, not per callback: the control thread works out from this how far a voice
+        // can get before a command reaches it (Engine::NoteStopping), whatever the callback size.
+        dspFrame_.store(audioDsp_, std::memory_order_release);
     }
 
     clock_.PublishMixFrame(audioDsp_);
@@ -237,8 +240,7 @@ void Engine::ApplyCmd(const Cmd& c, int64_t dsp) {
         case CmdType::Stop:
             if (!live) break;
             if (CanFade(s->rt) && c.f.rampFrames > 0) {
-                s->rt.gain.To(0.0f, c.f.rampFrames);
-                s->rt.stopAfterFade = true;
+                FadeOut(s->rt, c.f.rampFrames);
             } else {
                 EndVoice(*s, c.slot, dsp);
             }
@@ -341,8 +343,7 @@ void Engine::ApplyCmd(const Cmd& c, int64_t dsp) {
                 VoiceSlot& vs = voices_[static_cast<size_t>(idx)];
                 if (!vs.rt.active) continue;
                 if (CanFade(vs.rt) && c.f.rampFrames > 0) {
-                    vs.rt.gain.To(0.0f, c.f.rampFrames);
-                    vs.rt.stopAfterFade = true;
+                    FadeOut(vs.rt, c.f.rampFrames);
                 } else {
                     EndVoice(vs, idx, dsp);
                 }

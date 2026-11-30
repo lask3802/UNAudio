@@ -105,7 +105,7 @@ Audio thread 每個 callback 都設定 flush-to-zero（SSE FTZ/DAZ、ARM FZ）�
 - **重取樣**：polyphase windowed-sinc（Kaiser β = 8，cutoff 0.92），升取樣 32 taps，降取樣按比例加長（上限 160）。輸出 frame k 對應輸入 k·M/L 以整數計算，所以 seek 是樣本精準的。放在解碼階段做，mixer 在速率相同時就能走 1:1 fast path。
 - **Clip 儲存**：int16 或 float32 interleaved，一次配置完成。第一段（8192 frame）解完就進入 READY，可以邊解邊播；mixer 遇到還沒解到的位置會播靜音並計入 starved。
 - **解到哪裡怎麼公告**：`decodedFrames`（atomic）是「從頭連續解到哪」；另有一張每 2048 frame 一個 bit 的表（`aheadBits`），標出因為 voice 被送到後面（seek、從中段開始播）而先解好的整段。一個 frame 一旦被公告為已解就不再被寫，mixer 不必上鎖。循序解用的 pipeline 不 seek；先解用第二個 pipeline，seek 失敗或用平台解碼器時就只循序解。行為與量測見 `Documentation/AssetBundleAudioClips.md` 3.4、4.3。
-- **釋放後解到哪裡為止**：clip 記 `listeners`（還沒被叫停的 voice 數）與 `stopLo`／`stopHi`（被叫停的 voice 還讀得到的範圍，control thread 在 `Stop`／`StopAll` 時算）。`una_clip_release` 之後，worker 每一輪檢查：沒有 voice 留著它就丟掉工作；留著它的 voice 都被叫停、而且那個範圍已經解好，也丟掉工作並放掉壓縮資料（PCM 等 voice 結束才釋放）。有 voice 還要繼續播就解到完。見同一份報告的 3.3、4.2。
+- **釋放後解到哪裡為止**：clip 記 `listeners`（還沒被叫停的 voice 數）與 `stopLo`／`stopHi`（被叫停的 voice 還讀得到的範圍，control thread 在 `Stop`／`StopAll` 時算）。`una_clip_release` 之後，worker 每一輪檢查：沒有 voice 留著它就丟掉工作；留著它的 voice 都被叫停、而且那個範圍已經解好，也丟掉工作並放掉壓縮資料（PCM 等 voice 結束才釋放）。有 voice 還要繼續播就解到完。範圍只在第一次叫停時算一次，所以 mixer 讓已經在淡出的 voice 只能被後來的 `Stop`／`StopAll` 提早結束、不能拉長；`Stop` 之前排著還沒被 mixer 套用的 seek 或 loop 變更時不估範圍，整首照舊解完。`una_clip_release` 只收回這個 clip 已經結束的 voice，其他 clip 的留給 `una_update`。見同一份報告的 3.3、4.2。
 - **來源記憶體**：預設在呼叫 `una_clip_load_memory` 時複製一次；`BORROW` 模式不複製，解碼完成時（串流模式則是 clip 釋放時）發 `CLIP_SOURCE_RELEASED`。
 
 ## 7. 串流模式

@@ -277,6 +277,179 @@ TEST(DecodeRelease, AVoiceThatCatchesUpHasItsFramesToo) {
 // Clips loaded, played, stopped in every way and released while a real-time device mixes and
 // the workers decode them a little at a time. For the sanitizer builds; what is checked is
 // that the engine comes back to nothing.
+// A voice that is fading out is told to stop again with a longer fade, by itself or with every
+// other voice. What it can still read was settled by the first stop, and the decode of the rest
+// ends with the release: the longer fade must not begin, or it would be a fade of silence.
+TEST(DecodeRelease, AFadeOutCannotBeMadeLongerByAnotherStop) {
+    for (int all = 0; all < 2; ++all) {
+        DecodeGate gate;
+        ManualEngine e;
+        una_clip c = ReadyClip();
+        const una_voice v = Play(c, DefaultPlay());
+        e.Render(256);
+        ASSERT_TRUE(gate.Rounds(20));   // in order to frame 49152
+        ASSERT_EQ(una_voice_stop(v, 0, 0.02f), UNA_OK);   // 960 frames
+        ASSERT_EQ(all ? una_stop_all(2.0f) : una_voice_stop(v, 0, 2.0f), UNA_OK);   // 96000 frames
+        ASSERT_EQ(una_clip_release(c), UNA_OK);
+        const int64_t before = gate.Done();
+        gate.Allow(kNoLimit);
+        ASSERT_TRUE(WaitNoJob());
+        EXPECT_LT(gate.Done() - before, 20) << all;   // not to the end of the clip
+        std::vector<float> out;
+        e.Render(96000 + 256, &out);
+        EXPECT_EQ(Stats().starved_frames, 0) << all;
+        EXPECT_NE(L(out, 900), 0.0f) << all;        // still in the first fade
+        EXPECT_EQ(L(out, 960 + 64), 0.0f) << all;   // which ended when it was meant to
+        EXPECT_EQ(una_voice_get_state(v), UNA_VOICE_ENDED) << all;
+        una_update();
+        EXPECT_EQ(Stats().live_clips, 0) << all;
+    }
+}
+
+// The other way round still works: a second stop with a shorter fade ends the voice sooner.
+TEST(DecodeRelease, AFadeOutCanBeMadeShorterByAnotherStop) {
+    DecodeGate gate;
+    ManualEngine e;
+    una_clip c = ReadyClip();
+    const una_voice v = Play(c, DefaultPlay());
+    e.Render(256);
+    ASSERT_EQ(una_voice_stop(v, 0, 2.0f), UNA_OK);
+    e.Render(256);
+    ASSERT_EQ(una_voice_stop(v, 0, 0.02f), UNA_OK);
+    std::vector<float> out;
+    e.Render(2048, &out);
+    EXPECT_NE(L(out, 900), 0.0f);
+    EXPECT_EQ(L(out, 960 + 64), 0.0f);
+    EXPECT_EQ(una_voice_get_state(v), UNA_VOICE_ENDED);
+    gate.Open();
+    ASSERT_EQ(una_clip_release(c), UNA_OK);
+}
+
+// A seek the mixer has not applied yet when the stop is queued: the voice's timeline still
+// says it is where it was. Nothing is worked out from it then; the clip is decoded to its end.
+TEST(DecodeRelease, ASeekQueuedBeforeTheStopIsHeard) {
+    for (int scheduled = 0; scheduled < 2; ++scheduled) {
+        DecodeGate gate;
+        ManualEngine e;
+        una_clip c = ReadyClip();
+        const una_voice v = Play(c, DefaultPlay());
+        e.Render(256);
+        ASSERT_TRUE(gate.Rounds(20));   // in order to frame 49152
+        const int64_t now = e.MixFrame();
+        // At once, or at a frame in the future with the stop after it.
+        ASSERT_EQ(una_voice_seek(v, 400000, scheduled ? now + 512 : 0), UNA_OK);
+        ASSERT_EQ(una_voice_stop(v, scheduled ? now + 1024 : 0, 0.02f), UNA_OK);
+        ASSERT_EQ(una_clip_release(c), UNA_OK);
+        const int64_t before = gate.Done();
+        gate.Allow(kNoLimit);
+        ASSERT_TRUE(WaitNoJob());
+        // Every frame of the clip: 98 rounds from the target to the end next to as many in
+        // order, then the rest of the way to the target in order (171 in all; 1 without this).
+        EXPECT_GE(gate.Done() - before, 150) << scheduled;
+        std::vector<float> out;
+        e.Render(1024 + 960 + 256, &out);
+        EXPECT_EQ(Stats().starved_frames, 0) << scheduled;
+        const int at = scheduled ? 700 : 100;          // a frame after the seek, in or before the fade
+        const int src = 400000 + at - (scheduled ? 512 : 0);
+        if (scheduled) EXPECT_FLOAT_EQ(L(out, at), Ramp(src, 0));   // before the fade begins at 1024
+        else EXPECT_NEAR(L(out, at), Ramp(src, 0) * (1.0f - float(at) / 960.0f), 2e-3f);
+        una_update();
+        EXPECT_EQ(Stats().live_clips, 0) << scheduled;
+    }
+}
+
+// A voice sent somewhere else after it was told to stop, while the clip is not released yet:
+// what was worked out at the stop no longer holds, so the whole clip is kept.
+TEST(DecodeRelease, ASeekAfterTheStopBeforeTheReleaseIsHeard) {
+    DecodeGate gate;
+    ManualEngine e;
+    una_clip c = ReadyClip();
+    const una_voice v = Play(c, DefaultPlay());
+    e.Render(256);
+    ASSERT_TRUE(gate.Rounds(20));
+    ASSERT_EQ(una_voice_stop(v, e.MixFrame() + 4096, 0.02f), UNA_OK);
+    e.Render(256);
+    ASSERT_EQ(una_voice_seek(v, 400000, 0), UNA_OK);
+    ASSERT_EQ(una_clip_release(c), UNA_OK);
+    const int64_t before = gate.Done();
+    gate.Allow(kNoLimit);
+    ASSERT_TRUE(WaitNoJob());
+    EXPECT_GE(gate.Done() - before, 150);   // every frame of the clip, as in the test above
+    std::vector<float> out;
+    e.Render(4096 + 960 + 256, &out);
+    EXPECT_EQ(Stats().starved_frames, 0);
+    EXPECT_FLOAT_EQ(L(out, 1000), Ramp(401000, 0));
+}
+
+// A new loop region queued just before the stop is not in the mixer yet either.
+TEST(DecodeRelease, ALoopQueuedBeforeTheStopKeepsTheWholeClip) {
+    DecodeGate gate;
+    ManualEngine e;
+    una_clip c = ReadyClip();
+    const una_voice v = Play(c, DefaultPlay());
+    e.Render(256);
+    ASSERT_EQ(una_voice_set_loop(v, 1, 100000, 200000), UNA_OK);
+    ASSERT_EQ(una_voice_stop(v, 0, 0.02f), UNA_OK);
+    ASSERT_EQ(una_clip_release(c), UNA_OK);
+    const int64_t before = gate.Done();
+    gate.Allow(kNoLimit);
+    ASSERT_TRUE(WaitNoJob());
+    EXPECT_GE(gate.Done() - before, kRoundsToTheEnd - 2);
+    e.Render(960 + 256);
+    EXPECT_EQ(Stats().starved_frames, 0);
+}
+
+// A voice one frame past the end of its loop region (a seek put it there) does not wrap: it
+// plays on towards the end of the clip, and that is what has to be decoded for its fade.
+TEST(DecodeRelease, AVoicePastItsLoopEndPlaysOn) {
+    DecodeGate gate;
+    ManualEngine e;
+    una_clip c = ReadyClip();
+    una_play_params p = DefaultPlay();
+    p.loop = 1;
+    p.loop_start = 1000;
+    p.loop_end = 8192;
+    const una_voice v = Play(c, p);
+    e.Render(256);
+    ASSERT_EQ(una_voice_pause(v, 0), UNA_OK);
+    ASSERT_EQ(una_voice_seek(v, 8193, 0), UNA_OK);
+    e.Render(8192);   // the seek is applied, and long enough ago to be in the timeline for sure
+    ASSERT_EQ(una_voice_stop(v, e.MixFrame() + 1000, 0.02f), UNA_OK);
+    ASSERT_EQ(una_voice_resume(v, 0), UNA_OK);
+    ASSERT_EQ(una_clip_release(c), UNA_OK);
+    const int64_t before = gate.Done();
+    gate.Allow(kNoLimit);
+    ASSERT_TRUE(WaitNoJob());
+    EXPECT_LT(gate.Done() - before, 40);   // (1000 + 960 + 4096 + 512) * 8 frames from 8192: far from the end
+    std::vector<float> out;
+    e.Render(2000 + 256, &out);
+    EXPECT_EQ(Stats().starved_frames, 0);
+    EXPECT_FLOAT_EQ(L(out, 500), Ramp(8193 + 500, 0));
+}
+
+// The release collects the ended voices of the clip it releases, not those of other clips:
+// their handles stay ENDED until the next update, as before.
+TEST(DecodeRelease, TheReleaseLeavesTheVoicesOfOtherClipsToUpdate) {
+    DecodeGate gate;
+    ManualEngine e;
+    una_clip a = ReadyClip();
+    una_clip b = ReadyClip();
+    const una_voice va = Play(a, DefaultPlay());
+    const una_voice vb = Play(b, DefaultPlay());
+    e.Render(256);
+    ASSERT_EQ(una_voice_stop(va, 0, 0.0f), UNA_OK);
+    ASSERT_EQ(una_voice_stop(vb, 0, 0.0f), UNA_OK);
+    e.Render(256);
+    ASSERT_EQ(una_voice_get_state(va), UNA_VOICE_ENDED);
+    ASSERT_EQ(una_clip_release(b), UNA_OK);
+    EXPECT_EQ(una_voice_get_state(va), UNA_VOICE_ENDED);
+    EXPECT_EQ(una_voice_get_state(vb), UNA_VOICE_INVALID);
+    una_update();
+    EXPECT_EQ(una_voice_get_state(va), UNA_VOICE_INVALID);
+    gate.Open();
+    ASSERT_EQ(una_clip_release(a), UNA_OK);
+}
+
 TEST(DecodeRelease, ChurnOnARealTimeDevice) {
     DecodeGate gate;
     una_config cfg{};

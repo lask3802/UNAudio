@@ -240,8 +240,10 @@ UNA_API int32_t  una_clip_load_file(const char* utf8_path,
  * voice that was not told to stop plays it. Otherwise the decode ends: at
  * once when no voice holds the clip, else as soon as the frames the voices
  * that were told to stop can still read (a fade-out) are decoded. A voice
- * sent somewhere else after it was told to stop (a seek, a new loop region)
- * gets silence for what was not decoded. */
+ * that was told to stop, whose clip was then released, and that is sent
+ * somewhere else after that (a seek, a new loop region) gets silence for
+ * what was not decoded. Voices of this clip that have ended are reclaimed
+ * by this call (their handles become invalid), not at the next una_update. */
 UNA_API int32_t  una_clip_release(una_clip clip);
 UNA_API int32_t  una_clip_get_info(una_clip clip, una_clip_info* out);
 UNA_API int32_t  una_clip_set_priority(una_clip clip, int32_t priority);
@@ -361,7 +363,9 @@ typedef struct una_voice_timing {
 UNA_API int32_t  una_voice_play(una_clip clip, const una_play_params* params,
                                 una_voice* out_voice);
 /* at_dsp_frame <= 0 means immediately. fade_seconds > 0 ramps to silence
- * before the voice ends (the ramp starts at at_dsp_frame). */
+ * before the voice ends (the ramp starts at at_dsp_frame). A voice that is
+ * already fading out can be made to end sooner by another stop, not later:
+ * a longer fade does not replace the one that is running. */
 UNA_API int32_t  una_voice_stop(una_voice v, int64_t at_dsp_frame, float fade_seconds);
 UNA_API int32_t  una_voice_pause(una_voice v, int64_t at_dsp_frame);
 UNA_API int32_t  una_voice_resume(una_voice v, int64_t at_dsp_frame);
