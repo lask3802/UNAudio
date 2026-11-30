@@ -18,12 +18,14 @@ the field. The others:
   the two files `remote_macos*.sh` do not write), its header and the program's output were put
   together by the session that ran it. Nothing in the output was edited.
 
-- `pixel7a/gate.txt`, `iphone11/gate.txt` and the two `gate_selftest.txt` were taken on
-  2026-11-30 with the gate scripts of commit `3007b47`. The players on the phones are the ones
-  built from `1462fd4` (their `build` line says so), so the library that ran is that commit's.
-  Since that commit of the scripts one comment in `gate_ios.sh` was rewritten
-  (`git diff 3007b47 HEAD -- Native~/Measurements/scripts/gate_ios.sh` shows comment lines only).
-  The header of `iphone11/gate.txt` is written by `gate_ios.sh` and has no commit line.
+- `pixel7a/gate.txt` and `iphone11/gate.txt` were taken on 2026-11-30 with the gate scripts
+  of commit `3007b47`. The players on the phones are the ones built from `1462fd4` (their
+  `build` line says so), so the library that ran is that commit's. The header of
+  `iphone11/gate.txt` is written by `gate_ios.sh` and has no commit line. `gate_ios.sh` has
+  changed since in one thing that matters to a reader of results: a run whose result came
+  from a second start of the app now ends with exit status 3 instead of 0 (commit `fc4f50a`).
+  The logged run is `started_once_more=no`, which ends with 0 before and after.
+- The two `gate_selftest.txt` were taken on 2026-11-30 with the scripts of commit `fc4f50a`.
 
 The commits after `1462fd4` change documentation, these logs and the device gate scripts;
 `git diff 1462fd4 HEAD -- Native~/Source Native~/ThirdParty Native~/Tests Native~/Tools Native~/Measurements/scripts Runtime Tests`
@@ -53,7 +55,7 @@ or on 32-bit ARM. The other Unity players that were run are Linux Standalone pla
 | `linux/unity_player_bench.txt`, `unity_player_bench_summary.txt` | loading the same clips three ways inside a Linux Standalone Player, 9 runs each, and their medians | `scripts/unity/BundleBench.cs`, `scripts/player_summary.py` |
 | `linux/gate_linux_player.txt` | the device gate player run headless on Linux (Mono, Null device): a bundle through `UnityWebRequestAssetBundle` and Unity's cache read by `UNAudioAssetBundles` and compared with `AudioClip.GetData`, the bundle file read natively, load timings. Its first line names the commit and library it was built from | `scripts/unity/DeviceGate.cs` |
 | `pixel7a/gate.txt`, `iphone11/gate.txt` | the same player (IL2CPP, Development build) on a Pixel 7a (Android 17) and an iPhone 11 (iOS 26.5), through the phone's own output device: the cache and comparison checks, the bundle inside the APK or the app, and five loads of each of seven clips with time to ready, time to the first mixed frame, memory, xruns. One run each | `scripts/gate_android.sh` (adb on the Mac the phone is attached to), `scripts/gate_ios.sh` (from ssh) |
-| `linux/gate_selftest.txt`, `macos_m1/gate_selftest.txt` | `gate_android.sh`, `gate_ios.sh` and `gate_ios_find.py` against stand-ins for adb, launchctl, security, xcodebuild, plutil and devicectl (47 cases), then against 50 copies of the scripts with one check removed each. This says what they do with the tools' answers, not that the real tools take those options; that part is the two device runs above | `scripts/gate_selftest.sh` |
+| `linux/gate_selftest.txt`, `macos_m1/gate_selftest.txt` | `gate_android.sh`, `gate_ios.sh` and `gate_ios_find.py` against stand-ins for adb, launchctl, security, xcodebuild, plutil and devicectl (48 cases), then against 53 copies of the scripts with one check removed each. This says what they do with the tools' answers, not that the real tools take those options; that part is the two device runs above | `scripts/gate_selftest.sh` |
 | `*/native_bench.txt` | per-stage timings (`decode`, best of 7) and the whole engine path (`engine`, median of 7); on macOS and Waydroid also the operating system's decoders | `scripts/bench_native.sh` |
 | `linux/unpack_budget.txt` | what hostile and edge-of-budget files cost: time of Open and of every clip read, budget, peak memory | `scripts/unpack_budget.sh` |
 | `linux/accuracy_vs_unity.txt` | UNAudio's decode of every clip against Unity's `AudioClip.GetData` | `scripts/compare_unity.py` |
@@ -159,7 +161,10 @@ Not in any log here:
   download, a stretch that includes starting the UNAudio engine. Which line it stopped at is
   not known. A system dialog over the app and a hang in the engine's start are both possible;
   neither was ruled out. Started again, the app ran both times. The display was on and the
-  phone not locked each time it was looked at.
+  phone not locked each time it was looked at. `gate_ios.sh` still starts the app once more
+  when this happens, to bring back the figures of the build, and ends such a run with exit
+  status 3 (never 0, never `ok:`): a result with `started_once_more=yes` is one more
+  occurrence of this, not a pass.
 - Why the whole-song decode in the background takes longer on the iPhone 11 than Unity's own
   (822 ms against 292 ms in the log): decoder threads are given `QOS_CLASS_UTILITY` on Apple
   platforms (`Native~/Source/Core/Platform.cpp`), which was read in the code and not varied
@@ -179,7 +184,7 @@ sh $S/unpack_budget.sh build/una_bundle_probe . /tmp/una_budget
 sh $S/vorbis_seek_levels.sh . /tmp/una_seek f190814
 sh $S/ogg_headers.sh . /tmp/una_ogg f190814          # takes 4 GB and a minute: it runs the code before the fixes
 python3 -I $S/vorbis_setup_mutations.py . /tmp/una_mutations
-sh $S/gate_selftest.sh /tmp/una_gate                 # 40 minutes: 47 cases, again for each of 50 mutants
+sh $S/gate_selftest.sh /tmp/una_gate                 # 40 minutes: 48 cases, again for each of 53 mutants
 sh $S/bench_native.sh build/una_bundle_probe <dir with bench_linux, bench_android, ...>
 python3 $S/compare_unity.py build/una_bundle_probe <bundle> <dir of Unity's decodes> /tmp/una_cmp
 ```
