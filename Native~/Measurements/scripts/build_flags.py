@@ -12,8 +12,9 @@ way the plugin is built). With --ndk the three Android ABIs. For each target:
           __OPTIMIZE__, the instruction sets, and the SIMD switches of Core/Simd.h, dr_mp3 and
           dr_flac (stb_vorbis has no SIMD code to switch)
   binary  references to an assert function left in the built library, and how many instructions
-          with vector operands each of the four objects holds (packed SSE/AVX on x86; NEON on ARM:
-          v registers on arm64, q registers on 32-bit ARM)
+          with vector operands each of the four objects holds: on x86 packed SSE mnemonics on xmm
+          registers (scalar SSE is not counted) and anything on ymm or zmm; on ARM a NEON arrangement
+          (.4s, .16b, ...) or a q register. A count, to tell "none" from "some": not a measure of speed
 
 Nothing here runs the code: speed is measured by build_variants.sh.
 """
@@ -97,8 +98,9 @@ def from_xcode_log(path):
     for line in open(path, errors="replace"):
         line = line.strip()
         if " -c " not in line or "clang" not in line.split(" ")[0]: continue
+        argv = shlex.split(line)   # xcodebuild escapes the ~ of Native~: compare the arguments, not the text
         for unit in UNITS:
-            if ("Native~/" + unit) in line and unit not in out: out[unit] = (shlex.split(line), None)
+            if unit not in out and any(a.endswith("Native~/" + unit) for a in argv): out[unit] = (argv, None)
     return out
 
 def binary(target, lib, objdump, nm):
@@ -109,16 +111,17 @@ def binary(target, lib, objdump, nm):
     r = run(objdump + [lib])
     member, counts, total = None, {}, {}
     for line in r.stdout.splitlines():
-        m = re.search(r"([\w.]+\.(?:cpp|mm|c)\.o)\)?:\s+file format", line)
+        m = re.search(r"(\w+)(?:\.cpp|\.mm|\.c)?\.o\)?:\s+file format", line)   # Resampler.cpp.o (cmake), Resampler.o (Xcode)
         if m: member = m.group(1); continue
         if member is None or "\t" not in line: continue
         total[member] = total.get(member, 0) + 1
         ops = line.split("\t")[-1] if line.count("\t") < 2 else "\t".join(line.split("\t")[1:])
-        if re.search(r"\bv\d+\.(16b|8b|8h|4h|4s|2s|2d)\b", ops) or re.search(r"\bq(\d|1[0-5])\b", ops): counts.setdefault(member, [0, 0])[0] += 1
+        # arm64: "fmla v0.4s, ..." (GNU syntax) or "fmla.4s v0, ..." (Apple's objdump); q registers on either ARM
+        if re.search(r"\.(16b|8b|8h|4h|4s|2s|2d)\b", ops) or re.search(r"\bq(\d|[12]\d|3[01])\b", ops): counts.setdefault(member, [0, 0])[0] += 1
         elif re.search(r"\b[a-z0-9]*p[sd]\b.*%?xmm|%?xmm.*\b[a-z0-9]*p[sd]\b|\bp[a-z]+[bwdq]\b.*xmm", ops) and "ymm" not in ops: counts.setdefault(member, [0, 0])[0] += 1
         elif "ymm" in ops or "zmm" in ops: counts.setdefault(member, [0, 0])[1] += 1
     for unit in UNITS:
-        o = os.path.basename(unit) + ".o"
+        o = os.path.splitext(os.path.basename(unit))[0]
         if o not in total: print("target=%s object=%s not-in-library" % (target, o)); continue
         c = counts.get(o, [0, 0])
         print("target=%s object=%s instructions=%d with_128bit_vector_operands=%d with_256bit_or_wider=%d" % (target, o, total[o], c[0], c[1]))
