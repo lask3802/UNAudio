@@ -415,11 +415,17 @@ TEST(Regression, ThreadRolesGiveThePriorityTheyName) {
         }).join();
         return got;
     };
+    errno = 0;
+    const int base = getpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)));
     const int decoder = niceOf(una::ThreadRole::Decoder);
     const int stream = niceOf(una::ThreadRole::StreamService);
-    EXPECT_EQ(decoder, 5);
-    EXPECT_LE(stream, 0);
-    EXPECT_LT(stream, decoder);
+    EXPECT_GE(decoder, 5);
+    EXPECT_LE(stream, decoder);
+    if (base == 0) {  // a run that was itself started at a higher nice value cannot come down to 5
+        EXPECT_EQ(decoder, 5);
+        EXPECT_LE(stream, 0);
+        EXPECT_LT(stream, decoder);
+    }
 #else
     GTEST_SKIP() << "no read-back of thread priority on this platform";
 #endif
