@@ -203,6 +203,7 @@ int Engine::Init(const una_config& cfgIn) {
     peakR_.store(0.0f, std::memory_order_relaxed);
     audioDsp_ = 0;
     dspFrame_.store(0, std::memory_order_relaxed);
+    blockFrame_.store(0, std::memory_order_relaxed);
     manualNowFrames_.store(0, std::memory_order_relaxed);
     framesRendered_.store(0, std::memory_order_relaxed);
     clock_.Reset(devInfo_.sampleRate, devInfo_.bufferFrames);
@@ -673,7 +674,7 @@ void Engine::NoteStopping(VoiceSlot& slot, int64_t at, int fadeFrames) {
         // the mixer's write head, for as long as it goes on (until `at`, then the fade, and what
         // the mixer renders before it sees the command), at the fastest rate a voice can have.
         const int64_t total = clip->totalFrames;
-        const int64_t head = dspFrame_.load(std::memory_order_acquire);
+        const int64_t head = blockFrame_.load(std::memory_order_acquire);
         VoiceTiming::Copy t;
         slot.timing.Read(t);
         int64_t segDsp = 0;
@@ -738,8 +739,9 @@ int Engine::VoiceSeek(una_voice v, int64_t frame, int64_t at) {
 // within two blocks of its write head), neither the voice's timeline nor the mixer's loop
 // shows it, so where the voice will read cannot be worked out from them (NoteStopping).
 void Engine::NoteUnsettled(VoiceSlot& slot, int64_t at) {
-    const int64_t head = dspFrame_.load(std::memory_order_acquire);
-    slot.unsettledUntil = std::max(slot.unsettledUntil, std::max(at, head) + 2 * kMaxBlock);
+    const int64_t from = std::max(at, blockFrame_.load(std::memory_order_acquire));
+    const int64_t until = from > INT64_MAX - 2 * kMaxBlock ? INT64_MAX : from + 2 * kMaxBlock;
+    slot.unsettledUntil = std::max(slot.unsettledUntil, until);
     // Already told to stop: what was worked out then no longer holds. The whole clip, while
     // its decode still runs; after a release that ended the decode there is nothing to widen.
     if (slot.stopRequested && slot.clip && !slot.stream) {

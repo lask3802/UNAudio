@@ -274,9 +274,6 @@ TEST(DecodeRelease, AVoiceThatCatchesUpHasItsFramesToo) {
     EXPECT_EQ(Stats().live_clips, 0);
 }
 
-// Clips loaded, played, stopped in every way and released while a real-time device mixes and
-// the workers decode them a little at a time. For the sanitizer builds; what is checked is
-// that the engine comes back to nothing.
 // A voice that is fading out is told to stop again with a longer fade, by itself or with every
 // other voice. What it can still read was settled by the first stop, and the decode of the rest
 // ends with the release: the longer fade must not begin, or it would be a fade of silence.
@@ -450,6 +447,33 @@ TEST(DecodeRelease, TheReleaseLeavesTheVoicesOfOtherClipsToUpdate) {
     ASSERT_EQ(una_clip_release(a), UNA_OK);
 }
 
+// The same with a seek scheduled so far ahead that the mixer's write head is long past the
+// frame of the call when the stop is queued, and the seek still waits for its frame.
+TEST(DecodeRelease, ASeekScheduledWellAheadOfTheStopIsHeard) {
+    DecodeGate gate;
+    ManualEngine e;
+    una_clip c = ReadyClip();
+    const una_voice v = Play(c, DefaultPlay());
+    e.Render(256);
+    ASSERT_TRUE(gate.Rounds(45));   // in order to frame 100352
+    const int64_t now = e.MixFrame();
+    ASSERT_EQ(una_voice_seek(v, 400000, now + 6000), UNA_OK);
+    e.Render(4352);   // more than two blocks later, the seek is not applied yet
+    ASSERT_EQ(una_voice_stop(v, now + 6500, 0.02f), UNA_OK);
+    ASSERT_EQ(una_clip_release(c), UNA_OK);
+    const int64_t before = gate.Done();
+    gate.Allow(kNoLimit);
+    ASSERT_TRUE(WaitNoJob());
+    EXPECT_GE(gate.Done() - before, 100);   // every frame of the clip (146 rounds; 0 without the rule)
+    std::vector<float> out;
+    e.Render(6000 - 4352 + 500 + 960 + 256, &out);
+    EXPECT_EQ(Stats().starved_frames, 0);
+    EXPECT_FLOAT_EQ(L(out, 6000 - 4352 + 300), Ramp(400300, 0));   // after the seek, before the fade
+}
+
+// Clips loaded, played, stopped in every way and released while a real-time device mixes and
+// the workers decode them a little at a time. For the sanitizer builds; what is checked is
+// that the engine comes back to nothing.
 TEST(DecodeRelease, ChurnOnARealTimeDevice) {
     DecodeGate gate;
     una_config cfg{};

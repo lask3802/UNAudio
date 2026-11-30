@@ -376,6 +376,7 @@ private:
     BusRT buses_[UNA_MAX_BUSES];
     Ramp master_;
     std::atomic<int64_t> dspFrame_{0};
+    std::atomic<int64_t> blockFrame_{0};   // the same write head, published after every block of a callback
     int64_t audioDsp_ = 0;            // audio-thread copy
     int64_t fallbackLatencyNs_ = 0;
 
