@@ -4,9 +4,21 @@
 
 #include <gtest/gtest.h>
 
+#include "Core/Platform.h"
+
 #include <atomic>
 #include <chrono>
 #include <thread>
+
+#if defined(__APPLE__)
+#  include <pthread.h>
+#  include <sys/qos.h>
+#elif defined(__linux__) || defined(__ANDROID__)
+#  include <cerrno>
+#  include <sys/resource.h>
+#  include <sys/syscall.h>
+#  include <unistd.h>
+#endif
 
 using namespace test;
 
@@ -373,4 +385,42 @@ TEST(Regression, ManualRenderRacingRestartIsSafe) {
     }
     stop.store(true);
     renderer.join();
+}
+
+// Decode workers ran at QOS_CLASS_UTILITY on Apple platforms: on an iPhone 11 that kept a whole-clip
+// decode on the efficiency cores. SetCurrentThreadRole does not look at what its calls return, so
+// read back what the thread got: a decoder below the stream service on every platform, and on Apple
+// in the class of work the user waits for.
+TEST(Regression, ThreadRolesGiveThePriorityTheyName) {
+#if defined(__APPLE__)
+    auto classOf = [](una::ThreadRole role) {
+        qos_class_t got = QOS_CLASS_UNSPECIFIED;
+        std::thread([&] {
+            una::SetCurrentThreadRole(role);
+            got = qos_class_self();
+        }).join();
+        return got;
+    };
+    EXPECT_EQ(classOf(una::ThreadRole::Decoder), QOS_CLASS_USER_INITIATED);
+    EXPECT_EQ(classOf(una::ThreadRole::StreamService), QOS_CLASS_USER_INTERACTIVE);
+#elif defined(__linux__) || defined(__ANDROID__)
+    // Raising a thread's nice value needs no privilege; lowering it (the stream service) may be refused.
+    auto niceOf = [](una::ThreadRole role) {
+        int got = -100;
+        std::thread([&] {
+            una::SetCurrentThreadRole(role);
+            errno = 0;
+            const int n = getpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)));
+            if (errno == 0) got = n;
+        }).join();
+        return got;
+    };
+    const int decoder = niceOf(una::ThreadRole::Decoder);
+    const int stream = niceOf(una::ThreadRole::StreamService);
+    EXPECT_EQ(decoder, 5);
+    EXPECT_LE(stream, 0);
+    EXPECT_LT(stream, decoder);
+#else
+    GTEST_SKIP() << "no read-back of thread priority on this platform";
+#endif
 }
