@@ -42,7 +42,7 @@ gate player 是 `Native~/Measurements/scripts/unity/DeviceGate.cs` 建出來的�
 > 出處：gtest 的六個 log（`logs/linux/tests_release.log`、`tests_asan_ubsan.log`、`tests_tsan.log`、`logs/macos_m1/tests_release.log`、`logs/macos_m1/tests_asan_ubsan.log`、`logs/waydroid/tests_release.log`）與 EditMode 的 `logs/linux/editmode.txt` 都是 commit `fb32d18`、2026-11-30。
 
 - **Native（`Native~/Tests`，162 個 gtest；`1462fd4` 那一版是 129 個，之後 `83aafc0` 加了 1 個讀回 thread 優先權的測試、`fc16bb8` 加了 6 個 Auto 模式的測試、`7634b16` 加了 9 個「voice 被送到還沒解到的位置」的測試、`35b81d2` 加了 9 個「釋放之後解碼停不停」的測試、`ba57f1e` 與 `0021076` 加了 8 個審查找到的情況的測試）**
-  - 實際跑過的：Linux x64 的 Release、ASan + UBSan、TSan 各 162/162，sanitizer 沒有報告；macOS arm64（M1）的 Release 與 clang 的 ASan + UBSan 各 162/162；Waydroid x86_64（Android 13）162/162。
+  - 實際跑過的：Linux x64 的 Release、ASan + UBSan、TSan 各 162/162，sanitizer 沒有報告（TSan 是第二次跑的結果，第一次有一個和機器負載有關的測試失敗，見下面第三點）；macOS arm64（M1）的 Release 與 clang 的 ASan + UBSan 各 162/162；Waydroid x86_64（Android 13）162/162。
   - **這些測試在少了它們要驗的程式時會不會失敗**：`7634b16`、`35b81d2` 加的 18 個，連同它們用來數解碼輪數的閘門搬到 `197783f` 上，12 個失敗、6 個通過（`logs/linux/decode_tests_before.txt`）。通過的 6 個本來就該通過：兩個守的是不能變的行為（沒被叫停的 voice 仍然拿到整首），一個是不能 seek 的資料只循序解，其餘三個是給 sanitizer 跑的即時壓力測試與「bundle 裡的 clip seek 之後逐 sample 相同」。後來加的 8 個各對應審查之後的一項修正：把那些修正逐一拿掉（8 種），每一種都至少讓一個測試失敗（`logs/linux/decode_release_mutations.txt`）。這些測試靠一個只有測試會開的閘門讓解碼工作一輪一輪走，結果不靠時間。
   - `Stress.ConcurrentControlWithRealtimeMixer` 在忙碌的機器上會隨機失敗，和這幾輪的修改無關：它斷言一次 callback 的混音時間不超過一個 buffer 的長度。`f979fbd` 那一輪的 TSan 第一次跑量到 1.002 倍（當時 load average 約 19；單獨重跑 5 次，2 次失敗、3 次通過）。`7634b16` 之後的這幾輪也遇過兩次：三種建置同時跑的時候在 Release 建置失敗過一次（load average 約 14，沒有存 log，單獨重跑 5 次都通過）；`fb32d18` 這一輪三種建置一個接一個跑，Release 與 ASan + UBSan 第一次就通過，TSan 第一次在這個測試量到 1.72 倍而失敗（`logs/linux/tests_tsan_first_run.log`，161/162，sanitizer 沒有報告），整套重跑第二次 162/162，`tests_tsan.log` 是第二次的。緊接著單獨重跑這個測試 5 次，2 次通過、3 次失敗（1.5–3.4 倍）；那時桌機上有別的工作在跑（load average 最高 38）。這個斷言沒有處理。
   - gtest 在這一版**沒有**跑的：Windows（沒有編譯）、iOS（只編譯函式庫）、Android 實機與 arm 的 ABI（只編譯函式庫）。兩支手機上跑的是 gate player，不是 gtest。這一版新增的測試（AssetBundle 讀取、FSB5 解碼並對照 Unity 的 `AudioClip.GetData`、損毀與惡意的 bundle 與 Ogg 檔、平台解碼器對齊共 36 個，加上上面列的 1、6、9、9、8 個）在那些平台上從來沒跑過。
@@ -497,7 +497,7 @@ MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**�
 
 | 平台 | 編譯 | 測試 | log | 備註 |
 |---|---|---|---|---|
-| Linux x64 | ✅ GCC 16.2 | ✅ 162 個 gtest：Release、ASan + UBSan（另加 `float-cast-overflow`）、TSan 各 162/162，sanitizer 沒有報告（commit `fb32d18`，2026-11-30）；Unity 6000.3.21f1 EditMode 38/38；Linux Standalone Player 對照量測；Linux Player 跑 gate（Unity 快取 → VFS、與 `GetData` 比對） | `linux/tests_*.log`、`linux/editmode.txt`、`linux/unity_player_bench.txt`、`linux/gate_linux_player.txt` | bundle 由同一版 Unity 打包：LZ4、LZ4 + `AssetBundleStripUnityVersion`、LZMA、未壓縮、`DisableWriteTypeTree` |
+| Linux x64 | ✅ GCC 16.2 | ✅ 162 個 gtest：Release、ASan + UBSan（另加 `float-cast-overflow`）、TSan 各 162/162，sanitizer 沒有報告（commit `fb32d18`，2026-11-30；TSan 是第二次跑的結果，2.1）；Unity 6000.3.21f1 EditMode 38/38；Linux Standalone Player 對照量測；Linux Player 跑 gate（Unity 快取 → VFS、與 `GetData` 比對） | `linux/tests_*.log`、`linux/editmode.txt`、`linux/unity_player_bench.txt`、`linux/gate_linux_player.txt` | bundle 由同一版 Unity 打包：LZ4、LZ4 + `AssetBundleStripUnityVersion`、LZMA、未壓縮、`DisableWriteTypeTree` |
 | macOS arm64 | ✅ Apple Clang 21（Mac mini M1，macOS 26.3） | ✅ Release 162/162，含 AudioToolbox 對齊測試；clang 的 ASan + UBSan（含 `float-cast-overflow`）162/162，沒有報告（都是 commit `fb32d18`，2026-11-30） | `macos_m1/tests_release.log`、`macos_m1/tests_asan_ubsan.log` | 讀的是 Android 與 Linux 目標的 bundle |
 | Android x86_64 | ✅ NDK（android-23） | ✅ Waydroid（Android 13）162/162（commit `fb32d18`，2026-11-30），含 MediaCodec 對齊測試（native 測試程式，從 shell 執行） | `waydroid/tests_release.log` | 模擬環境，不是手機；Unity App 沒有在上面跑 |
 | Android arm64-v8a / armeabi-v7a | ✅ 編譯（各 44 個 `una_*` 符號、0 個其他符號）；arm64-v8a 與 x86_64 另打進一個 Unity IL2CPP 的 APK | ✅ arm64-v8a：gate player 在 Pixel 7a（Android 17）上跑完，28/28 個 clip 經 native 載入、frame 數與 Unity 相同、Unity 沒有建立 AudioClip；4 個逐 sample 比對（PCM、ADPCM 相同，Vorbis 相對誤差（RMS）1.19e-4，MP3 5.57e-2（就是桌機比對裡 `a44s_mp3_dol` 的訊雜比 25.1 dB，`logs/linux/accuracy_vs_unity.txt`），見 6.2 的 MP3 一段）；經 AAudio 載入 35 次，0 xrun、0 starved。❌ gtest 沒有在手機上跑；armeabi-v7a 未執行 | `android_build/symbols.txt`、`android_build/apk_jar_probe.txt`、`pixel7a/gate.txt` | 一支手機、一次執行。APK 裡沒有副檔名的 bundle 讀不了（預期，見下方 APK 一條），`.bundle` 讀得到 |
@@ -838,7 +838,7 @@ under `Native~/Tests/fixtures` are the small set; the LZMA ones are rebuilt by
 
 | Figure | Log |
 |---|---|
-| 162 gtests on Linux (Release, ASan + UBSan, TSan), macOS M1 (Release, ASan + UBSan), Waydroid | the six `tests_*.log`: `[  PASSED  ] 162 tests.` |
+| 162 gtests on Linux (Release, ASan + UBSan, TSan), macOS M1 (Release, ASan + UBSan), Waydroid | the six `tests_*.log` named in Appendix A: `[  PASSED  ] 162 tests.` (`linux/tests_tsan_first_run.log` is the run before `tests_tsan.log`, with one test failing on a timing assertion, §2.1) |
 | 12 of the 18 tests first written for §3.3 and §3.4 fail on the library from before them | `linux/decode_tests_before.txt`: the `[  FAILED  ]` and `[       OK ]` lines |
 | each of the eight changes that followed the review makes a test fail when it is taken out | `linux/decode_release_mutations.txt`: no line but `mutation=none` is without a `[  FAILED  ]` |
 | 44 exported `una_*` symbols, 0 others | `linux/symbols.txt`, `android_build/symbols.txt`, `macos_m1/ios_build.log`, `linux/pipewire_regression.log` |
