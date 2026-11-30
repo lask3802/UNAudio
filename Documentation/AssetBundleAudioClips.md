@@ -4,7 +4,7 @@
 >
 > **怎麼讀出處**：每張表上方或每個數字旁邊標了裝置、commit、log、日期。log 都在 repo 的 `Native~/Measurements/logs` 底下，文中寫成 `logs/<環境>/<檔名>`；每個 log 檔頭記了它執行時的 commit、日期、機器與指令。「函式庫 commit」是被量測的程式；之後的 commit 只改腳本、log 與文件（附錄 A 有檢查方法）。日期是 UTC。
 >
-> 最後更新：2026-11-30（3.3、3.4、4.1 到 4.3 改寫：voice 被送到還沒解到的位置時先解那裡；clip 釋放後沒有人會聽的解碼會停）。範圍：AssetBundle 裡以一般匯入設定存放的 AudioClip 由 native 讀取與解碼，以及這個分支對不可信 Ogg 檔做的修正。輸出延遲、混音、長時間 soak 等其他量測不在這份文件，見 [效能與延遲](PerformanceGuide.md)。
+> 最後更新：2026-11-30（3.3、3.4、4.1 到 4.3 改寫：voice 被送到還沒解到的位置時先解那裡；clip 釋放後沒有人會聽的解碼會停；已經在淡出的 voice 不能再被拉長）。範圍：AssetBundle 裡以一般匯入設定存放的 AudioClip 由 native 讀取與解碼，以及這個分支對不可信 Ogg 檔做的修正。輸出延遲、混音、長時間 soak 等其他量測不在這份文件，見 [效能與延遲](PerformanceGuide.md)。
 
 ## 1. 結論
 
@@ -12,12 +12,12 @@ AudioClip 照 Unity 原本的匯入設定打包，UNAudio 的 C++ 層自己從 b
 
 - **正確性**：和 Unity 自己的 `AudioClip.GetData` 比對，frame 數全部相同；PCM 與 ADPCM 逐樣本相同，Vorbis 的差距不到 16-bit 的 2 個 LSB，MP3 的 sample 值和 Unity 的解碼器不同（UNAudio 和 ffmpeg 一致）。數字與出處在 6.2。
 - **載入**：呼叫本身不佔主執行緒，幾毫秒到幾十毫秒後就能開始播，整首在背景解。桌機的數字在 5.1、5.2，手機的在 5.3。
-- **實機**：檢查 App 在 Pixel 7a 上跑完四次、在 iPhone 11 上跑完十一次（5.3、7.1；最後各兩次是 4.2、4.3 的改前改後對照）。**手機上只跑了這個 App**：單元測試、benchmark 工具、壞檔測試、平台解碼器、4.1 的切換壓力測試都沒有在手機上跑（第 2 節的表逐項列出）。
-- **實機帶出的兩個發現**（第 7 節）：iPhone 11 上 Decode 模式在背景把整首歌解完特別慢，原因是 decode thread 的優先權太低、被排到效率核心，**已修正**（改後快 3.3 到 3.9 倍，比 Unity 自己的阻塞式解碼快）；iPhone 11 上全新安裝後的啟動有時不產生結果（19 次裡 3 次），**原因還不知道**。
+- **實機**：檢查 App 在 Pixel 7a 上跑完五次、在 iPhone 11 上跑完十二次（5.3、7.1；最後各三次屬於 4.2、4.3 的改前改後對照）。**手機上只跑了這個 App**：單元測試、benchmark 工具、壞檔測試、平台解碼器、4.1 的切換壓力測試都沒有在手機上跑（第 2 節的表逐項列出）。
+- **實機帶出的兩個發現**（第 7 節）：iPhone 11 上 Decode 模式在背景把整首歌解完特別慢，原因是 decode thread 的優先權太低、被排到效率核心，**已修正**（改後快 3.3 到 3.9 倍，比 Unity 自己的阻塞式解碼快）；iPhone 11 上全新安裝後的啟動有時不產生結果（20 次裡 3 次），**原因還不知道**。
 - **編譯設定檢查過了**（第 9 節）：能在這裡建置的每個目標都是 `-O3`、有 `NDEBUG`、SIMD 路徑都開著；LTO 與 AVX2 量過，沒有好處，所以沒開。Windows 這一版沒有建置。
 - **Decode 與 Stream 由呼叫端每次載入時選**，預設是 Decode，和 Unity 的 Load Type 無關（第 3 節）。也可以選 `Auto`，讓引擎依解碼後的大小二選一（3.5）。快速切換播放目標在桌機與 Mac 上沒有錯誤、沒有殘留，淡出中的舊聲音沒有缺資料（用的是不出聲的 Null 裝置，量不到真實輸出的 xrun；這支壓力測試沒有在手機上跑）；但 Decode 模式下「淡出舊的同時載入新的」會讓好幾首歌的整份 PCM 同時存在（第 4 節）。
-- **Decode 模式剛載入就 seek（或從中段開始播）不再是一段靜音**（3.4、4.3）。以前 voice 要靜音到背景解碼從頭追到那裡：桌機與 M1 上 75–176 ms，iPhone 11 上 40–229 ms，Pixel 7a 上 70–352 ms。現在解碼工作先解 voice 所在的地方：桌機與 M1 上 0 到一個裝置週期（5.3 ms），iPhone 11 上 18 次都是 0，Pixel 7a 上 0–4 ms。整首解完的時間沒有變長。
-- **clip 釋放之後，沒有人會聽到的部分不再解**（3.3、4.2）。交叉淡出時被釋放的舊 clip，以前會在背景解到完；現在只解到淡出讀得到的地方。省的是 CPU 與解碼工作的排隊（桌機與 M1 上連續切換 16 次、兩次切換相隔 30 ms 以內時，整個行程的 CPU 時間少了 49–81%；相隔 100 ms 時少了 26–39%），不是記憶體：整份 PCM 仍然在解碼開始時就配置。
+- **Decode 模式剛載入就 seek（或從中段開始播）不再是一段靜音**（3.4、4.3）。以前 voice 要靜音到背景解碼從頭追到那裡：桌機與 M1 上 69–165 ms，iPhone 11 上 40–229 ms，Pixel 7a 上 70–352 ms。現在解碼工作先解 voice 所在的地方：桌機與 M1 上 0 到一個裝置週期（5.3 ms），iPhone 11 上 18 次都是 0，Pixel 7a 上 0–4 ms。整首解完的時間沒有變長。
+- **clip 釋放之後，沒有人會聽到的部分不再解**（3.3、4.2）。交叉淡出時被釋放的舊 clip，以前會在背景解到完；現在只解到淡出讀得到的地方。省的是 CPU 與解碼工作的排隊（桌機與 M1 上連續切換 16 次、兩次切換相隔 30 ms 以內時，整個行程的 CPU 時間少了 49–71%；相隔 100 ms 時少了 26–31%），不是記憶體：整份 PCM 仍然在解碼開始時就配置。**跟著有一項行為改變**：已經在淡出的 voice，再呼叫 `Stop`／`StopAll` 只能讓它提早結束，不能把淡出拉長（3.3）。
 
 ## 2. 什麼在哪裡跑過
 
@@ -25,27 +25,27 @@ AudioClip 照 Unity 原本的匯入設定打包，UNAudio 的 C++ 層自己從 b
 
 | 環境 | 是不是實機 | 單元測試（gtest） | Unity 內的檢查 | 載入時間與記憶體 | 壞檔與 fuzz | 快速切換（第 4 節） | 函式庫 commit | 日期 | log |
 |---|---|---|---|---|---|---|---|---|---|
-| Linux x64 桌機（Ryzen 9 5950X） | 桌機 | ✅ Release、ASan + UBSan、TSan | ✅ EditMode；Linux Standalone Player（對照量測與 gate） | ✅ 5.1、5.2、5.4 | ✅ gtest 的壞檔 fixture（三種建置）、Ogg header、fuzz | ✅ Release、ASan + UBSan、TSan，改前改後各一遍 | `1462fd4`；編譯設定是在 `83aafc0` 之後量的；gtest、EditMode、切換與 seek（第 4 節）是在 `350af3f` 量的 | 2026-11-27（編譯設定、gtest、EditMode、切換與 seek：2026-11-30） | `logs/linux/*` |
-| Mac mini M1（macOS 26.3，arm64） | 桌機 | ✅ Release、ASan + UBSan | ❌ | ✅ 5.2（含 AudioToolbox） | ✅ gtest 的壞檔 fixture（含 ASan + UBSan）、Ogg header 與 header fuzz | ✅ Release、ASan + UBSan、TSan，改前改後各一遍 | `1462fd4`；編譯設定是在 `83aafc0` 之後量的；gtest 與 iOS 函式庫是 `524b6fa`，切換與 seek 是 `350af3f`（這兩個 commit 的函式庫原始碼相同） | 2026-11-27（編譯設定、gtest、iOS 函式庫、切換與 seek：2026-11-30） | `logs/macos_m1/*` |
-| Waydroid（Android 13，x86_64 容器） | 模擬環境，不是手機 | ✅ Release | ❌ | ✅ 5.2（含 MediaCodec） | ✅ 只有 gtest 的壞檔 fixture；沒有 fuzz | ❌ | `1462fd4`；gtest 是 `524b6fa` | 2026-11-27（gtest：2026-11-30） | `logs/waydroid/*` |
-| **Pixel 7a**（Android 17，arm64-v8a） | **實機** | ❌ | ✅ gate player（IL2CPP），四次；第二次同時取樣各 thread 的排程（9.1）；後兩次是 `350af3f` 的 player，一次用同一個 commit 的函式庫，一次換成 `197783f` 的（改前的對照） | ✅ 5.3（第一次執行） | ❌ | ❌ 切換壓力測試沒有跑；✅ 送到還沒解到的位置、淡出中釋放，改前改後各一次執行（4.2、4.3） | `1462fd4`（前兩次）；`350af3f` 與 `197783f`（後兩次，各自結果的 `build` 行） | 2026-11-30T11:51:58Z、15:28:35Z、2026-11-30T19:11:36Z、2026-11-30T19:14:13Z | `logs/pixel7a/gate.txt`、`gate_2.txt`、`thread_sched.txt`、`gate_seek_ahead.txt`、`gate_seek_ahead_before.txt` |
-| **iPhone 11**（iOS 26.5，arm64） | **實機** | ❌ | ✅ gate player（IL2CPP），十一次：五次是 `1462fd4` 的函式庫（其中一次是第二次啟動才有結果，7.2），四次是 `83aafc0` 的，最後兩次是 `350af3f` 的 player，一次用同一個 commit 的函式庫，一次換成 `197783f` 的（改前的對照） | ✅ 5.3（第一次執行）、7.1（九次） | ❌ | ❌ 切換壓力測試沒有跑；✅ 送到還沒解到的位置、淡出中釋放，改前改後各一次執行（4.2、4.3） | `1462fd4`、`83aafc0`、`350af3f`、`197783f`（各自結果的 `build` 行） | 2026-11-30，11:51Z 到 19:17Z | `logs/iphone11/gate*.txt` |
+| Linux x64 桌機（Ryzen 9 5950X） | 桌機 | ✅ Release、ASan + UBSan、TSan | ✅ EditMode；Linux Standalone Player（對照量測與 gate） | ✅ 5.1、5.2、5.4 | ✅ gtest 的壞檔 fixture（三種建置）、Ogg header、fuzz | ✅ Release、ASan + UBSan、TSan，改前改後各一遍 | `1462fd4`；編譯設定是在 `83aafc0` 之後量的；gtest、EditMode、切換與 seek（第 4 節）是在 `0021076` 量的 | 2026-11-27（編譯設定、gtest、EditMode、切換與 seek：2026-11-30） | `logs/linux/*` |
+| Mac mini M1（macOS 26.3，arm64） | 桌機 | ✅ Release、ASan + UBSan | ❌ | ✅ 5.2（含 AudioToolbox） | ✅ gtest 的壞檔 fixture（含 ASan + UBSan）、Ogg header 與 header fuzz | ✅ Release、ASan + UBSan、TSan，改前改後各一遍 | `1462fd4`；編譯設定是在 `83aafc0` 之後量的；gtest、iOS 函式庫、切換與 seek 是在 `0021076` 量的 | 2026-11-27（編譯設定、gtest、iOS 函式庫、切換與 seek：2026-11-30） | `logs/macos_m1/*` |
+| Waydroid（Android 13，x86_64 容器） | 模擬環境，不是手機 | ✅ Release | ❌ | ✅ 5.2（含 MediaCodec） | ✅ 只有 gtest 的壞檔 fixture；沒有 fuzz | ❌ | `1462fd4`；gtest 是 `0021076` | 2026-11-27（gtest：2026-11-30） | `logs/waydroid/*` |
+| **Pixel 7a**（Android 17，arm64-v8a） | **實機** | ❌ | ✅ gate player（IL2CPP），五次；第二次同時取樣各 thread 的排程（9.1）；後三次是加了 4.2、4.3 那兩段的 player，函式庫分別是 `350af3f`、`197783f`（改前的對照）與 `0021076`（表裡「改後」用的） | ✅ 5.3（第一次執行） | ❌ | ❌ 切換壓力測試沒有跑；✅ 送到還沒解到的位置、淡出中釋放，改前一次、改後兩次執行（4.2、4.3） | `1462fd4`（前兩次）；`350af3f`、`197783f`、`0021076`（後三次，各自結果的 `build` 行） | 2026-11-30T11:51:58Z、15:28:35Z、2026-11-30T19:11:36Z、2026-11-30T19:14:13Z、2026-11-30T20:28:12Z | `logs/pixel7a/gate.txt`、`gate_2.txt`、`thread_sched.txt`、`gate_seek_ahead_350af3f.txt`、`gate_seek_ahead_before.txt`、`gate_seek_ahead.txt` |
+| **iPhone 11**（iOS 26.5，arm64） | **實機** | ❌ | ✅ gate player（IL2CPP），十二次：五次是 `1462fd4` 的函式庫（其中一次是第二次啟動才有結果，7.2），四次是 `83aafc0` 的，最後三次是加了 4.2、4.3 那兩段的 player，函式庫分別是 `350af3f`、`197783f`（改前的對照）與 `0021076`（表裡「改後」用的） | ✅ 5.3（第一次執行）、7.1（九次） | ❌ | ❌ 切換壓力測試沒有跑；✅ 送到還沒解到的位置、淡出中釋放，改前一次、改後兩次執行（4.2、4.3） | `1462fd4`、`83aafc0`、`350af3f`、`197783f`、`0021076`（各自結果的 `build` 行） | 2026-11-30，11:51Z 到 20:29Z | `logs/iphone11/gate*.txt` |
 | Android armeabi-v7a | — | ❌ 只編譯 | ❌ | ❌ | ❌ | ❌ | `1462fd4` | 2026-11-27 | `logs/android_build/symbols.txt` |
 | Windows | — | ❌ 這一版沒有編譯 | ❌ | ❌ | ❌ | ❌ | — | — | 無 |
 
-函式庫在 `1462fd4` 之後改過四次：`83aafc0` 把 Apple 平台 decode thread 的優先權調高（7.1，只在 Apple 平台會編譯的分支裡）；`fc16bb8` 加了 Auto 模式（3.5，每個平台都會編譯到，但用 Decode 或 Stream 載入的 clip 走的路和以前一樣）；`7634b16` 讓解碼工作先解 voice 被送去的位置（3.4）；`35b81d2` 讓釋放後沒有人會聽的解碼停掉（3.3）。後兩個改的是每個平台、每個 Decode clip 都會走的解碼迴圈，所以 gtest 在三個桌面環境都重跑了（2.1）。表裡標 `1462fd4` 的量測是改之前的函式庫量的，沒有重量的都照原樣標著；第 5 節的載入時間就是這樣。能說的是：不 seek 時整首解完的時間，改前改後在同一台機器上沒有看得出來的差別（兩支手機上 gate player 同一輪裡 120 秒 Vorbis 的 `loaded_ms` 中位數，改前與改後：iPhone 11 是 235.9 與 234.8 ms，Pixel 7a 是 382.1 與 348.2 ms；桌機上有 seek 時的對照在 4.3 的表「整首解完」兩欄）。這張表說的是**這一版**（API v4，加入這個功能之後）。Windows、iOS 模擬器等平台在上一版（API v3）有編譯與測試的紀錄，寫在 [平台相容性](PlatformCompatibility.md) 的總表；那些紀錄不包含這個功能。
+函式庫在 `1462fd4` 之後改過這幾次：`83aafc0` 把 Apple 平台 decode thread 的優先權調高（7.1，只在 Apple 平台會編譯的分支裡）；`fc16bb8` 加了 Auto 模式（3.5，每個平台都會編譯到，但用 Decode 或 Stream 載入的 clip 走的路和以前一樣）；`7634b16` 讓解碼工作先解 voice 被送去的位置（3.4）；`35b81d2` 讓釋放後沒有人會聽的解碼停掉（3.3），`ba57f1e` 與 `0021076` 是審查它之後的修正（3.3 的三條規則與界線）。最後這四個改的是每個平台、每個 Decode clip 都會走的解碼迴圈與 mixer 的 `Stop`，所以 gtest 在三個桌面環境都用 `0021076` 重跑了（2.1）。表裡標 `1462fd4` 的量測是改之前的函式庫量的，沒有重量的都照原樣標著；第 5 節的載入時間就是這樣。能說的是：不 seek 時整首解完的時間，改前改後在同一台機器上沒有看得出來的差別（兩支手機上 gate player 同一輪裡 120 秒 Vorbis 的 `loaded_ms` 中位數，`197783f` 與 `0021076`：iPhone 11 是 235.9 與 235.0 ms，Pixel 7a 是 382.1 與 378.6 ms；桌機上有 seek 時的對照在 4.3 的表「整首解完」兩欄）。這張表說的是**這一版**（API v4，加入這個功能之後）。Windows、iOS 模擬器等平台在上一版（API v3）有編譯與測試的紀錄，寫在 [平台相容性](PlatformCompatibility.md) 的總表；那些紀錄不包含這個功能。
 
 gate player 是 `Native~/Measurements/scripts/unity/DeviceGate.cs` 建出來的檢查 App：把 bundle 經 `UnityWebRequestAssetBundle` 與 Unity 的快取載入、由 native 讀出 AudioClip、和 `AudioClip.GetData` 比對，再經裝置真實的輸出載入並播放七種素材各 5 次。`350af3f` 起多兩段：一 Ready 就播、再把 voice 送到還沒解到的位置（`device way=seek_ahead`，4.3），以及淡出中釋放 clip（`device way=release_in_fade`，4.2）。它的結果怎麼判讀見 `Native~/Measurements/scripts/unity/README.md`；結果檔沒有單一的通過／失敗行，腳本的 exit 0 只代表跑到結尾。
 
 ### 2.1 自動化測試的結果
 
-> 出處：gtest 在 Linux 的三個 log（`logs/linux/tests_release.log`、`tests_asan_ubsan.log`、`tests_tsan.log`）是 commit `350af3f`、2026-11-30；`logs/macos_m1/tests_release.log`、`logs/macos_m1/tests_asan_ubsan.log` 與 `logs/waydroid/tests_release.log` 是 commit `524b6fa`、2026-11-30（函式庫原始碼和 `350af3f` 相同，中間那個 commit 只改 gate player）。EditMode：`logs/linux/editmode.txt`（`350af3f`，2026-11-30）。
+> 出處：gtest 的六個 log（`logs/linux/tests_release.log`、`tests_asan_ubsan.log`、`tests_tsan.log`、`logs/macos_m1/tests_release.log`、`logs/macos_m1/tests_asan_ubsan.log`、`logs/waydroid/tests_release.log`）與 EditMode 的 `logs/linux/editmode.txt` 都是 commit `0021076`、2026-11-30。
 
-- **Native（`Native~/Tests`，154 個 gtest；`1462fd4` 那一版是 129 個，之後 `83aafc0` 加了 1 個讀回 thread 優先權的測試、`fc16bb8` 加了 6 個 Auto 模式的測試、`7634b16` 加了 9 個「voice 被送到還沒解到的位置」的測試、`35b81d2` 加了 9 個「釋放之後解碼停不停」的測試）**
-  - 實際跑過的：Linux x64 的 Release、ASan + UBSan、TSan 各 154/154，sanitizer 沒有報告；macOS arm64（M1）的 Release 與 clang 的 ASan + UBSan 各 154/154；Waydroid x86_64（Android 13）154/154。
-  - **最後加的 18 個測試在改之前的程式上會不會失敗**：把這 18 個測試連同它們用來數解碼輪數的閘門搬到 `197783f` 上，12 個失敗、6 個通過（`logs/linux/decode_tests_before.txt`）。通過的 6 個本來就該通過：兩個守的是不能變的行為（沒被叫停的 voice 仍然拿到整首），一個是不能 seek 的資料只循序解，其餘三個是給 sanitizer 跑的即時壓力測試與「bundle 裡的 clip seek 之後逐 sample 相同」。這些測試靠一個只有測試會開的閘門讓解碼工作一輪一輪走，結果不靠時間。
+- **Native（`Native~/Tests`，162 個 gtest；`1462fd4` 那一版是 129 個，之後 `83aafc0` 加了 1 個讀回 thread 優先權的測試、`fc16bb8` 加了 6 個 Auto 模式的測試、`7634b16` 加了 9 個「voice 被送到還沒解到的位置」的測試、`35b81d2` 加了 9 個「釋放之後解碼停不停」的測試、`ba57f1e` 與 `0021076` 加了 8 個審查找到的情況的測試）**
+  - 實際跑過的：Linux x64 的 Release、ASan + UBSan、TSan 各 162/162，sanitizer 沒有報告；macOS arm64（M1）的 Release 與 clang 的 ASan + UBSan 各 162/162；Waydroid x86_64（Android 13）162/162。
+  - **這些測試在少了它們要驗的程式時會不會失敗**：`7634b16`、`35b81d2` 加的 18 個，連同它們用來數解碼輪數的閘門搬到 `197783f` 上，12 個失敗、6 個通過（`logs/linux/decode_tests_before.txt`）。通過的 6 個本來就該通過：兩個守的是不能變的行為（沒被叫停的 voice 仍然拿到整首），一個是不能 seek 的資料只循序解，其餘三個是給 sanitizer 跑的即時壓力測試與「bundle 裡的 clip seek 之後逐 sample 相同」。後來加的 8 個各對應審查之後的一項修正：把那些修正逐一拿掉（8 種），每一種都至少讓一個測試失敗（`logs/linux/decode_release_mutations.txt`）。這些測試靠一個只有測試會開的閘門讓解碼工作一輪一輪走，結果不靠時間。
   - `Stress.ConcurrentControlWithRealtimeMixer` 在忙碌的機器上會隨機失敗，和這幾輪的修改無關：它斷言一次 callback 的混音時間不超過一個 buffer 的長度。`f979fbd` 那一輪的 TSan 第一次跑量到 1.002 倍（當時 load average 約 19；單獨重跑 5 次，2 次失敗、3 次通過）。這一輪把三種建置同時跑的時候，它在 Release 建置失敗過一次（load average 約 14，沒有存 log），單獨重跑 5 次都通過；log 裡的三個結果是三種建置一個接一個跑的，都是第一次就通過。這個斷言沒有處理。
-  - gtest 在這一版**沒有**跑的：Windows（沒有編譯）、iOS（只編譯函式庫）、Android 實機與 arm 的 ABI（只編譯函式庫）。兩支手機上跑的是 gate player，不是 gtest。這一版新增的測試（AssetBundle 讀取、FSB5 解碼並對照 Unity 的 `AudioClip.GetData`、損毀與惡意的 bundle 與 Ogg 檔、平台解碼器對齊共 36 個，加上上面列的 1、6、9、9 個）在那些平台上從來沒跑過。
+  - gtest 在這一版**沒有**跑的：Windows（沒有編譯）、iOS（只編譯函式庫）、Android 實機與 arm 的 ABI（只編譯函式庫）。兩支手機上跑的是 gate player，不是 gtest。這一版新增的測試（AssetBundle 讀取、FSB5 解碼並對照 Unity 的 `AudioClip.GetData`、損毀與惡意的 bundle 與 Ogg 檔、平台解碼器對齊共 36 個，加上上面列的 1、6、9、9、8 個）在那些平台上從來沒跑過。
 - **Unity（`Tests/Editor`，38 個 EditMode 測試）**
   - 其中 6 個是這一版新增的（最後一個是 `fc16bb8` 加的 Auto 模式測試），前 5 個（建一個含 Vorbis / ADPCM / PCM AudioClip 的 bundle，驗證兩條 native 讀取路徑、與 `AudioClip.GetData` 比對、確認 Unity 沒有建立 AudioClip、讀不了時的錯誤說明）。**這 6 個只在 Linux 的 Unity 6000.3.21f1 Editor 跑過**（38/38，`Native~/Measurements/logs/linux/editmode.txt`）；AudioClip 這條路另外只在 Linux Standalone Player 跑過（效能對照在 5.1；Unity 快取 → native 讀取的檢查見 `logs/linux/gate_linux_player.txt`），EditMode 測試沒有在 Windows、macOS、Android、iOS 上跑過。Android 與 iOS 另由一個檢查 App（`Native~/Measurements/scripts/unity/DeviceGate.cs`）在 Pixel 7a 上跑過一次、iPhone 11 上跑過三次：28 個 clip 全部經 native 載入、frame 數與 Unity 相同、4 個逐 sample 比對，每次執行經手機的輸出裝置載入 35 次沒有 xrun（`logs/pixel7a/gate.txt`、`logs/iphone11/gate.txt`、`gate_2_second_start.txt`、`gate_3.txt`；數字在 5.3）。
 - **gate 腳本的自我測試**：48 個情境全過；53 個各拿掉一項檢查的腳本副本，每一個都至少讓一個情境失敗。Linux 與 macOS 各跑一次（`logs/linux/gate_selftest.txt`、`logs/macos_m1/gate_selftest.txt`，腳本 commit `fc4f50a`，2026-11-30）。這驗的是腳本怎麼處理工具的回應，用的是假的 adb、devicectl 等工具，不是手機。
@@ -65,7 +65,7 @@ gate player 是 `Native~/Measurements/scripts/unity/DeviceGate.cs` 建出來的�
 | 解碼在哪個執行緒 | decode worker：預設 1 條，硬體執行緒 6 條以上時 2 條，可用 `UNAudioConfig.decodeThreads` 指定（上限 8） | 一條 stream 執行緒服務所有 stream voice |
 | 適合 | 音效、需要隨時跳到任意位置且已經載完的音樂 | 長音樂、試聽、會快速切換的目標 |
 
-程式位置（commit `350af3f`；第 3、4 節其他地方的行號也是這個 commit 的）：模式列舉在 `Runtime/Scripts/UNAudioTypes.cs:59` 與 `Native~/Include/unaudio.h:173`；載入時提交解碼工作在 `Native~/Source/Engine/Engine.cpp:407`；前 8192 frames 與之後每 48000 frames 一段在 `Native~/Source/Engine/Services.cpp:20-21`、`:418`；Ready 在 `:490-493`，Loaded 在 `:495-502`；Stream 的 Ready／Loaded 在 `:378-385`；worker 數在 `Engine.cpp:124-129`；stream 緩衝大小在 `Native~/Source/Engine/Stream.h:32-33`。
+程式位置（commit `0021076`；第 3、4 節其他地方的行號也是這個 commit 的）：模式列舉在 `Runtime/Scripts/UNAudioTypes.cs:59` 與 `Native~/Include/unaudio.h:173`；載入時提交解碼工作在 `Native~/Source/Engine/Engine.cpp:408`；前 8192 frames 與之後每 48000 frames 一段在 `Native~/Source/Engine/Services.cpp:20-21`、`:418`；Ready 在 `:490-493`，Loaded 在 `:495-502`；Stream 的 Ready／Loaded 在 `:378-385`；worker 數在 `Engine.cpp:124-129`；stream 緩衝大小在 `Native~/Source/Engine/Stream.h:32-33`。
 
 ### 3.2 呼叫方式、參數與預設
 
@@ -85,14 +85,14 @@ UNAudioClip preview = file.LoadClip("song", new UNAudioLoadOptions { mode = UNAu
 |---|---|---|
 | `mode` | `Decode` | `Decode`、`Stream` 或 `Auto`（由引擎依大小二選一，3.5）。不指定就是 Decode；不會依 Unity 的 Load Type 選 |
 | `sampleFormat` | `Int16` | 整首解碼時存 PCM 的格式（`Float32` 記憶體加倍）；`Auto` 也用它來算解碼後的大小 |
-| `borrow` | false | 不複製來源記憶體。只對「從記憶體載入」有作用；從 bundle 或檔案路徑載入時資料由 native 自己讀，這個欄位沒有作用（`Engine.cpp:372-377`） |
+| `borrow` | false | 不複製來源記憶體。只對「從記憶體載入」有作用；從 bundle 或檔案路徑載入時資料由 native 自己讀，這個欄位沒有作用（`Engine.cpp:373-378`） |
 | `keepSourceRate` | false | false 時在解碼階段重取樣到裝置取樣率；true 時保留原取樣率，由 mixer 即時重取樣 |
 | `priority` | 0 | 數字大的先解。載入後可用 `clip.Priority` 再改 |
 
 - **預設值在哪裡決定**：`UNAudioLoadOptions.Default` 是全零的結構，也就是 Decode、Int16、複製來源、重取樣到裝置取樣率（`Runtime/Scripts/UNAudioClip.cs:15-36`）。`UNAudioAssetBundles.LoadClip` 在沒給 options 時用它（`Runtime/Scripts/UNAudioAssetBundles.cs:104-107`）；`UNAudioBundle.LoadClip` 的參數預設也是它（`Runtime/Scripts/UNAudioBundle.cs:133`、`:140`）。native 端只接受 Decode、Stream、Auto 三個值，其餘回 `InvalidArgument`。
-- **狀態**：`Loading` → `Ready`（可以播）→ `Loaded`（整首解完，或 Stream 準備好）。`clip.WhenReady`、`clip.WhenLoaded` 是對應的 Task（`UNAudioClip.cs:278`、`:281`）。Ready 之前呼叫 `Play` 會得到 `NotReady`（`Engine.cpp:557`）。
-- **Seek**：`voice.Seek(seconds)` 或 `voice.SeekFrame(frame)`（`Runtime/Scripts/UNAudioVoice.cs:181-190`）。
-- **釋放**：`clip.Dispose()` 立刻返回；還在播的 voice 會把 clip 留到播完（`UNAudioClip.cs:344`、`Engine.cpp:411-444`）；背景解碼這時停不停見 3.3。
+- **狀態**：`Loading` → `Ready`（可以播）→ `Loaded`（整首解完，或 Stream 準備好）。`clip.WhenReady`、`clip.WhenLoaded` 是對應的 Task（`UNAudioClip.cs:278`、`:281`）。Ready 之前呼叫 `Play` 會得到 `NotReady`（`Engine.cpp:559`）。
+- **Seek**：`voice.Seek(seconds)` 或 `voice.SeekFrame(frame)`（`Runtime/Scripts/UNAudioVoice.cs:182-191`）。
+- **釋放**：`clip.Dispose()` 立刻返回；還在播的 voice 會把 clip 留到播完（`UNAudioClip.cs:344`、`Engine.cpp:412-445`）；背景解碼這時停不停見 3.3。
 
 ### 3.3 能不能依需求決定要不要完整解碼
 
@@ -102,13 +102,16 @@ UNAudioClip preview = file.LoadClip("song", new UNAudioLoadOptions { mode = UNAu
 
 1. **載入之後不能換模式。** 要換就再載一次。
 2. **Decode 沒有「先不要解完」「只解到某處」的選項；但 clip 釋放之後，沒有人會聽到的部分不再解。** 一載入就開始解，clip 還沒 `Dispose()` 之前一定解到完。`Dispose()` 之後，解碼工作每一輪（一輪最多解兩小段，各 2048 frames）先看還有沒有人會聽（`Services.cpp:170-175`、`:425`）：
-   - **沒有 voice 掛著這個 clip**：這一輪就丟掉。`Dispose()` 自己會先收回已經結束的 voice（`Engine.cpp:423`），不必等下一次 `Update`。以前要等 voice 被下一次 `Update` 收回，而且要到 48000 frames 的分段邊界才丟。
+   - **沒有 voice 掛著這個 clip**：這一輪就丟掉。`Dispose()` 自己會先收回這個 clip 已經結束的 voice（`Engine.cpp:424`；它們的 handle 這時就失效，不是等下一次 `Update`；其他 clip 的 voice 不受影響）。以前要等 voice 被下一次 `Update` 收回，而且要到 48000 frames 的分段邊界才丟。
    - **有 voice 在播、而且沒有被叫停**（`Play()` 之後直接 `Dispose()`、讓它自己播完的寫法）：照舊解到完，這個 voice 拿得到整首。
-   - **掛著它的 voice 全都已經被叫停**（`Stop()`、帶淡出的 `Stop(fade)`、排程在之後的 stop、`StopAll`）：只解到這些 voice 停下來之前還讀得到的範圍，然後丟掉。以前是解到完。範圍在呼叫 `Stop` 的當下算好（`Engine.cpp:665-703`）：從 voice 當時的位置起，長度是「到排程停止點還有多久＋淡出＋mixer 看到命令之前最多還會算的量」乘上 voice 最快的播放速率（8 倍）；會繞過 loop 終點的就涵蓋整個 loop 區間。所以淡出中的 voice 讀不到沒解的資料（4.2 量到的 `starved_frames` 都是 0）。
+   - **掛著它的 voice 全都已經被叫停**（`Stop()`、帶淡出的 `Stop(fade)`、排程在之後的 stop、`StopAll`）：只解到這些 voice 停下來之前還讀得到的範圍，然後丟掉。以前是解到完。範圍在第一次呼叫 `Stop` 的當下算好（`Engine.cpp:668-715`）：從 voice 當時的位置起，長度是「到排程停止點還有多久＋淡出＋mixer 看到命令之前最多還會算的量」乘上 voice 最快的播放速率（8 倍）；會繞過 loop 終點的就涵蓋整個 loop 區間。所以淡出中的 voice 讀不到沒解的資料（4.2 量到的 `starved_frames` 都是 0）。
 
    解碼工作被丟掉時，壓縮資料一起放掉（`borrow` 借來的記憶體這時就可以放，`IsSourceReleased` 變成 true）。整份 PCM 不會：它在解碼開始時就一次配置（`Services.cpp:394-399`），clip 被 voice 留著的期間都佔著，和解到哪裡無關。所以這省的是 CPU 與解碼工作的排隊，不是記憶體（4.2）。
 
-   **一個要知道的界線**：範圍是照叫停當下的狀態算的。被叫停的 voice 之後如果又被 `Seek` 到範圍之外、或被改了 loop 區間，而 clip 已經釋放、解碼已經停了，它讀到沒解的部分就是靜音（計入 `starved_frames`）。對一個正在停的 voice 做這些事很少見；真的需要，就等 voice 結束再 `Dispose()`。這條界線是從程式推出來的，沒有測試。
+   範圍只算一次，之後解碼可能就停了，所以有三條跟著來的規則。前兩條是獨立審查找到問題之後補的（commit `ba57f1e`、`0021076`），各有測試：
+   - **已經在淡出的 voice 不能再被拉長（行為改變）。** 對它再呼叫 `Stop`／`StopAll`：新的淡出比剩下的短，就改用新的；比剩下的長，就不理會（`Native~/Source/Engine/Engine.h:327`）。以前較長的淡出會從當下的音量重新開始。這條對所有 voice 都成立，Stream 與已經解完的 clip 也是：規則要是只在「clip 還在解」時才生效，同一段程式的行為就會隨時機而變。
+   - **估不準的時候不估，整首照舊解完。** `Stop` 之前剛排了 `Seek` 或改了 loop、而 mixer 還沒套用（排在之後某個 frame 的 seek 也算）時，voice 接下來會讀哪裡還不在它的時間軸上（`Engine.cpp:696`、`:741-751`）。被叫停之後、clip 還沒釋放之前又 `Seek` 或改 loop，也是整首解完。
+   - **剩下的一個界線**：被叫停、clip 也已經釋放之後，才又被 `Seek` 到範圍之外或改了 loop 區間。這時解碼可能已經停了，讀到沒解的部分就是靜音（計入 `starved_frames`）。真的需要這樣做，就等 voice 結束再 `Dispose()`。這一條是從程式推出來的，沒有測試。
 3. **seek 會改變解碼的順序。** voice 被送到還沒解到的位置時，解碼工作先解那裡，再回頭把前面補完（3.4）。
 4. **不指定模式就是 Decode**，一首 120 秒的歌是約 23 MB。要引擎依大小替你選，用 `Auto`（3.5）；預設值沒有改，理由在 3.5。
 
@@ -116,17 +119,17 @@ UNAudioClip preview = file.LoadClip("song", new UNAudioLoadOptions { mode = UNAu
 
 - **`Auto` 模式**：見 3.5。
 - **seek 到還沒解到的位置時先解那裡**：見 3.4，量測在 4.3。
-- **可取消的解碼**：就是上面第 2 點，量測在 4.2。沒有照字面做成「`Dispose()` 就停」：`Play(); Dispose();` 是現有程式常見的寫法，那樣做會讓它播到一半變成靜音。所以判斷的是「還有沒有人會聽到」，不是「clip 釋放了沒」。公開 API 沒有變（沒有新的函式、欄位或旗標）。
+- **可取消的解碼**：就是上面第 2 點，量測在 4.2。沒有照字面做成「`Dispose()` 就停」：`Play(); Dispose();` 是現有程式常見的寫法，那樣做會讓它播到一半變成靜音。所以判斷的是「還有沒有人會聽到」，不是「clip 釋放了沒」。公開 API 沒有變（沒有新的函式、欄位或旗標）；行為改變是上面那一條。
 
 ### 3.4 整首解碼和 seek 的關係
 
-**seek 不等整首解碼。目標還沒解到時，解碼工作先解目標那裡，voice 幾乎立刻有聲音；其餘的照常從頭解。** seek 本身只是把那個 voice 的讀取位置改掉（`Engine.cpp:712-720`、`Native~/Source/Engine/Mixer.cpp:269-286`）：
+**seek 不等整首解碼。目標還沒解到時，解碼工作先解目標那裡，voice 幾乎立刻有聲音；其餘的照常從頭解。** seek 本身只是把那個 voice 的讀取位置改掉（`Engine.cpp:724-736`、`Native~/Source/Engine/Mixer.cpp:271-288`）：
 
 - **Decode、目標已經解到**：下一個 block 就從那裡讀，樣本精準，沒有額外成本。整首解完（Loaded）之後的任何 seek 都是這種。
-- **Decode、目標還沒解到**：呼叫 `Seek` 的同時也告訴解碼工作目標在哪（`Engine.cpp:719`）。解碼工作在下一輪用第二個解碼器跳到目標所在的那一小段（2048 frames 一段），之後每一輪「目標那邊解一段、從頭循序那邊解一段」，兩邊一起往前（`Services.cpp:93-121`、`:424-488`）。目標那一段解出來之前，voice 輸出靜音、位置照常前進，這段靜音計入 `starved_frames` 並發一次 `VoiceStarved`（`Mixer.cpp:658-670`）。量到的是 0 到一個裝置週期（Release 建置與兩支手機，4.3）；以前是一路靜音到循序解碼追上。
+- **Decode、目標還沒解到**：呼叫 `Seek` 的同時也告訴解碼工作目標在哪（`Engine.cpp:733`）。解碼工作在下一輪用第二個解碼器跳到目標所在的那一小段（2048 frames 一段），之後每一輪「目標那邊解一段、從頭循序那邊解一段」，兩邊一起往前（`Services.cpp:93-121`、`:424-488`）。目標那一段解出來之前，voice 輸出靜音、位置照常前進，這段靜音計入 `starved_frames` 並發一次 `VoiceStarved`（`Mixer.cpp:659-670`）。量到的是 0 到一個裝置週期（Release 建置與兩支手機，4.3）；以前是一路靜音到循序解碼追上。
 - **Stream**：stream 執行緒在壓縮資料裡 seek 再重新填滿緩衝，期間 voice 輸出靜音；Release 建置量到的是一個裝置週期（4.3）。這個沒有變。
 
-會讓解碼工作「先解某處」的有三種：`Seek`／`SeekFrame`；用 `UNAudioPlayParams.startFrame` 從中段開始播（`Engine.cpp:641`）；以及 mixer 發現某個 voice 正讀到沒解的位置（`Mixer.cpp:658-664`，例如 loop 折返到還沒解的地方）。
+會讓解碼工作「先解某處」的有三種：`Seek`／`SeekFrame`；用 `UNAudioPlayParams.startFrame` 從中段開始播（`Engine.cpp:644`）；以及 mixer 發現某個 voice 正讀到沒解的位置（`Mixer.cpp:659-665`，例如 loop 折返到還沒解的地方）。
 
 細節與界線：
 
@@ -202,7 +205,7 @@ Debug.Log(clip.Info.Mode);   // Decode 或 Stream：引擎選了哪一個
 
 ### 4.1 測了什麼
 
-> 出處：`Native~/Measurements/scripts/switch_stress.cpp`（只用公開的 C API，Null 裝置：實時節拍的輸出執行緒、輸出丟棄，256 frames @ 48 kHz，decode worker 數用預設值）。Linux x64 桌機（Ryzen 9 5950X）`logs/linux/switch_stress.txt`，Mac mini M1（macOS 26.3）`logs/macos_m1/switch_stress.txt`；commit `350af3f`；2026-11-30。**「改前」的對照**是同一支工具連上 `197783f` 的函式庫（3.3 第 2 點與 3.4 的改動之前的最後一個 commit），在同一台機器上緊接著跑的：`logs/linux/switch_stress_before.txt`、`logs/macos_m1/switch_stress_before.txt`（檔頭的 `library=` 行）。輸入是 4 個 120 秒、44.1 kHz 立體聲的 Ogg Vorbis（腳本用 ffmpeg 產生，SHA-256 在 log 檔頭）。這支工具**沒有在手機上跑**；手機上量的是 gate player 裡兩段比較小的檢查，4.2 與 4.3 各有一張手機的表。Linux 桌機量測時不是空機（load average 約 5–9，含這支工具自己的建置與執行），改前與改後是同樣的條件；整套跑過兩輪，表裡是第二輪，第一輪和編譯工作重疊，沒有採用。
+> 出處：`Native~/Measurements/scripts/switch_stress.cpp`（只用公開的 C API，Null 裝置：實時節拍的輸出執行緒、輸出丟棄，256 frames @ 48 kHz，decode worker 數用預設值）。Linux x64 桌機（Ryzen 9 5950X）`logs/linux/switch_stress.txt`，Mac mini M1（macOS 26.3）`logs/macos_m1/switch_stress.txt`；commit `0021076`；2026-11-30。**「改前」的對照**是同一支工具連上 `197783f` 的函式庫（3.3 第 2 點與 3.4 的改動之前的最後一個 commit），在同一台機器上緊接著跑的：`logs/linux/switch_stress_before.txt`、`logs/macos_m1/switch_stress_before.txt`（檔頭的 `library=` 行）。輸入是 4 個 120 秒、44.1 kHz 立體聲的 Ogg Vorbis（腳本用 ffmpeg 產生，SHA-256 在 log 檔頭）。這支工具**沒有在手機上跑**；手機上量的是 gate player 裡兩段比較小的檢查，4.2 與 4.3 各有一張手機的表。量測時兩台機器上沒有別的建置在跑（Linux 桌機的 load average 是 2–5，含這支工具自己）。審查之後的修正進來以前，同一對量測用 `350af3f` 的函式庫跑過兩輪，數字和這裡相近，那兩輪的 log 在 git 歷史裡（commit `3531b63`），這裡不引用。
 >
 > 這個工具用 `una_clip_load_memory` 載入已經讀進記憶體的獨立 .ogg 檔，**不經過 bundle**。從 bundle 載入多一步讀取，Vorbis 與 MP3 還多一步重排（重排時 bank 與新串流短暫並存，見 6.5），所以這裡的時間與記憶體峰值不含那一段；切換與釋放的邏輯是同一份。
 
@@ -221,114 +224,115 @@ Debug.Log(clip.Info.Mode);   // Decode 或 Stream：引擎選了哪一個
 
 ### 4.2 結果
 
-兩台機器、三種建置合計 240 個情境（192 個切換、48 個 4.3 的送法），240 個通過；同一支工具連改前的函式庫再跑一遍，也是 240 個通過。sanitizer 都沒有報告。192 個切換情境的 `starved_frames` 全部是 0，改前改後都是。其中真正有可能不是 0 的是「淡出」的 48 個情境（Decode 模式下，其他三種情境的 voice 活不過 Ready 時已經解好的 8192 frames，約 171 ms，不可能缺資料）；改後這 48 個裡，Decode 的 24 個正是「clip 已經釋放、解碼只解到淡出讀得到的地方就停」的情況，包含解碼很慢的 TSan 建置。全部釋放後引擎回到空的時間最長 42.7 ms（改前 70.4 ms，都是 TSan 建置）。「連續載入」在間隔 0 ms 時，24 個裡有 17 到 23 個是還沒 Ready 就被釋放的，也都正常收掉。
+兩台機器、三種建置合計 240 個情境（192 個切換、48 個 4.3 的送法），240 個通過；同一支工具連改前的函式庫再跑一遍，也是 240 個通過。sanitizer 都沒有報告。192 個切換情境的 `starved_frames` 全部是 0，改前改後都是。其中真正有可能不是 0 的是「淡出」的 48 個情境（Decode 模式下，其他三種情境的 voice 活不過 Ready 時已經解好的 8192 frames，約 171 ms，不可能缺資料）；改後這 48 個裡，Decode 的 24 個正是「clip 已經釋放、解碼只解到淡出讀得到的地方就停」的情況，包含解碼很慢的 TSan 建置。全部釋放後引擎回到空的時間最長 39.9 ms（TSan 建置；改前 80.6 ms，TSan 建置）。「連續載入」在間隔 0 ms 時，24 個裡有 22 到 23 個是還沒 Ready 就被釋放的，也都正常收掉。
 
 Release 建置、改後的數字（時間從「載入新目標的呼叫」算起；第一個 frame 進混音的時間受 5.3 ms 的裝置週期量化；「最多」「最高」是工具每 0.2 ms 輪詢一次看到的最大值，更短的峰值看不到，所以是下限）：
 
 | 平台 | 模式 | 情境 | 新目標第一個 frame 進混音（四種間隔的中位數範圍） | 單次最大 | 同時存活的 clip 最多 | 同時在解的工作最多 | clip 記憶體最高 |
 |---|---|---|---|---|---|---|---|
-| Linux x64 | Decode | 舊的停掉並釋放 | 2.0–6.5 ms | 7.5 ms | 2 | 2 | 47.6 MB |
-| Linux x64 | Decode | 舊的淡出 0.25 秒、clip 立刻釋放 | 2.0–6.5 ms | 7.0 ms | 16 | 2 | 370.2 MB |
+| Linux x64 | Decode | 舊的停掉並釋放 | 1.9–6.5 ms | 6.8 ms | 2 | 1 | 47.6 MB |
+| Linux x64 | Decode | 舊的淡出 0.25 秒、clip 立刻釋放 | 1.9–6.5 ms | 6.8 ms | 16 | 1 | 370.2 MB |
 | Linux x64 | Decode | 舊的停掉但不釋放 | 5.1–7.0 ms | 10.3 ms | 8 | 8 | 196.4 MB |
-| Linux x64 | Decode | 連續載入 24 個、只播最後一個 | 1.6–3.0 ms | 3.0 ms | 3 | 3 | 27.6 MB |
-| Linux x64 | Stream | 舊的停掉並釋放 | 5.0–7.0 ms | 9.3 ms | 2 | 1 | 3.0 MB |
-| Linux x64 | Stream | 舊的淡出 0.25 秒、clip 立刻釋放 | 5.7–7.6 ms | 19.4 ms | 16 | 1 | 24.3 MB |
-| Linux x64 | Stream | 舊的停掉但不釋放 | 2.1–6.5 ms | 7.0 ms | 8 | 1 | 12.1 MB |
-| Linux x64 | Stream | 連續載入 24 個、只播最後一個 | 1.9–6.6 ms | 6.6 ms | 3 | 3 | 4.6 MB |
+| Linux x64 | Decode | 連續載入 24 個、只播最後一個 | 2.7–3.6 ms | 3.6 ms | 2 | 2 | 24.6 MB |
+| Linux x64 | Stream | 舊的停掉並釋放 | 5.1–7.2 ms | 7.5 ms | 2 | 1 | 3.0 MB |
+| Linux x64 | Stream | 舊的淡出 0.25 秒、clip 立刻釋放 | 1.9–6.5 ms | 7.3 ms | 16 | 1 | 24.3 MB |
+| Linux x64 | Stream | 舊的停掉但不釋放 | 2.0–6.5 ms | 7.0 ms | 8 | 1 | 12.1 MB |
+| Linux x64 | Stream | 連續載入 24 個、只播最後一個 | 2.2–3.6 ms | 3.6 ms | 2 | 2 | 3.0 MB |
 | macOS arm64（M1） | Decode | 舊的停掉並釋放 | 4.9–6.5 ms | 8.0 ms | 2 | 2 | 47.6 MB |
-| macOS arm64（M1） | Decode | 舊的淡出 0.25 秒、clip 立刻釋放 | 4.9–5.9 ms | 7.7 ms | 16 | 2 | 370.2 MB |
-| macOS arm64（M1） | Decode | 舊的停掉但不釋放 | 4.3–5.9 ms | 7.4 ms | 8 | 8 | 196.4 MB |
-| macOS arm64（M1） | Decode | 連續載入 24 個、只播最後一個 | 1.3–5.8 ms | 5.8 ms | 2 | 2 | 26.1 MB |
-| macOS arm64（M1） | Stream | 舊的停掉並釋放 | 5.1–7.9 ms | 12.9 ms | 3 | 1 | 4.5 MB |
-| macOS arm64（M1） | Stream | 舊的淡出 0.25 秒、clip 立刻釋放 | 5.1–7.3 ms | 12.8 ms | 16 | 1 | 24.3 MB |
-| macOS arm64（M1） | Stream | 舊的停掉但不釋放 | 5.4–8.8 ms | 12.8 ms | 8 | 1 | 12.1 MB |
-| macOS arm64（M1） | Stream | 連續載入 24 個、只播最後一個 | 5.7–12.4 ms | 12.4 ms | 6 | 6 | 9.1 MB |
+| macOS arm64（M1） | Decode | 舊的淡出 0.25 秒、clip 立刻釋放 | 4.9–5.5 ms | 8.0 ms | 16 | 2 | 370.2 MB |
+| macOS arm64（M1） | Decode | 舊的停掉但不釋放 | 5.2–6.3 ms | 9.9 ms | 8 | 8 | 196.4 MB |
+| macOS arm64（M1） | Decode | 連續載入 24 個、只播最後一個 | 2.2–4.3 ms | 4.3 ms | 2 | 2 | 26.1 MB |
+| macOS arm64（M1） | Stream | 舊的停掉並釋放 | 5.4–9.4 ms | 16.5 ms | 3 | 1 | 4.6 MB |
+| macOS arm64（M1） | Stream | 舊的淡出 0.25 秒、clip 立刻釋放 | 5.5–7.2 ms | 13.3 ms | 16 | 1 | 24.3 MB |
+| macOS arm64（M1） | Stream | 舊的停掉但不釋放 | 5.6–8.0 ms | 12.8 ms | 8 | 1 | 12.1 MB |
+| macOS arm64（M1） | Stream | 連續載入 24 個、只播最後一個 | 4.8–8.4 ms | 8.4 ms | 6 | 6 | 9.1 MB |
 
 Decode 模式改前與改後（同一輪、同一台機器；CPU 時間是整個行程的）：
 
 | 平台 | 情境（Decode） | 版本 | CPU 時間：間隔 0 / 5 / 30 / 100 ms | 同時在解的工作最多 | 同時存活的 clip 最多 | clip 記憶體最高 | 新目標第一個 frame（中位數範圍／單次最大） |
 |---|---|---|---|---|---|---|---|
-| Linux x64 | 舊的停掉並釋放 | 改前 | 261 / 329 / 853 / 2675 ms | 3 | 3 | 73.7 MB | 2.0–6.5 ／ 8.9 ms |
-| Linux x64 | 舊的停掉並釋放 | 改後 | 135 / 263 / 795 / 2631 ms | 2 | 2 | 47.6 MB | 2.0–6.5 ／ 7.5 ms |
-| Linux x64 | 舊的淡出 0.25 秒、clip 立刻釋放 | 改前 | 467 / 440 / 1165 / 2867 ms | 16 | 16 | 392.9 MB | 6.5–13.2 ／ 31.7 ms |
-| Linux x64 | 舊的淡出 0.25 秒、clip 立刻釋放 | 改後 | 90 / 176 / 539 / 1762 ms | 2 | 16 | 370.2 MB | 2.0–6.5 ／ 7.0 ms |
-| Linux x64 | 舊的停掉但不釋放 | 改前 | 98 / 195 / 562 / 1370 ms | 8 | 8 | 196.4 MB | 5.0–7.1 ／ 11.4 ms |
-| Linux x64 | 舊的停掉但不釋放 | 改後 | 97 / 162 / 543 / 1327 ms | 8 | 8 | 196.4 MB | 5.1–7.0 ／ 10.3 ms |
-| Linux x64 | 連續載入 24 個、只播最後一個 | 改前 | 80 / 203 / 787 / 2459 ms | 5 | 5 | 53.7 MB | 3.7–6.5 ／ 6.5 ms |
-| Linux x64 | 連續載入 24 個、只播最後一個 | 改後 | 70 / 178 / 772 / 2440 ms | 3 | 3 | 27.6 MB | 1.6–3.0 ／ 3.0 ms |
-| macOS arm64（M1） | 舊的停掉並釋放 | 改前 | 286 / 372 / 1045 / 2640 ms | 3 | 3 | 73.7 MB | 4.8–7.1 ／ 11.1 ms |
-| macOS arm64（M1） | 舊的停掉並釋放 | 改後 | 142 / 261 / 869 / 2587 ms | 2 | 2 | 47.6 MB | 4.9–6.5 ／ 8.0 ms |
-| macOS arm64（M1） | 舊的淡出 0.25 秒、clip 立刻釋放 | 改前 | 247 / 420 / 1146 / 2326 ms | 16 | 16 | 392.9 MB | 4.0–7.1 ／ 11.0 ms |
-| macOS arm64（M1） | 舊的淡出 0.25 秒、clip 立刻釋放 | 改後 | 88 / 173 / 583 / 1727 ms | 2 | 16 | 370.2 MB | 4.9–5.9 ／ 7.7 ms |
-| macOS arm64（M1） | 舊的停掉但不釋放 | 改前 | 84 / 169 / 552 / 1138 ms | 8 | 8 | 196.4 MB | 3.9–5.4 ／ 9.5 ms |
-| macOS arm64（M1） | 舊的停掉但不釋放 | 改後 | 83 / 161 / 529 / 1142 ms | 8 | 8 | 196.4 MB | 4.3–5.9 ／ 7.4 ms |
-| macOS arm64（M1） | 連續載入 24 個、只播最後一個 | 改前 | 79 / 185 / 777 / 2427 ms | 4 | 4 | 52.1 MB | 3.7–5.5 ／ 5.5 ms |
-| macOS arm64（M1） | 連續載入 24 個、只播最後一個 | 改後 | 64 / 178 / 767 / 2395 ms | 2 | 2 | 26.1 MB | 1.3–5.8 ／ 5.8 ms |
+| Linux x64 | 舊的停掉並釋放 | 改前 | 267 / 314 / 865 / 2680 ms | 3 | 3 | 73.7 MB | 1.9–6.5 ／ 6.8 ms |
+| Linux x64 | 舊的停掉並釋放 | 改後 | 136 / 265 / 799 / 2635 ms | 1 | 2 | 47.6 MB | 1.9–6.5 ／ 6.8 ms |
+| Linux x64 | 舊的淡出 0.25 秒、clip 立刻釋放 | 改前 | 308 / 415 / 1157 / 2567 ms | 16 | 16 | 392.9 MB | 5.8–10.2 ／ 15.7 ms |
+| Linux x64 | 舊的淡出 0.25 秒、clip 立刻釋放 | 改後 | 89 / 177 / 535 / 1766 ms | 1 | 16 | 370.2 MB | 1.9–6.5 ／ 6.8 ms |
+| Linux x64 | 舊的停掉但不釋放 | 改前 | 88 / 170 / 537 / 1247 ms | 8 | 8 | 196.4 MB | 5.0–6.5 ／ 7.3 ms |
+| Linux x64 | 舊的停掉但不釋放 | 改後 | 95 / 164 / 546 / 1274 ms | 8 | 8 | 196.4 MB | 5.1–7.0 ／ 10.3 ms |
+| Linux x64 | 連續載入 24 個、只播最後一個 | 改前 | 79 / 210 / 801 / 2467 ms | 5 | 5 | 53.7 MB | 6.0–6.4 ／ 6.4 ms |
+| Linux x64 | 連續載入 24 個、只播最後一個 | 改後 | 69 / 180 / 775 / 2436 ms | 2 | 2 | 24.6 MB | 2.7–3.6 ／ 3.6 ms |
+| macOS arm64（M1） | 舊的停掉並釋放 | 改前 | 280 / 325 / 938 / 2638 ms | 3 | 3 | 73.7 MB | 3.9–5.6 ／ 9.9 ms |
+| macOS arm64（M1） | 舊的停掉並釋放 | 改後 | 144 / 259 / 864 / 2599 ms | 2 | 2 | 47.6 MB | 4.9–6.5 ／ 8.0 ms |
+| macOS arm64（M1） | 舊的淡出 0.25 秒、clip 立刻釋放 | 改前 | 268 / 421 / 1130 / 2324 ms | 16 | 16 | 392.9 MB | 5.0–8.3 ／ 11.8 ms |
+| macOS arm64（M1） | 舊的淡出 0.25 秒、clip 立刻釋放 | 改後 | 88 / 173 / 576 / 1719 ms | 2 | 16 | 370.2 MB | 4.9–5.5 ／ 8.0 ms |
+| macOS arm64（M1） | 舊的停掉但不釋放 | 改前 | 86 / 167 / 543 / 1145 ms | 8 | 8 | 196.4 MB | 3.8–7.1 ／ 7.4 ms |
+| macOS arm64（M1） | 舊的停掉但不釋放 | 改後 | 94 / 161 / 540 / 1134 ms | 8 | 8 | 196.4 MB | 5.2–6.3 ／ 9.9 ms |
+| macOS arm64（M1） | 連續載入 24 個、只播最後一個 | 改前 | 75 / 188 / 778 / 2415 ms | 4 | 4 | 52.1 MB | 1.6–4.0 ／ 4.0 ms |
+| macOS arm64（M1） | 連續載入 24 個、只播最後一個 | 改後 | 65 / 176 / 759 / 2403 ms | 2 | 2 | 26.1 MB | 2.2–4.3 ／ 4.3 ms |
 
-手機上量的是其中一種情況：一 Ready 就播，馬上用 250 ms 的淡出停掉並釋放 clip，看解碼什麼時候結束、淡出有沒有缺資料（gate player 的 `device way=release_in_fade`；各一次執行、每種素材 3 次；`logs/pixel7a/gate_seek_ahead.txt`、`logs/iphone11/gate_seek_ahead.txt`，改前是同名加 `_before` 的檔，player 相同、函式庫換成 `197783f` 的）：
+手機上量的是其中一種情況：一 Ready 就播，馬上用 250 ms 的淡出停掉並釋放 clip，看解碼什麼時候結束、淡出有沒有缺資料（gate player 的 `device way=release_in_fade`；各一次執行、每種素材 3 次；`logs/pixel7a/gate_seek_ahead.txt`、`logs/iphone11/gate_seek_ahead.txt`，改前是同名加 `_before` 的檔，player 的程式相同、函式庫換成 `197783f` 的）：
 
 | 裝置 | 素材 | 解碼在 `Stop` 後多久結束：改前（3 次） | 改後（3 次） | clip 釋放（從 `Stop` 算）：改前 | 改後 | 淡出中缺資料的 frame |
 |---|---|---|---|---|---|---|
-| iPhone 11 | 120 秒 Vorbis | 239.4–240.8 ms | 3.3–4.7 ms | 250.7–250.8 ms | 250.6–250.7 ms | 0 |
-| iPhone 11 | 120 秒 MP3 | 168.8–170.1 ms | 1.6–2.2 ms | 250.8–250.9 ms | 250.6–250.7 ms | 0 |
-| Pixel 7a | 120 秒 Vorbis | 253.2–259.7 ms | 6.4–22.2 ms | 255.9–259.7 ms | 252.1–252.5 ms | 0 |
-| Pixel 7a | 120 秒 MP3 | 224.6–261.8 ms | 11.7–23.9 ms | 254.5–261.8 ms | 252.4–252.5 ms | 0 |
+| iPhone 11 | 120 秒 Vorbis | 239.4–240.8 ms | 3.0–4.8 ms | 250.7–250.8 ms | 250.6–250.8 ms | 0 |
+| iPhone 11 | 120 秒 MP3 | 168.8–170.1 ms | 2.3–2.7 ms | 250.8–250.9 ms | 250.6–250.7 ms | 0 |
+| Pixel 7a | 120 秒 Vorbis | 253.2–259.7 ms | 5.3–20.4 ms | 255.9–259.7 ms | 252.3–252.5 ms | 0 |
+| Pixel 7a | 120 秒 MP3 | 224.6–261.8 ms | 13.9–18.5 ms | 254.5–261.8 ms | 252.5–253.1 ms | 0 |
 
 怎麼讀：
 
-- **釋放之後不再解沒有人會聽的部分，省的是 CPU 與排隊。** 「淡出」那一列同時在解的工作從 16 個變成最多 2 個，整個行程的 CPU 時間在 Linux 上是 467 / 440 / 1165 / 2867 ms 變成 90 / 176 / 539 / 1762 ms，M1 上是 247 / 420 / 1146 / 2326 ms 變成 88 / 173 / 583 / 1727 ms。兩次切換隔得越久，舊 clip 在被釋放之前已經解得越多，省的就越少：間隔 100 ms 時整首（約 160 ms）已經解了大半。「停掉並釋放」在間隔 0 ms 時少了一半（Linux 261 → 135 ms，M1 286 → 142 ms）。「停掉但不釋放」沒有變：沒有 `Dispose()` 就照舊解到完。
-- **手機上**：改前，解碼在 `Stop` 之後一路跑到整首解完（iPhone 11：169–241 ms），或跑到 voice 淡出結束、clip 被收掉為止（Pixel 7a：225–262 ms，那支手機上整首要解三百毫秒上下，比淡出長）；改後在 `Stop` 之後 1.6–4.7 ms（iPhone 11）、6.4–23.9 ms（Pixel 7a）就結束。clip 仍然是淡出結束時才釋放（約 250 ms），淡出中沒有缺資料，24 次都是 0。
-- **新目標多久有聲音**：各情境的中位數在 1.3–12.4 ms，單次最大 19.4 ms（裝置週期是 5.3 ms）。這是桌機與 M1；手機的單次載入時間見 5.3，手機上的連續切換沒有量。同優先權的解碼工作輪流各解一段（48000 frames），新 clip 最多等排在前面的每個工作各解一段，不必等它們整首解完（`Services.cpp:217-254`）。改前，還在解的舊 clip 越多這段等待越長：Linux 上「淡出」的 Decode 那一列，改前的中位數到 13.2 ms、單次最大 31.7 ms；改後被釋放的舊 clip 不再排隊，同一列是 2.0–6.5 ms、最大 7.0 ms（M1 上改前改後都在 4–7 ms，看不出這個差別）。要讓新目標插到前面，載入時給它較大的 `priority`。
+- **釋放之後不再解沒有人會聽的部分，省的是 CPU 與排隊。** 「淡出」那一列同時在解的工作從 16 個變成最多 2 個，整個行程的 CPU 時間在 Linux 上是 308 / 415 / 1157 / 2567 ms 變成 89 / 177 / 535 / 1766 ms，M1 上是 268 / 421 / 1130 / 2324 ms 變成 88 / 173 / 576 / 1719 ms（間隔 30 ms 以內少了 49–71%，間隔 100 ms 少了 26–31%）。兩次切換隔得越久，舊 clip 在被釋放之前已經解得越多，省的就越少：間隔 100 ms 時整首（約 150 ms）已經解了大半。「停掉並釋放」在間隔 0 ms 時是 Linux 267 → 136 ms、M1 280 → 144 ms。「停掉但不釋放」沒有變：沒有 `Dispose()` 就照舊解到完。
+- **手機上**：改前，解碼在 `Stop` 之後一路跑到整首解完，或跑到 voice 淡出結束、clip 被收掉為止（iPhone 11：169–241 ms；Pixel 7a：225–262 ms，那支手機上整首要解三百毫秒上下，比淡出長）；改後在 `Stop` 之後 2.3–4.8 ms（iPhone 11）、5.3–20.4 ms（Pixel 7a）就結束。clip 仍然是淡出結束時才釋放（約 250 ms），淡出中沒有缺資料，24 次都是 0。
+- **新目標多久有聲音**：各情境的中位數在 1.9–9.4 ms，單次最大 16.5 ms（裝置週期是 5.3 ms）。這是桌機與 M1；手機的單次載入時間見 5.3，手機上的連續切換沒有量。同優先權的解碼工作輪流各解一段（48000 frames），新 clip 最多等排在前面的每個工作各解一段，不必等它們整首解完（`Services.cpp:217-254`）。改前，還在解的舊 clip 越多這段等待越長：「淡出」的 Decode 那一列，改前的中位數是 Linux 5.8–10.2 ms（單次最大 15.7 ms）、M1 5.0–8.3 ms（11.8 ms）；改後被釋放的舊 clip 不再排隊，是 Linux 1.9–6.5 ms（6.8 ms）、M1 4.9–5.5 ms（8.0 ms）。要讓新目標插到前面，載入時給它較大的 `priority`。
 - **Decode 模式照樣會疊記憶體。** 整份 PCM 在解碼開始時就配置，而淡出中的 voice 留著舊 clip，所以快速切換 16 次時有 16 首歌的整份 PCM 同時存在（表裡的 370.2 MB），和舊 clip 解到哪裡無關；忘了釋放也是同樣的結果。改前是 392.9 MB，差的是每首 1.5 MB 的壓縮資料：解碼一停就放掉了。這不是洩漏（釋放後都回到 0），但在手機上足以被系統砍掉。**會快速切換的目標請用 Stream**（同一情境是 24.3 MB），或先停掉舊的、不要淡出。
-- **「舊的停掉並釋放」在 Decode 模式同時存在的 clip 從 3 個變成 2 個**（73.7 → 47.6 MB）：`Dispose()` 自己收回已經停掉的 voice，解碼工作在下一輪就丟掉，不必等下一次 `Update` 與分段邊界。
+- **「舊的停掉並釋放」在 Decode 模式同時存在的 clip 從 3 個變成 2 個**（73.7 → 47.6 MB）：`Dispose()` 自己收回這個 clip 已經停掉的 voice，解碼工作在下一輪就丟掉，不必等下一次 `Update` 與分段邊界。
 
 ### 4.3 剛開始播就把 voice 送到還沒解到的位置
 
 一 Ready 就播，這時只解了開頭零點幾秒到幾秒；接著用四種方式把 voice 送到後面（3.4 描述的行為）：`Seek` 到結尾前 2 秒；`Seek` 到中間；不 seek，直接用 `startFrame` 從中間開始播；每 25 ms `Seek` 一次、連續 6 個位置（50、20、80、35、65、90 %，拖動進度條的樣子）。「靜音」是 voice 讀到沒解的資料的總長度（引擎的 `starved_frames` 換算成時間）。
 
-Decode 模式，桌機與 M1（「呼叫時已解到」是改前與改後兩次執行各自的值；「沒有」是量測結束時還沒解完，TSan 建置解一首要六秒以上）：
+Decode 模式，桌機與 M1（「呼叫時已解到」是改前與改後兩次執行各自的值；「沒有」是量測結束時還沒解完，TSan 建置解一首要六秒上下）：
 
 | 平台 | 建置 | 情境 | 呼叫時已解到 | 靜音：改前 | 靜音：改後 | 整首解完：改前 | 整首解完：改後 |
 |---|---|---|---|---|---|---|---|
-| Linux x64 | Release | seek 到結尾前 2 秒 | 2.3 ／ 1.6 秒 | 154.7 ms | 0.0 ms | 160.8 ms | 160.7 ms |
-| Linux x64 | Release | seek 到中間（60 秒） | 3.0 ／ 2.7 秒 | 74.7 ms | 0.0 ms | 159.0 ms | 168.4 ms |
-| Linux x64 | Release | 從中間開始播（`startFrame`） | 0.2 ／ 0.3 秒 | 85.3 ms | 0.0 ms | 166.1 ms | 164.8 ms |
-| Linux x64 | Release | 連續 seek 到 6 個位置（每 20 ms 一次） | 2.4 ／ 2.7 秒 | 80.0 ms | 0.0 ms | 160.8 ms | 191.6 ms |
-| Linux x64 | TSan | seek 到結尾前 2 秒 | 0.2 ／ 0.2 秒 | 2000.0 ms | 5.3 ms | 沒有 | 沒有 |
-| Linux x64 | TSan | seek 到中間（60 秒） | 0.2 ／ 0.2 秒 | 3354.7 ms | 5.3 ms | 沒有 | 6367.5 ms |
-| Linux x64 | TSan | 從中間開始播（`startFrame`） | 0.2 ／ 0.2 秒 | 3429.3 ms | 10.7 ms | 沒有 | 6429.2 ms |
-| Linux x64 | TSan | 連續 seek 到 6 個位置（每 20 ms 一次） | 0.3 ／ 0.2 秒 | 7696.0 ms | 53.3 ms | 7956.6 ms | 6369.7 ms |
-| macOS arm64（M1） | Release | seek 到結尾前 2 秒 | 2.1 ／ 3.4 秒 | 133.3 ms | 0.0 ms | 139.1 ms | 138.3 ms |
-| macOS arm64（M1） | Release | seek 到中間（60 秒） | 0.3 ／ 0.3 秒 | 117.3 ms | 5.3 ms | 192.4 ms | 192.7 ms |
-| macOS arm64（M1） | Release | 從中間開始播（`startFrame`） | 0.2 ／ 0.2 秒 | 122.7 ms | 5.3 ms | 192.2 ms | 196.2 ms |
-| macOS arm64（M1） | Release | 連續 seek 到 6 個位置（每 20 ms 一次） | 0.3 ／ 0.3 秒 | 176.0 ms | 0.0 ms | 193.4 ms | 208.6 ms |
-| macOS arm64（M1） | TSan | seek 到結尾前 2 秒 | 0.2 ／ 0.2 秒 | 2000.0 ms | 5.3 ms | 沒有 | 沒有 |
-| macOS arm64（M1） | TSan | seek 到中間（60 秒） | 0.2 ／ 0.2 秒 | 3125.3 ms | 10.7 ms | 沒有 | 5998.6 ms |
-| macOS arm64（M1） | TSan | 從中間開始播（`startFrame`） | 0.2 ／ 0.2 秒 | 3152.0 ms | 21.3 ms | 沒有 | 6014.3 ms |
-| macOS arm64（M1） | TSan | 連續 seek 到 6 個位置（每 20 ms 一次） | 0.2 ／ 0.2 秒 | 5648.0 ms | 58.7 ms | 5971.4 ms | 6021.4 ms |
+| Linux x64 | Release | seek 到結尾前 2 秒 | 2.7 ／ 3.5 秒 | 144.0 ms | 0.0 ms | 149.0 ms | 152.7 ms |
+| Linux x64 | Release | seek 到中間（60 秒） | 3.3 ／ 3.4 秒 | 69.3 ms | 0.0 ms | 151.5 ms | 151.3 ms |
+| Linux x64 | Release | 從中間開始播（`startFrame`） | 0.2 ／ 0.2 秒 | 74.7 ms | 0.0 ms | 154.3 ms | 160.9 ms |
+| Linux x64 | Release | 連續 seek 到 6 個位置（每 20 ms 一次） | 3.3 ／ 2.4 秒 | 74.7 ms | 0.0 ms | 157.3 ms | 193.2 ms |
+| Linux x64 | TSan | seek 到結尾前 2 秒 | 0.2 ／ 0.3 秒 | 2000.0 ms | 5.3 ms | 沒有 | 沒有 |
+| Linux x64 | TSan | seek 到中間（60 秒） | 0.3 ／ 0.2 秒 | 3306.7 ms | 5.3 ms | 沒有 | 6130.0 ms |
+| Linux x64 | TSan | 從中間開始播（`startFrame`） | 0.2 ／ 0.2 秒 | 3248.0 ms | 10.7 ms | 沒有 | 6165.6 ms |
+| Linux x64 | TSan | 連續 seek 到 6 個位置（每 20 ms 一次） | 0.2 ／ 0.2 秒 | 5893.3 ms | 48.0 ms | 6224.5 ms | 6197.7 ms |
+| macOS arm64（M1） | Release | seek 到結尾前 2 秒 | 4.7 ／ 4.7 秒 | 133.3 ms | 0.0 ms | 135.9 ms | 138.9 ms |
+| macOS arm64（M1） | Release | seek 到中間（60 秒） | 1.2 ／ 0.6 秒 | 106.7 ms | 5.3 ms | 180.9 ms | 189.5 ms |
+| macOS arm64（M1） | Release | 從中間開始播（`startFrame`） | 0.2 ／ 0.2 秒 | 117.3 ms | 5.3 ms | 192.7 ms | 195.3 ms |
+| macOS arm64（M1） | Release | 連續 seek 到 6 個位置（每 20 ms 一次） | 0.8 ／ 0.7 秒 | 165.3 ms | 0.0 ms | 185.9 ms | 204.6 ms |
+| macOS arm64（M1） | TSan | seek 到結尾前 2 秒 | 0.2 ／ 0.3 秒 | 2000.0 ms | 10.7 ms | 沒有 | 沒有 |
+| macOS arm64（M1） | TSan | seek 到中間（60 秒） | 0.2 ／ 0.2 秒 | 3146.7 ms | 10.7 ms | 沒有 | 6004.0 ms |
+| macOS arm64（M1） | TSan | 從中間開始播（`startFrame`） | 0.2 ／ 0.2 秒 | 3146.7 ms | 26.7 ms | 沒有 | 6000.8 ms |
+| macOS arm64（M1） | TSan | 連續 seek 到 6 個位置（每 20 ms 一次） | 0.2 ／ 0.2 秒 | 5653.3 ms | 64.0 ms | 5976.4 ms | 6023.1 ms |
 
 兩支手機（gate player 的 `device way=seek_ahead`：經真實的輸出裝置，iPhone 11 是 CoreAudio 128 frames、Pixel 7a 是 AAudio 96 frames，都是 48 kHz；只做兩種 `Seek`；各一次執行、每格 3 次；log 同 4.2 的手機表）：
 
 | 裝置 | 素材 | seek 到 | 靜音：改前（3 次） | 靜音：改後（3 次） | 整首解完：改前 | 整首解完：改後 |
 |---|---|---|---|---|---|---|
-| iPhone 11 | 120 秒 Vorbis | 結尾前 2 秒 | 229 ms | 0 ms | 234–235 ms | 233–241 ms |
-| iPhone 11 | 120 秒 Vorbis | 中間（60 秒） | 112–115 ms | 0 ms | 234–235 ms | 236–237 ms |
-| iPhone 11 | 120 秒 MP3 | 結尾前 2 秒 | 160–163 ms | 0 ms | 164–168 ms | 166–167 ms |
-| iPhone 11 | 120 秒 MP3 | 中間（60 秒） | 80 ms | 0 ms | 166–168 ms | 166–168 ms |
-| iPhone 11 | 120 秒 PCM | 結尾前 2 秒 | 83–85 ms | 0 ms | 87–89 ms | 85–87 ms |
-| iPhone 11 | 120 秒 PCM | 中間（60 秒） | 40 ms | 0 ms | 86–88 ms | 87–89 ms |
-| Pixel 7a | 120 秒 Vorbis | 結尾前 2 秒 | 292–352 ms | 0–2 ms | 298–359 ms | 309–396 ms |
-| Pixel 7a | 120 秒 Vorbis | 中間（60 秒） | 198–216 ms | 0–2 ms | 357–419 ms | 288–345 ms |
-| Pixel 7a | 120 秒 MP3 | 結尾前 2 秒 | 264–308 ms | 0–4 ms | 269–314 ms | 216–324 ms |
-| Pixel 7a | 120 秒 MP3 | 中間（60 秒） | 156–186 ms | 2 ms | 277–301 ms | 251–371 ms |
-| Pixel 7a | 120 秒 PCM | 結尾前 2 秒 | 140 ms | 0 ms | 144 ms | 141–146 ms |
-| Pixel 7a | 120 秒 PCM | 中間（60 秒） | 70–114 ms | 0 ms | 132–210 ms | 119–147 ms |
+| iPhone 11 | 120 秒 Vorbis | 結尾前 2 秒 | 229 ms | 0 ms | 234–235 ms | 233–237 ms |
+| iPhone 11 | 120 秒 Vorbis | 中間（60 秒） | 112–115 ms | 0 ms | 234–235 ms | 235–238 ms |
+| iPhone 11 | 120 秒 MP3 | 結尾前 2 秒 | 160–163 ms | 0 ms | 164–168 ms | 164–166 ms |
+| iPhone 11 | 120 秒 MP3 | 中間（60 秒） | 80 ms | 0 ms | 166–168 ms | 165–168 ms |
+| iPhone 11 | 120 秒 PCM | 結尾前 2 秒 | 83–85 ms | 0 ms | 87–89 ms | 87–88 ms |
+| iPhone 11 | 120 秒 PCM | 中間（60 秒） | 40 ms | 0 ms | 86–88 ms | 86–88 ms |
+| Pixel 7a | 120 秒 Vorbis | 結尾前 2 秒 | 292–352 ms | 0–4 ms | 298–359 ms | 310–355 ms |
+| Pixel 7a | 120 秒 Vorbis | 中間（60 秒） | 198–216 ms | 0–4 ms | 357–419 ms | 290–383 ms |
+| Pixel 7a | 120 秒 MP3 | 結尾前 2 秒 | 264–308 ms | 0–2 ms | 269–314 ms | 225–295 ms |
+| Pixel 7a | 120 秒 MP3 | 中間（60 秒） | 156–186 ms | 0 ms | 277–301 ms | 210–245 ms |
+| Pixel 7a | 120 秒 PCM | 結尾前 2 秒 | 140 ms | 0 ms | 144 ms | 118–138 ms |
+| Pixel 7a | 120 秒 PCM | 中間（60 秒） | 70–114 ms | 0 ms | 132–210 ms | 120–152 ms |
 
-- **Release 建置**：改前的靜音就是循序解碼追到目標所需的時間，74.7–176.0 ms；改後 Linux 四種都是 0，M1 是 0 或一個裝置週期（5.3 ms）。一個週期的那幾次，是 mixer 在解碼工作把目標那一小段解出來之前先算了一個 block。
-- **手機**：iPhone 11 改前 40–229 ms，改後 18 次都是 0。Pixel 7a 改前 70–352 ms，改後 18 次裡 10 次是 0、8 次是 2 或 4 ms（它的裝置週期是 2 ms）。兩支手機改後都沒有 xrun。這是每格 3 次、同一天的一次執行，不是分布。
-- **解碼慢的時候**（拿 TSan 建置當例子，它解一首要六秒以上）：改前 seek 到結尾前 2 秒，2 秒全部是靜音，voice 沒有發出任何聲音就結束了；改後靜音 5.3 ms，最後 2 秒有播出來。seek 到中間，改前靜音 3.1–3.4 秒，改後 5.3–10.7 ms。連續 seek 6 處，改後是 53.3–58.7 ms（每到一個新位置都要等解碼工作換過去），改前是 5.6–7.7 秒。
-- **整首解完的時間**：前三種送法改前改後的差距在 10 ms 以內，有快有慢（Linux 159.0–166.1 → 160.7–168.4 ms，M1 139.1–192.4 → 138.3–196.2 ms）。連續 seek 6 處慢了 15–31 ms：每換一個位置第二個解碼器要重新 seek，循序解碼走到每一段先解過的區域也要接一次。手機上 iPhone 11 改前改後相同（幾毫秒內）；Pixel 7a 每次載入之間的差距本來就大（第 8 節），看不出差別。
-- **Stream 沒有變**：`Seek` 之後的靜音在 Release 與 ASan 建置是一個裝置週期（5.3 ms），TSan 建置是一到三個（5.3–16.0 ms），和目標位置無關；連續 seek 6 處每次都有，合計 32.0–42.7 ms；用 `startFrame` 從中間開始播是 0。
+- **Release 建置**：改前的靜音就是循序解碼追到目標所需的時間，69.3–165.3 ms；改後 Linux 四種都是 0，M1 4 個裡 2 個是 0，其餘是 5.3 ms（一個裝置週期是 5.3 ms）。不是 0 的那幾次，是 mixer 在解碼工作把目標那一小段解出來之前先算了一兩個 block。
+- **手機**：iPhone 11 改前 40–229 ms，改後 18 次都是 0。Pixel 7a 改前 70–352 ms，改後 18 次裡 14 次是 0、4 次是 2–4 ms（它的裝置週期是 2 ms）。兩支手機改後都沒有 xrun。這是每格 3 次、同一天的一次執行，不是分布。
+- **修正前的函式庫那一次**（`350af3f`，同一天早一個多小時，`gate_seek_ahead_350af3f.txt`）：靜音在 iPhone 11 上是 0 ms、Pixel 7a 上是 0–4 ms；淡出中釋放時解碼在 `Stop` 之後 1.6–4.7 ms（iPhone 11）、6.4–23.9 ms（Pixel 7a）結束。和表裡的那一次沒有看得出來的差別：之後的修正管的是第二次 `Stop`、`Stop` 之前排著的 seek 這些情況，這兩段都沒有做。
+- **解碼慢的時候**（拿 TSan 建置當例子）：改前 seek 到結尾前 2 秒，2000 ms 全部是靜音，voice 沒有發出任何聲音就結束了；改後靜音 5.3–10.7 ms，最後 2 秒有播出來。seek 到中間，改前靜音 3.1–3.3 秒，改後 5.3–10.7 ms。連續 seek 6 處，改後是 48.0–64.0 ms（每到一個新位置都要等解碼工作換過去），改前是 5.7–5.9 秒。
+- **整首解完的時間**：前三種送法改前改後最多差 8.6 ms，有快有慢（Linux 149.0–154.3 → 151.3–160.9 ms，M1 135.9–192.7 → 138.9–195.3 ms）。連續 seek 6 處是 Linux 慢了 35.9 ms、M1 慢了 18.7 ms：每換一個位置第二個解碼器要重新 seek，循序解碼走到每一段先解過的區域也要接一次。手機上 iPhone 11 改前改後相同（幾毫秒內）；Pixel 7a 每次載入之間的差距本來就大（第 8 節），看不出差別。
+- **Stream 沒有變**：`Seek` 之後的靜音在 Release 與 ASan 建置是 5.3 ms（一個裝置週期是 5.3 ms），TSan 建置是 5.3–10.7 ms，和目標位置無關；連續 seek 6 處每次都有，合計 32.0–48.0 ms；用 `startFrame` 從中間開始播是 0.0 ms。
 - **沒有量的**：手機上的 `startFrame` 與連續 seek；兩個 voice 同時在不同的沒解位置（3.4）；平台解碼器（不適用，3.4）。
 
 ## 5. 載入時間與記憶體
@@ -493,9 +497,9 @@ MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**�
 
 | 平台 | 編譯 | 測試 | log | 備註 |
 |---|---|---|---|---|
-| Linux x64 | ✅ GCC 16.2 | ✅ 154 個 gtest：Release、ASan + UBSan（另加 `float-cast-overflow`）、TSan 各 154/154，sanitizer 沒有報告（commit `350af3f`，2026-11-30）；Unity 6000.3.21f1 EditMode 38/38；Linux Standalone Player 對照量測；Linux Player 跑 gate（Unity 快取 → VFS、與 `GetData` 比對） | `linux/tests_*.log`、`linux/editmode.txt`、`linux/unity_player_bench.txt`、`linux/gate_linux_player.txt` | bundle 由同一版 Unity 打包：LZ4、LZ4 + `AssetBundleStripUnityVersion`、LZMA、未壓縮、`DisableWriteTypeTree` |
-| macOS arm64 | ✅ Apple Clang 21（Mac mini M1，macOS 26.3） | ✅ Release 154/154，含 AudioToolbox 對齊測試；clang 的 ASan + UBSan（含 `float-cast-overflow`）154/154，沒有報告（都是 commit `524b6fa`，2026-11-30） | `macos_m1/tests_release.log`、`macos_m1/tests_asan_ubsan.log` | 讀的是 Android 與 Linux 目標的 bundle |
-| Android x86_64 | ✅ NDK（android-23） | ✅ Waydroid（Android 13）154/154（commit `524b6fa`，2026-11-30），含 MediaCodec 對齊測試（native 測試程式，從 shell 執行） | `waydroid/tests_release.log` | 模擬環境，不是手機；Unity App 沒有在上面跑 |
+| Linux x64 | ✅ GCC 16.2 | ✅ 162 個 gtest：Release、ASan + UBSan（另加 `float-cast-overflow`）、TSan 各 162/162，sanitizer 沒有報告（commit `0021076`，2026-11-30）；Unity 6000.3.21f1 EditMode 38/38；Linux Standalone Player 對照量測；Linux Player 跑 gate（Unity 快取 → VFS、與 `GetData` 比對） | `linux/tests_*.log`、`linux/editmode.txt`、`linux/unity_player_bench.txt`、`linux/gate_linux_player.txt` | bundle 由同一版 Unity 打包：LZ4、LZ4 + `AssetBundleStripUnityVersion`、LZMA、未壓縮、`DisableWriteTypeTree` |
+| macOS arm64 | ✅ Apple Clang 21（Mac mini M1，macOS 26.3） | ✅ Release 162/162，含 AudioToolbox 對齊測試；clang 的 ASan + UBSan（含 `float-cast-overflow`）162/162，沒有報告（都是 commit `0021076`，2026-11-30） | `macos_m1/tests_release.log`、`macos_m1/tests_asan_ubsan.log` | 讀的是 Android 與 Linux 目標的 bundle |
+| Android x86_64 | ✅ NDK（android-23） | ✅ Waydroid（Android 13）162/162（commit `0021076`，2026-11-30），含 MediaCodec 對齊測試（native 測試程式，從 shell 執行） | `waydroid/tests_release.log` | 模擬環境，不是手機；Unity App 沒有在上面跑 |
 | Android arm64-v8a / armeabi-v7a | ✅ 編譯（各 44 個 `una_*` 符號、0 個其他符號）；arm64-v8a 與 x86_64 另打進一個 Unity IL2CPP 的 APK | ✅ arm64-v8a：gate player 在 Pixel 7a（Android 17）上跑完，28/28 個 clip 經 native 載入、frame 數與 Unity 相同、Unity 沒有建立 AudioClip；4 個逐 sample 比對（PCM、ADPCM 相同，Vorbis 相對誤差（RMS）1.19e-4，MP3 5.57e-2（就是桌機比對裡 `a44s_mp3_dol` 的訊雜比 25.1 dB，`logs/linux/accuracy_vs_unity.txt`），見 6.2 的 MP3 一段）；經 AAudio 載入 35 次，0 xrun、0 starved。❌ gtest 沒有在手機上跑；armeabi-v7a 未執行 | `android_build/symbols.txt`、`android_build/apk_jar_probe.txt`、`pixel7a/gate.txt` | 一支手機、一次執行。APK 裡沒有副檔名的 bundle 讀不了（預期，見下方 APK 一條），`.bundle` 讀得到 |
 | iOS arm64 | ✅ 編譯（靜態函式庫，44 個 `una_*` 符號）；Unity 匯出的 Xcode 專案（IL2CPP）簽章後裝到手機 | ✅ gate player 在 iPhone 11（iOS 26.5）上跑完，28/28 個 clip 經 native 載入、frame 數與 Unity 相同、Unity 沒有建立 AudioClip；4 個逐 sample 比對的結果和 Pixel 7a 相同；經 CoreAudio 載入 35 次，0 xrun、0 starved。❌ gtest 沒有在手機上跑 | `macos_m1/ios_build.log`、`macos_m1/gate_ios_unsigned_build.txt`、`iphone11/gate.txt`、`iphone11/gate_2_second_start.txt`、`iphone11/gate_3.txt` | 一支手機、同一天三次執行（三個 log 裡不是時間或記憶體取樣的內容，也就是 `build`、`cache`、`vfs`、`file`、`device backend` 這些行，把其中的時間欄位 `request_ms`、`open_ms` 等拿掉之後逐行相同）；記憶體只有 UNAudio 自己的計數。全新安裝後的啟動有時不產生結果，見 7.2 |
 | Windows | ❌ 未編譯 | ❌ | 無 | `UnityBundle.cpp` 的 Windows 讀檔分支（`_fseeki64`）沒有編譯過 |
@@ -572,18 +576,18 @@ MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**�
 
 ### 7.2 iPhone 11 上全新安裝後的啟動有時不產生結果
 
-- **看到什麼**：gate player 全新安裝後、不帶 console 啟動 19 次，其中 3 次 App 的行程在，但沒有寫出結果檔。前兩次（一次等了 50 秒，一次等了 6 分鐘）是寫腳本時遇到的，次數是當時數的，沒有 log。第三次是 2026-11-30T14:43Z 用現在的腳本跑的：等了 120 秒沒有結果，腳本重啟 App 後跑完，以 exit 3 結束，結果在 `logs/iphone11/gate_2_second_start.txt`（檔頭 `started_once_more=yes`）。三次重新啟動後都跑完。之後的 9 次（`gate_3.txt`、`gate_decode_qos_1` 到 `4`、`gate_4.txt`、`gate_5.txt`、`gate_seek_ahead.txt`、`gate_seek_ahead_before.txt`，四個版本的函式庫都有）都是第一次啟動就跑完。帶 console 的 8 次啟動（其中 6 次是全新安裝後）沒有發生；次數少，不能據此說 console 有影響。
+- **看到什麼**：gate player 全新安裝後、不帶 console 啟動 20 次，其中 3 次 App 的行程在，但沒有寫出結果檔。前兩次（一次等了 50 秒，一次等了 6 分鐘）是寫腳本時遇到的，次數是當時數的，沒有 log。第三次是 2026-11-30T14:43Z 用現在的腳本跑的：等了 120 秒沒有結果，腳本重啟 App 後跑完，以 exit 3 結束，結果在 `logs/iphone11/gate_2_second_start.txt`（檔頭 `started_once_more=yes`）。三次重新啟動後都跑完。之後的 10 次（`gate_3.txt`、`gate_decode_qos_1` 到 `4`、`gate_4.txt`、`gate_5.txt`、三個 `gate_seek_ahead*.txt`，五個版本的函式庫都有）都是第一次啟動就跑完。帶 console 的 8 次啟動（其中 6 次是全新安裝後）沒有發生；次數少，不能據此說 console 有影響。
 - **停在哪裡**：不知道。看過一次 App 的資料夾：有 Metal 快取、沒有 Unity 的 bundle 快取，也就是畫面起來之後、下載 bundle 之前，這一段包含 UNAudio 引擎的初始化。系統對話框蓋住 App 與引擎初始化卡住，兩個都沒有排除。
 - **腳本怎麼處理**：`gate_ios.sh` 遇到時會重啟 App 一次把數字拿回來，但以 **exit 3** 結束、不印 `ok:`，結果檔頭記 `started_once_more=yes`。這樣的一次要算成這個問題又發生一次，不算通過。這條路徑與正常的 exit 0 路徑都在這支手機上實際走過（上面第三次，以及一分鐘後的 `gate_3.txt`）。
 - **沒有做的**：沒有把每次啟動的 console 存檔，也沒有讓 player 邊跑邊寫進度，所以還沒有能指出停在哪一行的資料。
 
 ## 8. 沒做到、沒量到的
 
-- **手機上只有 gate player**：gtest、`una_bundle_probe` 的各階段時間、預算的最壞情況、壞檔的 fixture 與 fuzz、平台解碼器（MediaCodec、AudioToolbox）、4.1 的切換壓力測試，都沒有在手機上跑。第 4 節在手機上有的只是 gate player 裡的兩段：把 voice 送到還沒解到的位置、淡出中釋放 clip，改前改後各一次執行、每格 3 次（4.2、4.3）。arm64 的 sanitizer 結果來自 Mac mini M1，不是手機。
-- **手機各只有一支**：Pixel 7a 跑了四次，iPhone 11 跑了十一次，都在同一天；沒有其他機型，也沒有隔天重跑。
+- **手機上只有 gate player**：gtest、`una_bundle_probe` 的各階段時間、預算的最壞情況、壞檔的 fixture 與 fuzz、平台解碼器（MediaCodec、AudioToolbox）、4.1 的切換壓力測試，都沒有在手機上跑。第 4 節在手機上有的只是 gate player 裡的兩段：把 voice 送到還沒解到的位置、淡出中釋放 clip，改前一次、改後兩次執行，每格 3 次（4.2、4.3 的表用最後一次）。arm64 的 sanitizer 結果來自 Mac mini M1，不是手機。
+- **手機各只有一支**：Pixel 7a 跑了五次，iPhone 11 跑了十二次，都在同一天；沒有其他機型，也沒有隔天重跑。
 - **這一版沒有在 Windows 上編譯或執行**（上一版的 Windows 紀錄不含這個功能）；Android armeabi-v7a 只編譯。
 - **7.2 的原因沒有確認**（7.1 已修正）。優先權調高之後對遊戲主執行緒每一幀時間的影響沒有量；Pixel 7a 上每次載入之間差距大的原因沒有查。
-- **3.3、3.4 的改動沒有驗證到的**：整首用平台解碼器解的 clip 不會先解（只讀過程式）；兩個 voice 同時在不同的沒解位置時靜音有多長；被叫停的 voice 在 clip 釋放之後又被 seek 或改 loop（3.3 的界線，沒有測試）；損毀的檔案先解與循序解的結果是否一致。另外，測試用來讓解碼一輪一輪走的閘門（`DecodeService` 的三個 static atomic）留在正式的函式庫裡：平常是關的，解碼每一輪多讀一次 atomic。
+- **3.3、3.4 的改動沒有驗證到的**：整首用平台解碼器解的 clip 不會先解（只讀過程式）；兩個 voice 同時在不同的沒解位置時靜音有多長；被叫停、clip 也釋放之後才又被 seek 或改 loop（3.3 的界線，沒有測試）；損毀的檔案先解與循序解的結果是否一致；mixer 逐 block 公告寫入位置（讓一次算很多 frame 的 `una_render` 也守得住 3.3 的範圍）是從程式推出來的，要兩條 thread 同時跑才驗得到，沒有測試；3.3 的範圍在 loop 終點前後一個 frame 取兩種可能的聯集，這個容差也沒有測試能分辨。另外，測試用來讓解碼一輪一輪走的閘門（`DecodeService` 的三個 static atomic）留在正式的函式庫裡：平常是關的，解碼每一輪多讀一次 atomic。
 - **Windows 的編譯設定與 thread 優先權只讀了設定檔與程式**（9.1、9.2），這一版沒有在 Windows 上建置或量測。
 - **gate 腳本的失敗路徑**裡，實機上走過的只有「第一次啟動沒有結果、重啟後以 exit 3 結束」（7.2）；手機鎖住、沒有 profile、Mac 沒人登入這些只用假工具驗過。
 - **結果沒有機器可讀的總判定**：gate 的結果要逐行讀（`Native~/Measurements/scripts/unity/README.md` 列了哪些值代表失敗）。
@@ -708,12 +712,12 @@ the field. The others:
 - The two `gate_selftest.txt` were taken on 2026-11-30 with the scripts of commit `fc4f50a`.
 
 - `linux/switch_stress.txt` and `macos_m1/switch_stress.txt` were taken on 2026-11-30 at commit
-  `350af3f`. `switch_stress_before.txt` next to each is the same tool (it uses the public C API
+  `0021076`. `switch_stress_before.txt` next to each is the same tool (it uses the public C API
   only) built against the library of `197783f` and run right after it on the same machine: its
-  `library=` line names that commit, its `commit=` line the checkout the tool came from. Each
-  pair was run twice; the logs are the second round (the first overlapped with Unity and Xcode
-  builds on both machines). On the Mac the
-  tool ran from a `git archive`; the path of its scratch directory is replaced by `<scratch>`.
+  `library=` line names that commit, its `commit=` line the checkout the tool came from. On the
+  Mac the tool ran from a `git archive`; the path of its scratch directory is replaced by
+  `<scratch>`. The pair was also run twice with the library of `350af3f`, before the fixes that
+  followed the review; those logs are in the history of the repository (commit `3531b63`).
 
 - `iphone11/gate_decode_qos_1.txt` to `_4.txt` were taken on 2026-11-30 with a player re-exported
   at commit `83aafc0` (its `build` line names that commit and the library's SHA-256);
@@ -724,28 +728,33 @@ the field. The others:
   script ran from a copy on the Mac (with the SHA-256 of `gate_android.sh` in the repository),
   not from a checkout. The listing was taken by a copy of the loop that is now
   `scripts/android_thread_sched.sh`.
-- `linux/tests_*.log`, `linux/symbols.txt`, `linux/seek_exact.txt` and `linux/editmode.txt` were
-  taken on 2026-11-30 at `350af3f`; `macos_m1/tests_release.log`, `tests_asan_ubsan.log`,
-  `seek_exact.txt`, `build.log` and `ios_build.log`, and `waydroid/tests_release.log`, at `524b6fa`
-  (paths of the Mac replaced by `<repo>` in `build.log`). The library sources of the two commits
-  are the same: `350af3f` changes the gate player only. Every other log not named in this list
-  is still of `1462fd4`.
-- `linux/decode_tests_before.txt` is the 18 tests of `test_decode_ahead.cpp` and
-  `test_decode_release.cpp` built in a tree that is `197783f` plus those two files, `TestUtil`
-  and the gate they count decode rounds with (`DecodeService::testRounds`, in `Engine.h` and
-  `Services.cpp`). Its header was put together by the session that ran it; the paths of the
-  two trees are replaced by `<tree>` and `<repo>`.
+- `linux/tests_*.log`, `linux/symbols.txt`, `linux/seek_exact.txt`, `linux/editmode.txt`,
+  `macos_m1/tests_release.log`, `tests_asan_ubsan.log`, `seek_exact.txt`, `build.log` and
+  `ios_build.log`, and `waydroid/tests_release.log` were taken on 2026-11-30 at `0021076` (paths
+  of the Mac replaced by `<repo>` in `build.log`). Every other log not named in this list is
+  still of `1462fd4`.
+- `linux/decode_tests_before.txt` is the 18 tests that `test_decode_ahead.cpp` and
+  `test_decode_release.cpp` had at `350af3f`, built in a tree that is `197783f` plus those two
+  files, `TestUtil` and the gate they count decode rounds with (`DecodeService::testRounds`, in
+  `Engine.h` and `Services.cpp`). Its header was put together by the session that ran it; the
+  paths of the two trees are replaced by `<tree>` and `<repo>`.
+- `linux/decode_release_mutations.txt` is from a copy of `Native~` at `0021076`: one change at a
+  time put into `Engine.h` or `Engine.cpp`, the tests rebuilt and the two suites run. Header
+  and lines were put together by the session that ran it.
 - `pixel7a/gate_seek_ahead.txt` and `iphone11/gate_seek_ahead.txt` were taken on 2026-11-30 with
-  a player built from `350af3f` (their `build` lines name the commit and the SHA-256 of the
-  libraries); the two `gate_seek_ahead_before.txt` with the same player project and the library
-  of `197783f` in it (`build commit=350af3f_player_with_the_library_of_197783f`). The gate
-  scripts ran from copies on the Mac, not from a checkout (the Pixel's headers say
-  `commit=unknown`), under the QA device lock. Both iPhone files are `started_once_more=no`.
+  a player built from `0021076` (their `build` lines name the commit and the SHA-256 of the
+  libraries). The two `gate_seek_ahead_350af3f.txt` are the same an hour earlier with a player
+  built from `350af3f`, before the fixes that followed the review; the two
+  `gate_seek_ahead_before.txt` are that player project with the library of `197783f` in it
+  (`build commit=350af3f_player_with_the_library_of_197783f`). `DeviceGate.cs` is the same in
+  all three. The gate scripts ran from copies on the Mac, not from a checkout (the Pixel's
+  headers say `commit=unknown`), under the QA device lock. The three iPhone files are
+  `started_once_more=no`.
 - `*/auto_mode.txt` were taken on 2026-11-30 at `fc16bb8`.
 - `*/build_flags.txt` (`057e69b`), `*/build_variants.txt` (`f762a5a`) and
   `macos_m1/decode_qos_engine.txt` (two commits, named in its header) were taken on 2026-11-30.
 
-Since `1462fd4` the library changed four times. Commit `fc16bb8` adds `UNA_LOAD_AUTO` (§3.5): the
+Since `1462fd4` the library changed six times. Commit `fc16bb8` adds `UNA_LOAD_AUTO` (§3.5): the
 decode worker, `Engine::ClipLoad`, `Engine::ClipInfo`, the C# enum and options, on every
 platform. A clip loaded as Decode or Stream takes the same path as before, but the library
 is a different build, so logs of `1462fd4` describe the earlier one. Commit `83aafc0` raises the QoS class of
@@ -755,22 +764,25 @@ decode workers on Apple platforms (`Native~/Source/Core/Platform.cpp`, inside th
 unchanged by it. Commit `7634b16` has the decode worker decode first where a voice was sent
 (§3.4): `Clip`, `DecodeService::Step`, how the mixer reads a Decode clip, `Engine::VoicePlay`
 and `VoiceSeek`. Commit `35b81d2` ends the decode of a released clip nobody will hear (§3.3):
-`Engine::ClipRelease`, `VoiceStop`, `StopAll`, `ReclaimVoices`, the worker. Both are on every
-platform and in the path of every Decode clip, so logs of earlier commits describe the
-earlier decode loop; the test suites were run again (§2.1), the load timings of §5 were not.
+`Engine::ClipRelease`, `VoiceStop`, `StopAll`, `ReclaimVoices`, the worker; commits `ba57f1e`
+and `0021076` are what its review led to (a voice that is fading out cannot be stopped later,
+queued seeks and loops, the loop end, the mixer's write head per block). These four are on
+every platform and in the path of every Decode clip and of every Stop, so logs of earlier
+commits describe the earlier decode loop; the test suites were run again (§2.1), the load
+timings of §5 were not.
 The other commits change documentation, logs and
 `Native~/Measurements/scripts` (gate scripts and the gate player, `switch_stress`, `seek_exact`,
 `build_flags.py`, `build_variants.sh`, `android_thread_sched.sh`, `thread_sched_summary.py`).
 
-The device measurements are the logs under `pixel7a/` (four runs of the device gate player)
-and `iphone11/` (eleven runs). Everything else is a Linux desktop (x86-64, and 32-bit x86 code for one check), a
+The device measurements are the logs under `pixel7a/` (five runs of the device gate player)
+and `iphone11/` (twelve runs). Everything else is a Linux desktop (x86-64, and 32-bit x86 code for one check), a
 Mac mini (M1) and Waydroid (an Android 13 x86_64 container on the same desktop). On the phones
 only that player ran: no unit test, no benchmark tool, no fuzzing. Nothing was run on Windows
 or on 32-bit ARM. The other Unity players that were run are Linux Standalone players.
 
 | Log | What it is | Produced by |
 |---|---|---|
-| `linux/tests_release.log`, `tests_asan_ubsan.log`, `tests_tsan.log` | whole gtest output, 154 tests each; the sanitizer flags are in each header (UBSan with `float-cast-overflow` added) | `scripts/run_tests.sh` |
+| `linux/tests_release.log`, `tests_asan_ubsan.log`, `tests_tsan.log` | whole gtest output, 162 tests each; the sanitizer flags are in each header (UBSan with `float-cast-overflow` added) | `scripts/run_tests.sh` |
 | `macos_m1/tests_release.log`, `waydroid/tests_release.log` | the same on macOS arm64 and in Waydroid | `scripts/remote_macos.sh`, `scripts/remote_waydroid.sh` |
 | `macos_m1/tests_asan_ubsan.log` | the same on macOS arm64, built by clang with ASan + UBSan | `scripts/remote_macos_asan.sh` |
 | `macos_m1/build.log`, `macos_m1/ios_build.log` | compiler, and the iOS static library build with its exported symbol count (compile only) | `scripts/remote_macos.sh` |
@@ -807,8 +819,9 @@ or on 32-bit ARM. The other Unity players that were run are Linux Standalone pla
 | `macos_m1/fuzz_ogg_headers.txt` | the header mutation and generator modes on arm64 under clang's ASan + UBSan, 4 processes of 300 s | `scripts/remote_macos_asan.sh` |
 | `linux/switch_stress.txt`, `macos_m1/switch_stress.txt`, and `switch_stress_before.txt` next to each | changing the played clip quickly (four patterns, four intervals, Decode and Stream) and sending a voice into what is not decoded yet (two seeks, a start in the middle, six seeks in a row), on the Null device, as Release, ASan + UBSan and TSan builds; four 120 s Vorbis inputs whose SHA-256 are in the header. `_before` is the same tool on the library of `197783f`. Times are reported, not judged; what is judged is in the header of `scripts/switch_stress.cpp` | `scripts/switch_stress.sh` |
 | `linux/seek_exact.txt`, `macos_m1/seek_exact.txt` | a second pipeline opened on the same data and sought to five places of each clip, compared sample for sample with the same frames decoded from the start: every clip of two benchmark bundles and three test files, at its own rate and resampled; also the time of the second open and of each seek | `scripts/seek_exact.sh` |
-| `linux/decode_tests_before.txt` | the 18 gtests of §3.3 and §3.4 on the library from before those changes: 12 fail | the command in its header |
-| `pixel7a/gate_seek_ahead.txt`, `iphone11/gate_seek_ahead.txt`, and `gate_seek_ahead_before.txt` next to each | the gate player of `350af3f` on the same two phones: everything the earlier runs have, then a voice sent to what is not decoded yet (three clips, two targets, three runs) and a clip released while its voice fades out (two clips, three runs). `_before` is the same player with the library of `197783f` | `scripts/gate_android.sh`, `scripts/gate_ios.sh`, under the QA device lock |
+| `linux/decode_tests_before.txt` | the 18 gtests first written for §3.3 and §3.4 on the library from before those changes: 12 fail | the command in its header |
+| `linux/decode_release_mutations.txt` | eight changes that followed the review of §3.3, each taken out of a copy of the library in turn, and the tests that then fail | the command in its header |
+| `pixel7a/gate_seek_ahead.txt`, `iphone11/gate_seek_ahead.txt`, and `gate_seek_ahead_350af3f.txt`, `gate_seek_ahead_before.txt` next to each | the gate player with two more parts, on the same two phones: everything the earlier runs have, then a voice sent to what is not decoded yet (three clips, two targets, three runs) and a clip released while its voice fades out (two clips, three runs). The first is the library of `0021076`, `_350af3f` the library of that commit, `_before` the library of `197783f` | `scripts/gate_android.sh`, `scripts/gate_ios.sh`, under the QA device lock |
 | `linux/fuzz_setup_mode_check.txt` | the same two modes run on the code before this round's fixes (`be607ee`): what each can find in a setup header | `scripts/fuzz_setup_mode_check.sh` |
 
 The Unity bundles, Unity's reference decodes and the production project's bundles are not in
@@ -821,8 +834,9 @@ under `Native~/Tests/fixtures` are the small set; the LZMA ones are rebuilt by
 
 | Figure | Log |
 |---|---|
-| 154 gtests on Linux (Release, ASan + UBSan, TSan), macOS M1 (Release, ASan + UBSan), Waydroid | the six `tests_*.log`: `[  PASSED  ] 154 tests.` |
-| 12 of the 18 tests of §3.3 and §3.4 fail on the library from before them | `linux/decode_tests_before.txt`: the `[  FAILED  ]` and `[       OK ]` lines |
+| 162 gtests on Linux (Release, ASan + UBSan, TSan), macOS M1 (Release, ASan + UBSan), Waydroid | the six `tests_*.log`: `[  PASSED  ] 162 tests.` |
+| 12 of the 18 tests first written for §3.3 and §3.4 fail on the library from before them | `linux/decode_tests_before.txt`: the `[  FAILED  ]` and `[       OK ]` lines |
+| each of the eight changes that followed the review makes a test fail when it is taken out | `linux/decode_release_mutations.txt`: no line but `mutation=none` is without a `[  FAILED  ]` |
 | 44 exported `una_*` symbols, 0 others | `linux/symbols.txt`, `android_build/symbols.txt`, `macos_m1/ios_build.log`, `linux/pipewire_regression.log` |
 | EditMode 38/38 | `linux/editmode.txt`, first line after the header |
 | player table of §5.1 (blocking, ready, loaded, memory, managed bytes) | `linux/unity_player_bench_summary.txt` |
@@ -856,7 +870,7 @@ under `Native~/Tests/fixtures` are the small set; the LZMA ones are rebuilt by
 | a voice sent to what is not decoded yet, desktop table of §4.3 | the same four logs: the `scenario=seek mode=Decode` lines (`seek_to`, `decoded_s_at_call`, `silence_ms`, `clip_fully_decoded_ms`, `voice_ended_ms`) after `# build=release` and `# build=tsan`; the Stream figures are `silence_ms` of the `scenario=seek mode=Stream` lines |
 | the phone tables of §4.2 and §4.3 | `gate_seek_ahead.txt` and `gate_seek_ahead_before.txt` under `pixel7a/` and `iphone11/`: the `device way=release_in_fade` lines (`decode_ended_ms`, `clip_freed_ms`, `starved`) and the `device way=seek_ahead` lines (`silence_ms`, `loaded_ms`, `xruns`), range of the three runs |
 | a seek gives the same samples as decoding from the start: 200 places, none different | `linux/seek_exact.txt`, `macos_m1/seek_exact.txt`: the last line, and `mismatches=0` on every `target=` line |
-| whole-clip decode on the phones before and after (§2) | the five `way=unaudio_file clip=song_vorbis_dol mode=Decode` lines of each of the four `gate_seek_ahead*.txt`: median of `loaded_ms` |
+| whole-clip decode on the phones before and after (§2) | the five `way=unaudio_file clip=song_vorbis_dol mode=Decode` lines of `gate_seek_ahead_before.txt` and `gate_seek_ahead.txt` of each phone: median of `loaded_ms` |
 
 ## 附錄 C：不在任何 log 裡的
 
