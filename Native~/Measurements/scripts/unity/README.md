@@ -69,8 +69,8 @@ Reading a result:
   it has a whole result but only of a second start: no result had come by a third of the wait
   and it started the app again; the header then says `# started_once_more=yes`, and the
   script does not print `ok:`. That is not a pass. A first start that gives no result is the
-  stall seen in 2 of 9 starts on the iPhone 11, which is not explained and may be the engine
-  hanging while it starts (`Native~/Measurements/README.md`): count such a run as one more
+  stall seen on the iPhone 11, which is not explained and may be the engine hanging while it
+  starts (`Documentation/AssetBundleAudioClips.md`, section 7.2): count such a run as one more
   occurrence of it, whatever the second start's figures say. Anything else is 1 (2 for wrong
   arguments).
 - Exit status 0 is not a verdict on the checks, and nothing the scripts print is one. Their
@@ -85,7 +85,8 @@ Reading a result:
     `frames_match=False`), and `file ... loaded=` below its count;
   - `unity_had_clip_after_unaudio_load=True`;
   - a `rel_err` that is not what the format gives (0 for PCM and ADPCM, about 1e-4 for Vorbis,
-    about 6e-2 for MP3 against Unity's decoder);
+    about 6e-2 for MP3 against Unity's decoder; the measured values are in
+    `Documentation/AssetBundleAudioClips.md`, section 6.4);
   - `first_mix_ms=-1` (the voice did not start within 2 s), `starved` or `xruns` above 0;
   - an `exception_logged=` line (an exception Unity logged while the player ran).
 
