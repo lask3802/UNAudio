@@ -7,9 +7,16 @@
 # The app shows a blank screen for about a minute and plays nothing audible (volume 0).
 # Exit status 0 only for a whole result of this run: its first line is the player's 'build'
 # line and its last 'gate=done'. That means the run reached its end, not that every check
-# passed: the lines that report an error are printed at the end. Otherwise what was fetched
-# is still written to <out file>; for a run that did not finish, do it again and read
-# 'adb logcat -d -s Unity' while the app is still installed.
+# passed. The summary printed at the end only finds lines that say 'error=' or 'failed' (a
+# section that could not run). A check that ran and failed is a value in its own line: an
+# 'init=' that is not Ok (a 'device init=' line is then all there is of the device section),
+# loaded=False, frames_match=False, unity_had_clip_after_unaudio_load=True, 'vfs loaded=' or
+# a 'file ... loaded=' below its number of clips, first_mix_ms=-1, starved or xruns above 0,
+# an 'exception_logged=' line, and 'device way=' lines that are missing altogether. Neither
+# the exit status nor the summary reports those: the result has to be read (unity/README.md
+# says how). When the result is not whole, what was fetched is still written to <out file>;
+# for a run that did not finish, do it again and read 'adb logcat -d -s Unity' while the app
+# is still installed.
 # Run on a Pixel 7a (Native~/Measurements/logs/pixel7a/gate.txt); what it does with adb's
 # answers is checked by gate_selftest.sh.
 set -u

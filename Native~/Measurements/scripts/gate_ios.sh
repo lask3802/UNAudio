@@ -13,16 +13,28 @@
 # GATE_WAIT_S (default 360) is how long to wait for the run to finish, GATE_POLL_S (default 10)
 # how often to look. From a remote shell: GATE_JOB_MAX_S (default 3600) is the longest the
 # whole run may take before it is stopped, GATE_JOB_POLL_S (default 2) how often the job is
-# looked at. If no result has come by a third of GATE_WAIT_S, the app is started once more
-# (the result's header says so: started_once_more=yes). The build signs with the profiles this Mac already has and changes
-# nothing in the developer account; GATE_ALLOW_PROVISIONING=1 lets Xcode register the app or
-# the phone with the team and fetch a profile (-allowProvisioningUpdates).
+# looked at. The build signs with the profiles this Mac already has and changes nothing in
+# the developer account; GATE_ALLOW_PROVISIONING=1 lets Xcode register the app or the phone
+# with the team and fetch a profile (-allowProvisioningUpdates).
 # The phone has to be unlocked, in Developer Mode, and paired with the Mac. The app shows a
 # blank screen for about a minute and plays nothing audible (volume 0).
-# Exit status 0 only for a whole result of this run: its first line is the player's 'build'
-# line and its last 'gate=done'. That means the run reached its end, not that every check
-# passed: the lines that report an error are printed at the end. The device name is not
-# written to the result.
+# Exit status:
+#   0  a whole result of this run, from the app's first start: its first line is the player's
+#      'build' line and its last 'gate=done'.
+#   3  a whole result, but only of a second start: nothing had come of the first by a third
+#      of GATE_WAIT_S, and the app was started once more (the result's header then says
+#      started_once_more=yes). The stall of the first start is not explained (see below), so
+#      this is not a clean run and not a pass: report it as one more occurrence of the stall.
+#   1  anything else (a step failed, no whole result); 2 for wrong arguments.
+# 0 says that the run reached its end, not that every check passed. The summary printed at
+# the end only finds lines that say 'error=' or 'failed' (a section that could not run). A
+# check that ran and failed is a value in its own line: an 'init=' that is not Ok (a 'device
+# init=' line is then all there is of the device section), loaded=False, frames_match=False,
+# unity_had_clip_after_unaudio_load=True, 'vfs loaded=' or a 'file ... loaded=' below its
+# number of clips, first_mix_ms=-1, starved or xruns above 0, an 'exception_logged=' line,
+# and 'device way=' lines that are missing altogether. Neither the exit status nor the
+# summary reports those: the result has to be read (unity/README.md says how). The device
+# name is not written to the result.
 # Run from ssh on an iPhone 11 (Native~/Measurements/logs/iphone11/gate.txt). What it does
 # with the answers of launchctl, xcodebuild and devicectl is checked by gate_selftest.sh. If a
 # step fails, its message and the end of <project>/build.log say where.
@@ -145,8 +157,10 @@ echo "waiting up to $WAIT s for the run to finish (keep the phone unlocked)"
 # had stopped is not known: before the bundle download, so a system dialog over the app and a
 # hang while the engine starts are both possible (the display was on, the phone not locked; 8
 # starts with --console all ran). Started again, it ran both times, so the app is started
-# once more if nothing has come by a third of the wait, and the result says that it was.
+# once more if nothing has come by a third of the wait: that gets the figures of this build,
+# and it is still the stall, so the script then ends with status 3 and never says 'ok'.
 AGAIN=$((WAIT / 3)); again=no
+stalled=0; restart=0
 waited=0
 ended=""
 while [ "$waited" -lt "$WAIT" ]; do
@@ -156,8 +170,9 @@ while [ "$waited" -lt "$WAIT" ]; do
         [ -n "$ended" ] && break
     elif [ "$again" = no ] && [ "$waited" -ge "$AGAIN" ]; then
         again=yes
+        stalled=$waited
         echo "no result after $waited s: starting the app once more"
-        xcrun devicectl device process launch --device "$DEVICE" --terminate-existing "$ID" > /dev/null 2>&1
+        xcrun devicectl device process launch --device "$DEVICE" --terminate-existing "$ID" > /dev/null 2>&1 || restart=$?
     fi
 done
 {
@@ -176,11 +191,22 @@ if [ "$ended" != "gate=done" ] || [ "${first#build }" = "$first" ]; then
         gate=done) echo "the run finished but its result is not whole (first line '$(echo "$first" | cut -c1-40)'); $OUT holds what there was" >&2;;
         *) echo "the player stopped: $(grep "^gate=" "$OUT" | tail -1 | cut -c1-200)" >&2;;
     esac
+    [ "$again" = no ] || echo "(the app's first start had given no result after $stalled s, and it was started once more)" >&2
     exit 1
 fi
-echo "ok: $(grep -c "" "$OUT") lines in $OUT"
 errors=$(grep -c -E " error=|=error| failed" "$OUT")
-if [ "$errors" != 0 ]; then
-    echo "$errors lines report an error:"
-    grep -E " error=|=error| failed" "$OUT" | cut -c1-200
+summary() {
+    if [ "$errors" != 0 ]; then
+        echo "$errors lines report an error:"
+        grep -E " error=|=error| failed" "$OUT" | cut -c1-200
+    fi
+}
+if [ "$again" = yes ]; then
+    echo "whole result of a second start: $(grep -c "" "$OUT") lines in $OUT"
+    summary
+    how="it was started once more"; [ "$restart" = 0 ] || how="starting it once more was tried (devicectl said $restart)"
+    echo "not a clean run: the app's first start had given no result after $stalled s, and $how; why a first start stalls is not known. Exit status 3" >&2
+    exit 3
 fi
+echo "ok: $(grep -c "" "$OUT") lines in $OUT"
+summary

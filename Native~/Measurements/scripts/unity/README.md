@@ -64,16 +64,40 @@ Reading a result:
   library it puts into the APK, so the file in the APK is smaller and has another SHA-256 (the
   arm64 one: 8.6 MB given, 0.8 MB in the APK): to check that a device ran this build, compare
   the GNU build ID (`readelf -n`), which stripping keeps.
-- `# started_once_more=yes` in the header of an iPhone result: no result had come by a third
-  of the wait and the script started the app again (2 of 9 starts on the iPhone 11; why is not known, see
-  `Native~/Measurements/README.md`). The result is that of the second start.
+- Exit status of the scripts: 0 is a whole result of this run (it begins with `build` and
+  ends with `gate=done`), and from the app's first start. `gate_ios.sh` ends with **3** when
+  it has a whole result but only of a second start: no result had come by a third of the wait
+  and it started the app again; the header then says `# started_once_more=yes`, and the
+  script does not print `ok:`. That is not a pass. A first start that gives no result is the
+  stall seen in 2 of 9 starts on the iPhone 11, which is not explained and may be the engine
+  hanging while it starts (`Native~/Measurements/README.md`): count such a run as one more
+  occurrence of it, whatever the second start's figures say. Anything else is 1 (2 for wrong
+  arguments).
+- Exit status 0 is not a verdict on the checks, and nothing the scripts print is one. Their
+  closing summary only finds lines that say `error=` or `failed`, which is how a section that
+  could not run reports itself. A check that ran and failed is a value in its own line, and
+  these have to be looked at, by a person or by whatever consumes the result:
+  - `vfs engine=manual init=` that is not `Ok`; a `device init=` line (written only when the
+    engine did not start on the device's output: the device section then ends there, with no
+    `device way=` lines at all, so lines that are missing count too: 35 `device way=unaudio_file`
+    and 5 `device way=unity_audioclip` in a whole run of this player);
+  - `vfs loaded=` and `frames_match=` below the number of clips (per clip: `loaded=False`,
+    `frames_match=False`), and `file ... loaded=` below its count;
+  - `unity_had_clip_after_unaudio_load=True`;
+  - a `rel_err` that is not what the format gives (0 for PCM and ADPCM, about 1e-4 for Vorbis,
+    about 6e-2 for MP3 against Unity's decoder);
+  - `first_mix_ms=-1` (the voice did not start within 2 s), `starved` or `xruns` above 0;
+  - an `exception_logged=` line (an exception Unity logged while the player ran).
+
+  This list is what the player writes today, not a complete definition of failure: there is
+  no single pass or fail line in a result.
 - The last line is `gate=done`, or `gate=aborted ...` when an exception stopped the player.
   The player deletes an earlier result when it starts and writes its file whole before it logs
   that line; the scripts remove the app before they install it (reinstalling keeps an app's
   data) and exit non-zero unless the result begins with `build` and ends with `gate=done`.
-- `gate=done` says the run reached its end, not that every check passed: a section that
-  could not run says so in its own line, and the scripts print the lines that report an
-  error. On Android `file name=no_extension open=error` is expected (the deflated copy).
+- `gate=done` says the run reached its end, not that every check passed (see above): a
+  section that could not run says so in its own line, and the scripts print those lines. On
+  Android `file name=no_extension open=error` is expected (the deflated copy).
 - `vfs clip=...` lines: `compared=yes` is a sample-by-sample comparison with
   `AudioClip.GetData`, made only for 44.1 kHz stereo Decompress On Load clips (4 of the 28
   in the `main` bundle); the other lines check that the clip loads and, in `frames_match`,

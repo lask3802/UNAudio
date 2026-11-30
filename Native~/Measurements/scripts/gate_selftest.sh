@@ -3,7 +3,8 @@
 # launchctl, security, xcodebuild, plutil and devicectl, without a device: stand-ins for those
 # tools are put first in PATH and made to behave as a missing device, a run that never
 # finishes, a player that stops on an exception, a result that is not whole, a failed build, an
-# app whose removal leaves its data, a locked phone, an app whose first start does nothing, a
+# app whose removal leaves its data, a locked phone, an app whose first start does nothing
+# (its result may be fetched from a second start, and that is exit status 3, not a pass), a
 # remote shell (where the script has to run itself in the session at the Mac's screen, pass on
 # how that ended and leave no job behind), provisioning profiles that do not fit, and a
 # finished run. A result of an earlier run is always lying on the stand-in device, and must
@@ -220,6 +221,7 @@ check() {  # <android|ios> <script> <case> <expected exit> <whole result expecte
         case "$3" in
           relativeout) fake=done; outarg=result.txt; out="$T/cwd/result.txt";;
           stalls_once) wantagain=yes;;
+          remote_stalls_once) fake=stalls_once; wantagain=yes;;
           done_late) wait_s=15;;   # the result comes after 2 s, a third of the wait is 5 s: no second start
           allowprov) fake=done; allow=1; wantasks=yes;;
           model) fake=done; device=iPhone12,1; wantdevice=ID-FAKE-1;;
@@ -265,11 +267,15 @@ check() {  # <android|ios> <script> <case> <expected exit> <whole result expecte
     [ "$starts" -le 2 ] || again="started $starts times"
     if [ "$1" = ios ] && [ "$whole" = yes ]; then grep -q "^# started_once_more=$wantagain$" "$out" || again="header"; fi
     said="$(cat "$T/out/stderr.txt" "$T/out/stdout.txt" | tr '\n' ' ')"
+    # 'ok' is said with exit status 0 and with no other: a run that needed a second start, or
+    # failed, must not read as a pass to somebody who looks at the last lines only
+    okword=fine
+    case "$said" in *"ok: "*) [ "$rc" = 0 ] || okword="said ok with exit $rc";; *) [ "$rc" != 0 ] || okword="exit 0 without ok";; esac
     verdict=PASS
-    [ "$rc" = "$4" ] && [ "$whole" = "$5" ] && [ "$old" = no ] && [ "$cr" = no ] && [ "$left" = no ] && [ "$again" = ok ] || verdict=FAIL
+    [ "$rc" = "$4" ] && [ "$whole" = "$5" ] && [ "$old" = no ] && [ "$cr" = no ] && [ "$left" = no ] && [ "$again" = ok ] && [ "$okword" = fine ] || verdict=FAIL
     case "$said" in *"$6"*) ;; *) verdict=FAIL;; esac
     [ "$verdict" = PASS ] || failures=$((failures + 1))
-    [ "$quiet" = 1 ] || echo "$verdict gate_$1.sh when=$3 exit=$rc (expected $4) whole_result_of_this_run=$whole (expected $5) earlier_result_returned=$old left_behind=$left second_start=$again said_holds=\"$6\""
+    [ "$quiet" = 1 ] || echo "$verdict gate_$1.sh when=$3 exit=$rc (expected $4) whole_result_of_this_run=$whole (expected $5) earlier_result_returned=$old left_behind=$left second_start=$again ok_word=$okword said_holds=\"$6\""
 }
 suite() {  # <gate_android.sh> <gate_ios.sh>
     failures=0
@@ -294,7 +300,7 @@ suite() {  # <gate_android.sh> <gate_ios.sh>
     check ios "$2" oldplayer 1 no "not whole"
     check ios "$2" done 0 yes "ok: "
     check ios "$2" relativeout 0 yes "ok: "
-    check ios "$2" stalls_once 0 yes "starting the app once more"
+    check ios "$2" stalls_once 3 yes "not a clean run"
     check ios "$2" done_late 0 yes "ok: "
     check ios "$2" allowprov 0 yes "ok: "
     check ios "$2" model 0 yes "ok: "
@@ -314,6 +320,7 @@ suite() {  # <gate_android.sh> <gate_ios.sh>
     check ios "$2" remote_allowprov 0 yes "ok: "
     check ios "$2" remote_quoted 0 yes "ok: "
     check ios "$2" remote_relative 0 yes "ok: "
+    check ios "$2" remote_stalls_once 3 yes "not a clean run"
     check ios "$2" remote_buildfails 1 no "xcodebuild failed"
     check ios "$2" remote_neverdone 1 no "within 2 s"
     check ios "$2" remote_hangs 1 no "took longer than 2 s"
@@ -359,6 +366,9 @@ mutant ios_starts_again_beside_the_first gate_ios.sh '/^        xcrun devicectl 
 mutant ios_starts_the_app_every_time gate_ios.sh '/^        again=yes$/d'
 mutant ios_starts_again_at_once gate_ios.sh 's/^AGAIN=\$((WAIT \/ 3)); again=no$/AGAIN=0; again=no/'
 mutant ios_result_does_not_say_it_started_again gate_ios.sh '/started_once_more=/d'
+mutant ios_second_start_is_a_pass gate_ios.sh 's/^    exit 3$/    exit 0/'
+mutant ios_second_start_says_ok gate_ios.sh 's/^    echo "whole result of a second start: /    echo "ok: /'
+mutant ios_second_start_is_any_failure gate_ios.sh 's/^    exit 3$/    exit 1/'
 mutant ios_lock_not_checked gate_ios.sh 's/ && grep -q -E .*lock\.json; then$/ \&\& false; then/'
 mutant ios_always_asks_the_developer_account gate_ios.sh 's/^PROVISIONING=""; .*/PROVISIONING="-allowProvisioningUpdates"/'
 mutant ios_never_asks_the_developer_account gate_ios.sh 's/ && PROVISIONING="-allowProvisioningUpdates"$//'
