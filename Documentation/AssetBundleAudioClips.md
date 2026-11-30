@@ -262,7 +262,7 @@ LZMA bundle 沒有隨機存取，讀這首歌要先解掉排在前面的所有�
 
 > 出處：iPhone 11（機型代號 iPhone12,1，iOS 26.5）`logs/iphone11/gate.txt`，2026-11-30T11:51:34Z；Pixel 7a（Android 17）`logs/pixel7a/gate.txt`，2026-11-30T11:51:58Z。兩支手機上的 player 都由 commit `1462fd4` 建置（各自結果裡的 `build` 行）；執行用的腳本是 commit `3007b47`。**各一支手機；表裡是每支手機第一次執行的結果。** iPhone 11 同一天後來又跑了兩次（`logs/iphone11/gate_2_second_start.txt`、`gate_3.txt`，腳本 commit `fc4f50a`），整首解碼時間三次的對照在 7.1。
 
-同一個 bundle 打進 Unity 6000.3.21f1 的 IL2CPP Development build，在 iPhone 11（A13，iOS 26.5，CoreAudio 128 frames @ 48 kHz，回報延遲 12.8 ms）與 Pixel 7a（Tensor G2，Android 17，AAudio 96 frames @ 48 kHz，回報延遲 14.5 ms）上經真實輸出裝置執行，每個素材 5 次（`logs/iphone11/gate.txt`、`logs/pixel7a/gate.txt`，2026-11-30 各跑一次的結果；player 由 commit `1462fd4` 建置）。「呼叫佔用主執行緒」是 `LoadClip` 那一個呼叫的時間，其餘欄位從呼叫開始算：
+同一個 bundle 打進 Unity 6000.3.21f1 的 IL2CPP Development build，在 iPhone 11（A13，iOS 26.5，CoreAudio 128 frames @ 48 kHz，回報延遲 12.8 ms）與 Pixel 7a（Tensor G2，Android 17，AAudio 96 frames @ 48 kHz，回報延遲 14.5 ms）上經真實輸出裝置執行，每個素材 5 次（`logs/iphone11/gate.txt`、`logs/pixel7a/gate.txt`，各是該手機 2026-11-30 第一次執行的結果；player 由 commit `1462fd4` 建置）。「呼叫佔用主執行緒」是 `LoadClip` 那一個呼叫的時間，其餘欄位從呼叫開始算：
 
 | 素材 | 模式 | 裝置 | 呼叫佔用主執行緒 | 到 READY | 第一個 frame 進混音（中位數／5 次最大） | 全部解完 | clip 記憶體（穩定／看到的峰值） |
 |---|---|---|---|---|---|---|---|
@@ -358,7 +358,7 @@ MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**�
 | macOS arm64 | ✅ Apple Clang 21（Mac mini M1，macOS 26.3） | ✅ Release 129/129，含 AudioToolbox 對齊測試；clang 的 ASan + UBSan（含 `float-cast-overflow`）129/129，沒有報告 | `macos_m1/tests_release.log`、`macos_m1/tests_asan_ubsan.log` | 讀的是 Android 與 Linux 目標的 bundle |
 | Android x86_64 | ✅ NDK（android-23） | ✅ Waydroid（Android 13）129/129，含 MediaCodec 對齊測試（native 測試程式，從 shell 執行） | `waydroid/tests_release.log` | 模擬環境，不是手機；Unity App 沒有在上面跑 |
 | Android arm64-v8a / armeabi-v7a | ✅ 編譯（各 44 個 `una_*` 符號、0 個其他符號）；arm64-v8a 與 x86_64 另打進一個 Unity IL2CPP 的 APK | ✅ arm64-v8a：gate player 在 Pixel 7a（Android 17）上跑完，28/28 個 clip 經 native 載入、frame 數與 Unity 相同、Unity 沒有建立 AudioClip；4 個逐 sample 比對（PCM、ADPCM 相同，Vorbis 相對誤差（RMS）1.19e-4，MP3 5.57e-2（就是桌機比對裡 `a44s_mp3_dol` 的訊雜比 25.1 dB，`logs/linux/accuracy_vs_unity.txt`），見 6.2 的 MP3 一段）；經 AAudio 載入 35 次，0 xrun、0 starved。❌ gtest 沒有在手機上跑；armeabi-v7a 未執行 | `android_build/symbols.txt`、`android_build/apk_jar_probe.txt`、`pixel7a/gate.txt` | 一支手機、一次執行。APK 裡沒有副檔名的 bundle 讀不了（預期，見下方 APK 一條），`.bundle` 讀得到 |
-| iOS arm64 | ✅ 編譯（靜態函式庫，44 個 `una_*` 符號）；Unity 匯出的 Xcode 專案（IL2CPP）簽章後裝到手機 | ✅ gate player 在 iPhone 11（iOS 26.5）上跑完，28/28 個 clip 經 native 載入、frame 數與 Unity 相同、Unity 沒有建立 AudioClip；4 個逐 sample 比對的結果和 Pixel 7a 相同；經 CoreAudio 載入 35 次，0 xrun、0 starved。❌ gtest 沒有在手機上跑 | `macos_m1/ios_build.log`、`macos_m1/gate_ios_unsigned_build.txt`、`iphone11/gate.txt`、`iphone11/gate_2_second_start.txt`、`iphone11/gate_3.txt` | 一支手機、同一天三次執行（三次的檢查結果相同）；記憶體只有 UNAudio 自己的計數。全新安裝後的啟動有時不產生結果，見 7.2 |
+| iOS arm64 | ✅ 編譯（靜態函式庫，44 個 `una_*` 符號）；Unity 匯出的 Xcode 專案（IL2CPP）簽章後裝到手機 | ✅ gate player 在 iPhone 11（iOS 26.5）上跑完，28/28 個 clip 經 native 載入、frame 數與 Unity 相同、Unity 沒有建立 AudioClip；4 個逐 sample 比對的結果和 Pixel 7a 相同；經 CoreAudio 載入 35 次，0 xrun、0 starved。❌ gtest 沒有在手機上跑 | `macos_m1/ios_build.log`、`macos_m1/gate_ios_unsigned_build.txt`、`iphone11/gate.txt`、`iphone11/gate_2_second_start.txt`、`iphone11/gate_3.txt` | 一支手機、同一天三次執行（三個 log 裡不是時間或記憶體取樣的內容，也就是 `build`、`cache`、`vfs`、`file`、`device backend` 這些行，逐行相同）；記憶體只有 UNAudio 自己的計數。全新安裝後的啟動有時不產生結果，見 7.2 |
 | Windows | ❌ 未編譯 | ❌ | 無 | `UnityBundle.cpp` 的 Windows 讀檔分支（`_fseeki64`）沒有編譯過 |
 
 ### 6.5 限制
@@ -400,7 +400,7 @@ MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**�
 | 14:45:27Z（第二次啟動才有結果，7.2） | `logs/iphone11/gate_2_second_start.txt` | 828.8 ms | 569.6 ms | 367.1 ms | 292.1 ms |
 | 14:46:33Z | `logs/iphone11/gate_3.txt` | 825.9 ms | 565.2 ms | 370.3 ms | 292.8 ms |
 
-  三次差不到 1%，所以這不是單次的偶發值。仍然只有一支手機、一個機型。
+  三次之間的差距：Vorbis 不到 1%，MP3 約 1.5%，PCM 約 2.5%，Unity 那一欄約 0.3%。所以這不是單次的偶發值；仍然只有一支手機、一個機型。
 - **Pixel 7a 的對照**（`logs/pixel7a/gate.txt`，2026-11-30T11:51:58Z，一次執行）：同一項是第 55–59 行，中位數 387.470 ms；Unity 是第 86 行（`block_ms=339.989`、`loaded_ms=340.036`）。
 - **這裡其實是兩件事**：
   - **兩支手機上，UNAudio 在背景解完都比 Unity 的阻塞式解碼久**（iPhone 11：822 對 292 ms；Pixel 7a：387 對 340 ms）。兩邊不是同一件工作：UNAudio 的數字包含重取樣到裝置的 48 kHz，而且是一邊混音一邊在背景解；Unity 解成 44.1 kHz，解的時候主執行緒被佔住。
@@ -471,8 +471,8 @@ is empty, and `git diff --stat 1462fd4 HEAD -- Native~/Measurements/scripts` sho
 `unity/README.md`, `switch_stress.cpp` and `switch_stress.sh`. Nothing that is compiled into
 the library or a player changed.
 
-Two logs are device measurements: one run of the device gate player on a Pixel 7a and one on
-an iPhone 11. Everything else is a Linux desktop (x86-64, and 32-bit x86 code for one check), a
+Four logs are device measurements: one run of the device gate player on a Pixel 7a and three
+on an iPhone 11. Everything else is a Linux desktop (x86-64, and 32-bit x86 code for one check), a
 Mac mini (M1) and Waydroid (an Android 13 x86_64 container on the same desktop). On the phones
 only that player ran: no unit test, no benchmark tool, no fuzzing. Nothing was run on Windows
 or on 32-bit ARM. The other Unity players that were run are Linux Standalone players.
@@ -490,7 +490,7 @@ or on 32-bit ARM. The other Unity players that were run are Linux Standalone pla
 | `linux/editmode.txt` | Unity 6000.3.21f1 EditMode run, one line per test | see `scripts/unity/README.md` |
 | `linux/unity_player_bench.txt`, `unity_player_bench_summary.txt` | loading the same clips three ways inside a Linux Standalone Player, 9 runs each, and their medians | `scripts/unity/BundleBench.cs`, `scripts/player_summary.py` |
 | `linux/gate_linux_player.txt` | the device gate player run headless on Linux (Mono, Null device): a bundle through `UnityWebRequestAssetBundle` and Unity's cache read by `UNAudioAssetBundles` and compared with `AudioClip.GetData`, the bundle file read natively, load timings. Its first line names the commit and library it was built from | `scripts/unity/DeviceGate.cs` |
-| `pixel7a/gate.txt`, `iphone11/gate.txt` | the same player (IL2CPP, Development build) on a Pixel 7a (Android 17) and an iPhone 11 (iOS 26.5), through the phone's own output device: the cache and comparison checks, the bundle inside the APK or the app, and five loads of each of seven clips with time to ready, time to the first mixed frame, memory, xruns. One run each | `scripts/gate_android.sh` (adb on the Mac the phone is attached to), `scripts/gate_ios.sh` (from ssh) |
+| `pixel7a/gate.txt`, `iphone11/gate.txt` | the same player (IL2CPP, Development build) on a Pixel 7a (Android 17) and an iPhone 11 (iOS 26.5), through the phone's own output device: the cache and comparison checks, the bundle inside the APK or the app, and five loads of each of seven clips with time to ready, time to the first mixed frame, memory, xruns. One run each: the Pixel 7a's only run and the iPhone 11's first (its two later runs are the next row) | `scripts/gate_android.sh` (adb on the Mac the phone is attached to), `scripts/gate_ios.sh` (from ssh) |
 | `iphone11/gate_2_second_start.txt`, `iphone11/gate_3.txt` | the same player on the same iPhone 11 later that day, after a fresh install each time: a run whose first start gave no result within 120 s and that was started once more (exit status 3), and a run from a first start (exit status 0) | `scripts/gate_ios.sh` at `fc4f50a`, under the QA device lock |
 | `linux/gate_selftest.txt`, `macos_m1/gate_selftest.txt` | `gate_android.sh`, `gate_ios.sh` and `gate_ios_find.py` against stand-ins for adb, launchctl, security, xcodebuild, plutil and devicectl (48 cases), then against 53 copies of the scripts with one check removed each. This says what they do with the tools' answers, not that the real tools take those options; that part is the two device runs above | `scripts/gate_selftest.sh` |
 | `*/native_bench.txt` | per-stage timings (`decode`, best of 7) and the whole engine path (`engine`, median of 7); on macOS and Waydroid also the operating system's decoders | `scripts/bench_native.sh` |
