@@ -1,0 +1,50 @@
+# commit=057e69b95025373d3275d6805c48ea05482b4641 uncommitted_files=0
+# date=2026-11-30T15:36:46Z
+# system=Linux 7.2.15-1-omarchy x86_64
+# cpu=AMD Ryzen 9 5950X 16-Core Processor
+# command=build_flags.py <repo> <scratch> --ndk <Unity 6000.3.21f1's NDK>/build/cmake/android.toolchain.cmake
+# target=linux: cmake -DCMAKE_BUILD_TYPE=Release (the default when none is given), default generator
+target=linux unit=Source/Decode/Resampler.cpp compiler=c++ last_O=-O3 flags=-DUNAUDIO_BUILDING -DUNA_HAVE_PIPEWIRE=1 -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=linux unit=Source/Engine/MixKernels.cpp compiler=c++ last_O=-O3 flags=-DUNAUDIO_BUILDING -DUNA_HAVE_PIPEWIRE=1 -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=linux unit=Source/Decode/VorbisSource.cpp compiler=c++ last_O=-O3 flags=-DUNAUDIO_BUILDING -DUNA_HAVE_PIPEWIRE=1 -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=linux unit=Source/Decode/Mp3Source.cpp compiler=c++ last_O=-O3 flags=-DUNAUDIO_BUILDING -DUNA_HAVE_PIPEWIRE=1 -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=linux macros NDEBUG=1 __OPTIMIZE__=1 __OPTIMIZE_SIZE__=undefined __FAST_MATH__=undefined __SSE2__=1 __SSE4_1__=undefined __AVX__=undefined __AVX2__=undefined __FMA__=undefined __ARM_NEON=undefined __aarch64__=undefined UNA_SSE2=1 UNA_NEON=undefined UNA_NO_SIMD=undefined DRMP3_HAVE_SIMD=1 DRMP3_HAVE_SSE=1 DRMP3_HAVE_ARMV6=0 DRFLAC_SUPPORT_SSE2=defined DRFLAC_SUPPORT_SSE41=undefined DRFLAC_SUPPORT_NEON=undefined DR_FLAC_NO_SIMD=undefined DR_MP3_NO_SIMD=undefined
+target=linux library=libunaudio_core.a assert_references=none
+target=linux object=Resampler instructions=1658 with_128bit_vector_operands=104 with_256bit_or_wider=0
+target=linux object=MixKernels instructions=1602 with_128bit_vector_operands=554 with_256bit_or_wider=0
+target=linux object=VorbisSource instructions=21189 with_128bit_vector_operands=3012 with_256bit_or_wider=0
+target=linux object=Mp3Source instructions=9953 with_128bit_vector_operands=1282 with_256bit_or_wider=0
+# target=android_arm64-v8a: cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=<ndk>/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-23
+target=android_arm64-v8a unit=Source/Decode/Resampler.cpp compiler=clang++ last_O=-O3 flags=--target=aarch64-none-linux-android23 -DUNAUDIO_BUILDING -g -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=android_arm64-v8a unit=Source/Engine/MixKernels.cpp compiler=clang++ last_O=-O3 flags=--target=aarch64-none-linux-android23 -DUNAUDIO_BUILDING -g -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=android_arm64-v8a unit=Source/Decode/VorbisSource.cpp compiler=clang++ last_O=-O3 flags=--target=aarch64-none-linux-android23 -DUNAUDIO_BUILDING -g -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=android_arm64-v8a unit=Source/Decode/Mp3Source.cpp compiler=clang++ last_O=-O3 flags=--target=aarch64-none-linux-android23 -DUNAUDIO_BUILDING -g -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=android_arm64-v8a macros NDEBUG=1 __OPTIMIZE__=1 __OPTIMIZE_SIZE__=undefined __FAST_MATH__=undefined __SSE2__=undefined __SSE4_1__=undefined __AVX__=undefined __AVX2__=undefined __FMA__=undefined __ARM_NEON=1 __aarch64__=1 UNA_SSE2=undefined UNA_NEON=1 UNA_NO_SIMD=undefined DRMP3_HAVE_SIMD=1 DRMP3_HAVE_SSE=0 DRMP3_HAVE_ARMV6=0 DRFLAC_SUPPORT_SSE2=undefined DRFLAC_SUPPORT_SSE41=undefined DRFLAC_SUPPORT_NEON=defined DR_FLAC_NO_SIMD=undefined DR_MP3_NO_SIMD=undefined
+target=android_arm64-v8a library=libunaudio_core.a assert_references=none
+target=android_arm64-v8a object=Resampler instructions=1333 with_128bit_vector_operands=59 with_256bit_or_wider=0
+target=android_arm64-v8a object=MixKernels instructions=1085 with_128bit_vector_operands=285 with_256bit_or_wider=0
+target=android_arm64-v8a object=VorbisSource instructions=15157 with_128bit_vector_operands=1063 with_256bit_or_wider=0
+target=android_arm64-v8a object=Mp3Source instructions=10713 with_128bit_vector_operands=1496 with_256bit_or_wider=0
+# target=android_armeabi-v7a: cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=<ndk>/build/cmake/android.toolchain.cmake -DANDROID_ABI=armeabi-v7a -DANDROID_PLATFORM=android-23
+target=android_armeabi-v7a unit=Source/Decode/Resampler.cpp compiler=clang++ last_O=-O3 flags=--target=armv7-none-linux-androideabi23 -DUNAUDIO_BUILDING -g -march=armv7-a -mthumb -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=android_armeabi-v7a unit=Source/Engine/MixKernels.cpp compiler=clang++ last_O=-O3 flags=--target=armv7-none-linux-androideabi23 -DUNAUDIO_BUILDING -g -march=armv7-a -mthumb -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=android_armeabi-v7a unit=Source/Decode/VorbisSource.cpp compiler=clang++ last_O=-O3 flags=--target=armv7-none-linux-androideabi23 -DUNAUDIO_BUILDING -g -march=armv7-a -mthumb -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=android_armeabi-v7a unit=Source/Decode/Mp3Source.cpp compiler=clang++ last_O=-O3 flags=--target=armv7-none-linux-androideabi23 -DUNAUDIO_BUILDING -g -march=armv7-a -mthumb -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=android_armeabi-v7a macros NDEBUG=1 __OPTIMIZE__=1 __OPTIMIZE_SIZE__=undefined __FAST_MATH__=undefined __SSE2__=undefined __SSE4_1__=undefined __AVX__=undefined __AVX2__=undefined __FMA__=undefined __ARM_NEON=1 __aarch64__=undefined UNA_SSE2=undefined UNA_NEON=1 UNA_NO_SIMD=undefined DRMP3_HAVE_SIMD=1 DRMP3_HAVE_SSE=0 DRMP3_HAVE_ARMV6=1 DRFLAC_SUPPORT_SSE2=undefined DRFLAC_SUPPORT_SSE41=undefined DRFLAC_SUPPORT_NEON=defined DR_FLAC_NO_SIMD=undefined DR_MP3_NO_SIMD=undefined
+target=android_armeabi-v7a library=libunaudio_core.a assert_references=none
+target=android_armeabi-v7a object=Resampler instructions=1312 with_128bit_vector_operands=11 with_256bit_or_wider=0
+target=android_armeabi-v7a object=MixKernels instructions=1029 with_128bit_vector_operands=111 with_256bit_or_wider=0
+target=android_armeabi-v7a object=VorbisSource instructions=14398 with_128bit_vector_operands=114 with_256bit_or_wider=0
+target=android_armeabi-v7a object=Mp3Source instructions=12386 with_128bit_vector_operands=444 with_256bit_or_wider=0
+# target=android_x86_64: cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=<ndk>/build/cmake/android.toolchain.cmake -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-23
+target=android_x86_64 unit=Source/Decode/Resampler.cpp compiler=clang++ last_O=-O3 flags=--target=x86_64-none-linux-android23 -DUNAUDIO_BUILDING -g -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=android_x86_64 unit=Source/Engine/MixKernels.cpp compiler=clang++ last_O=-O3 flags=--target=x86_64-none-linux-android23 -DUNAUDIO_BUILDING -g -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=android_x86_64 unit=Source/Decode/VorbisSource.cpp compiler=clang++ last_O=-O3 flags=--target=x86_64-none-linux-android23 -DUNAUDIO_BUILDING -g -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=android_x86_64 unit=Source/Decode/Mp3Source.cpp compiler=clang++ last_O=-O3 flags=--target=x86_64-none-linux-android23 -DUNAUDIO_BUILDING -g -O3 -DNDEBUG -std=gnu++17 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -O3
+target=android_x86_64 macros NDEBUG=1 __OPTIMIZE__=1 __OPTIMIZE_SIZE__=undefined __FAST_MATH__=undefined __SSE2__=1 __SSE4_1__=1 __AVX__=undefined __AVX2__=undefined __FMA__=undefined __ARM_NEON=undefined __aarch64__=undefined UNA_SSE2=1 UNA_NEON=undefined UNA_NO_SIMD=undefined DRMP3_HAVE_SIMD=1 DRMP3_HAVE_SSE=1 DRMP3_HAVE_ARMV6=0 DRFLAC_SUPPORT_SSE2=defined DRFLAC_SUPPORT_SSE41=defined DRFLAC_SUPPORT_NEON=undefined DR_FLAC_NO_SIMD=undefined DR_MP3_NO_SIMD=undefined
+target=android_x86_64 library=libunaudio_core.a assert_references=none
+target=android_x86_64 object=Resampler instructions=1547 with_128bit_vector_operands=114 with_256bit_or_wider=0
+target=android_x86_64 object=MixKernels instructions=1307 with_128bit_vector_operands=513 with_256bit_or_wider=0
+target=android_x86_64 object=VorbisSource instructions=15904 with_128bit_vector_operands=763 with_256bit_or_wider=0
+target=android_x86_64 object=Mp3Source instructions=11513 with_128bit_vector_operands=1534 with_256bit_or_wider=0
+# exit=0
