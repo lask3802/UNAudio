@@ -680,10 +680,16 @@ void Engine::NoteStopping(VoiceSlot& slot, int64_t at, int fadeFrames) {
         slot.timing.Read(t);
         int64_t segDsp = 0;
         double segSrc = 0.0, segRate = 0.0;
-        double pos = EvalSegments(t, static_cast<double>(head), &segDsp, &segSrc, &segRate);
-        if (head < segDsp || ph == static_cast<int32_t>(VoicePhase::Pending) || ph == static_cast<int32_t>(VoicePhase::Scheduled))
-            pos = segSrc;   // not started by the mixer yet: it starts there
-        const int64_t from = std::max<int64_t>(0, std::min(total, static_cast<int64_t>(std::floor(pos)) - 1));
+        const double timed = EvalSegments(t, static_cast<double>(head), &segDsp, &segSrc, &segRate);
+        // A voice the mixer has not started yet starts at the beginning of its segment, however
+        // far the timeline VoicePlay predicted has got by now. That is where the range begins;
+        // it still ends as far on as the prediction would have it (a voice that catches up
+        // starts further on by the time the mixer took to see it).
+        const bool unstarted = head < segDsp || ph == static_cast<int32_t>(VoicePhase::Pending) ||
+                               ph == static_cast<int32_t>(VoicePhase::Scheduled);
+        const double first = unstarted ? segSrc : timed;
+        const int64_t from = std::max<int64_t>(0, std::min(total, static_cast<int64_t>(std::floor(first)) - 1));
+        const int64_t upto = std::max<int64_t>(0, std::min(total, static_cast<int64_t>(std::floor(std::max(first, timed))) - 1));
         int buffer = 0;
         {
             std::lock_guard<std::mutex> dl(devMutex_);
@@ -694,7 +700,7 @@ void Engine::NoteStopping(VoiceSlot& slot, int64_t at, int fadeFrames) {
                               static_cast<double>(slot.lateFrames);
         const double reach = output * kMaxStepInt + 4;
         int64_t lo = from;
-        int64_t hi = reach >= static_cast<double>(total - from) ? total : from + static_cast<int64_t>(reach);
+        int64_t hi = reach >= static_cast<double>(total - upto) ? total : upto + static_cast<int64_t>(reach);
         if (head < slot.unsettledUntil) {
             // A Seek or a Loop queued before this may not be applied yet: where the voice goes
             // is not in the timeline. No guess: the whole clip, as before clips ended their decode.
@@ -703,11 +709,11 @@ void Engine::NoteStopping(VoiceSlot& slot, int64_t at, int fadeFrames) {
         } else if (slot.loop && slot.loopStart < slot.loopEnd && from <= slot.loopEnd + 1 && hi > slot.loopEnd) {
             // It wraps before it gets that far, and stays in the loop from then on. The mixer
             // wraps a voice at or before loopEnd; a voice past it, sent there by a seek, plays
-            // on to the end of the clip. `from` is one frame behind the voice and comes from
-            // the timeline, which may be a frame off the mixer's own position: within a frame
-            // of loopEnd it is taken to do either.
+            // on to the end of the clip. `from` and `upto` are one frame behind the voice and
+            // come from the timeline, which may be a frame off the mixer's own position: within
+            // a frame of loopEnd it is taken to do either.
             lo = std::min(lo, slot.loopStart);
-            if (from < slot.loopEnd - 1) hi = slot.loopEnd;
+            if (upto < slot.loopEnd - 1) hi = slot.loopEnd;
         }
         if (lo < clip->stopLo.load(std::memory_order_relaxed)) clip->stopLo.store(lo, std::memory_order_release);
         if (hi > clip->stopHi.load(std::memory_order_relaxed)) clip->stopHi.store(hi, std::memory_order_release);

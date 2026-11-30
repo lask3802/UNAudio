@@ -180,8 +180,8 @@ public:
     /// decode at a known point.
     static std::atomic<int64_t> testRounds;
     static std::atomic<int64_t> testRoundsDone;
-    /// Tests only. True: every seek of the pipeline that decodes ahead fails; it cannot be
-    /// opened; every read of it fails.
+    /// Tests only, one switch for each thing that can go wrong with the pipeline that decodes
+    /// ahead. While true: every seek of it fails; it cannot be opened; every read of it fails.
     static std::atomic<bool> testFailAheadSeek;
     static std::atomic<bool> testFailAheadOpen;
     static std::atomic<bool> testFailAheadRead;

@@ -38,7 +38,7 @@ bool WaitNoDecodeJob() {
 }
 
 struct Outcome {
-    bool reached = false;   // the Play was queued inside a callback and not taken by its end
+    bool reached = false;   // the Play was queued inside a callback, after its commands were taken
     int64_t starved = -1;   // frames the fade-out found undecoded
 };
 
@@ -75,13 +75,16 @@ void Attempt(int below, Outcome* outcome) {
 
     std::atomic<int> where{0};   // 0 before the callback, 1 inside it, 2 after it
     std::atomic<bool> go{false};
+    std::atomic<int> renderFailed{0};
     std::thread render([&] {
         std::vector<float> buf(2048 * 2);
         where.store(1);
-        una_render(buf.data(), 2048, 2);
+        if (una_render(buf.data(), 2048, 2) < 0) renderFailed.fetch_add(1);
         where.store(2);
         while (!go.load()) std::this_thread::yield();
-        for (int i = 0; i < 8; ++i) una_render(buf.data(), 2048, 2);
+        for (int i = 0; i < 8; ++i) {
+            if (una_render(buf.data(), 2048, 2) < 0) renderFailed.fetch_add(1);
+        }
     });
     while (where.load() == 0) {}
     std::this_thread::sleep_for(std::chrono::microseconds(150));
@@ -92,9 +95,13 @@ void Attempt(int below, Outcome* outcome) {
     const int rcPlay = una_voice_play(c, &p2, &v2);
     const bool inside = where.load() == 1;
     while (where.load() != 2) {}
-    // The callback is over: the write head has moved on. Still PENDING: its block took its
-    // commands before the Play was queued.
+    // The callback is over. Still PENDING: its block took its commands before the Play was
+    // queued. And the timeline VoicePlay predicted begins before the write head of now: the
+    // Play read the head before that block moved it on.
     const bool pending = una_voice_get_state(v2) == UNA_VOICE_PENDING;
+    una_voice_timing predicted{};
+    const int rcTiming = una_voice_get_timing(v2, 0, &predicted);
+    const bool headMovedOn = rcTiming == UNA_OK && predicted.seg_dsp_frame < e.MixFrame();
     const int64_t before = Stats().starved_frames;
     const int rcStop = una_voice_stop(v2, 0, 0.05f);   // 2400 frames of fade
     const int rcRelease = una_clip_release(c);
@@ -102,12 +109,13 @@ void Attempt(int below, Outcome* outcome) {
     const bool idle = WaitNoDecodeJob();
     go.store(true);
     render.join();
-    outcome->reached = inside && pending;
+    outcome->reached = inside && pending && headMovedOn;
     outcome->starved = Stats().starved_frames - before;
     EXPECT_EQ(rcPlay, UNA_OK);
     EXPECT_EQ(rcStop, UNA_OK);
     EXPECT_EQ(rcRelease, UNA_OK);
     EXPECT_TRUE(idle);
+    EXPECT_EQ(renderFailed.load(), 0);
     una_clip_release(s);
 }
 

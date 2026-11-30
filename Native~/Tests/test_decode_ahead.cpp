@@ -374,10 +374,13 @@ TEST(DecodeAhead, AReadThatFailsAheadLeavesTheRestToTheDecodeInOrder) {
     ASSERT_TRUE(gate.Rounds(2));   // in order only from here on, though reads work again
     EXPECT_EQ(Info(c).decoded_frames, kFirstSlice + 5 * kBlock);
     const int have = partStart + 2 * kBlock - target;   // frames from the target on that were decoded ahead
+    const int64_t starved = Starved();
     std::vector<float> out;
-    e.Render(have / 256 * 256 + 512, &out);
+    const int rendered = have / 256 * 256 + 512;
+    e.Render(rendered, &out);
     for (int i = 0; i < have - 256; ++i) ASSERT_FLOAT_EQ(L(out, i), Ramp(target + i, 0)) << i;
     EXPECT_EQ(L(out, have + 300), 0.0f);
+    EXPECT_EQ(Starved() - starved, rendered - have);   // the third block is not there for the voice
     ASSERT_TRUE(gate.Rounds(3));   // the mixer said where the voice waits; nobody decodes there
     out.clear();
     e.Render(256, &out);
@@ -451,10 +454,23 @@ TEST(DecodeAhead, ASeekThatFailsWhereTheDecodeInOrderMeetsAPartIsReadThrough) {
     e.Render(256);
     {
         FailAhead fail(una::DecodeService::testFailAheadSeek);
-        gate.Open();
-        ASSERT_EQ(WaitClip(c, UNA_CLIP_LOADED), UNA_CLIP_LOADED);
+        ASSERT_TRUE(gate.Rounds(96));   // the decode in order gets to block 100 and through the part
     }
-    std::vector<float> out = RenderWhole(e, c);
+    EXPECT_GE(Info(c).decoded_frames, 103 * kBlock);
+    EXPECT_EQ(Info(c).state, UNA_CLIP_READY);
+    // Decoding ahead has ended for this clip: a voice sent ahead now waits for the decode in order.
+    const int64_t starved = Starved();
+    const una_voice later = Play(c, 200 * kBlock + 100);
+    ASSERT_TRUE(gate.Rounds(2));
+    std::vector<float> out;
+    e.Render(256, &out);
+    EXPECT_EQ(L(out, 100), 0.0f);
+    EXPECT_EQ(Starved() - starved, 256);
+    una_voice_stop(later, 0, 0);
+    e.Render(256);
+    gate.Open();
+    ASSERT_EQ(WaitClip(c, UNA_CLIP_LOADED), UNA_CLIP_LOADED);
+    out = RenderWhole(e, c);
     for (int i = 0; i < total; ++i) ASSERT_FLOAT_EQ(L(out, i), Ramp(i, 0)) << i;
     una_clip_release(c);
 }
