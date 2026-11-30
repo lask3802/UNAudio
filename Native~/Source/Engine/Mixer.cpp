@@ -46,7 +46,9 @@ void Engine::OnRender(float* out, int frames, int channels, int64_t presentNs) {
         done += n;
         // Per block, not per callback: the control thread works out from this how far a voice
         // can get before a command reaches it (Engine::NoteStopping), whatever the callback size.
-        blockFrame_.store(audioDsp_, std::memory_order_release);
+        // VoicePlay, NoteStopping and NoteUnsettled must read the same head: a voice's predicted
+        // timeline is anchored at the one and evaluated at the others.
+        dspFrame_.store(audioDsp_, std::memory_order_release);
     }
 
     clock_.PublishMixFrame(audioDsp_);
