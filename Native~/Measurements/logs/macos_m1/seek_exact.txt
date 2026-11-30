@@ -1,128 +1,128 @@
-# commit=524b6fa51d73cdbf01f495aa471188e28c336a23
-# date=2026-11-30T19:09:20Z
+# commit=002107655d541f88d47e128b7c46c89387a5f572
+# date=2026-11-30T20:32:31Z
 # system=Darwin 25.3.0 arm64
 # cpu=Apple M1
 # os=macOS 26.3
 # command=seek_exact.sh <repo> <build> bench_android bench_linux tone_48k_stereo_3s.ogg mp3_44k_stereo_vbr.mp3 flac_48k_stereo_16.flac 
 # compiler=Apple clang version 21.0.0 (clang-2100.0.123.102)
 # input=bench_android clips=9
-clip=song_adpcm kind=fsb src_rate=44100 stored_rate=44100 ch=2 total=5292032 read=5292032 open_us=7 linear_ms=37.8
-  target=104448 (0.020) open2_us=8 seek_us=0 read_us=39 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1323008 (0.250) open2_us=8 seek_us=0 read_us=38 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2646016 (0.500) open2_us=8 seek_us=0 read_us=38 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=4761600 (0.900) open2_us=8 seek_us=0 read_us=38 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5265408 (0.995) open2_us=8 seek_us=0 read_us=38 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_adpcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=5760035 read=5760035 open_us=146 linear_ms=78.4
-  target=114688 (0.020) open2_us=157 seek_us=0 read_us=87 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1439744 (0.250) open2_us=157 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2879488 (0.500) open2_us=157 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5183488 (0.900) open2_us=157 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5730304 (0.995) open2_us=157 seek_us=0 read_us=88 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=sfx_adpcm kind=fsb src_rate=44100 stored_rate=44100 ch=2 total=11072 read=11072 open_us=2 linear_ms=0.1
+clip=song_adpcm kind=fsb src_rate=44100 stored_rate=44100 ch=2 total=5292032 read=5292032 open_us=5 linear_ms=38.7
+  target=104448 (0.020) open2_us=7 seek_us=0 read_us=39 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1323008 (0.250) open2_us=7 seek_us=0 read_us=39 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2646016 (0.500) open2_us=7 seek_us=0 read_us=39 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=4761600 (0.900) open2_us=7 seek_us=0 read_us=38 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5265408 (0.995) open2_us=7 seek_us=0 read_us=38 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_adpcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=5760035 read=5760035 open_us=146 linear_ms=78.9
+  target=114688 (0.020) open2_us=158 seek_us=0 read_us=87 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1439744 (0.250) open2_us=158 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2879488 (0.500) open2_us=158 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5183488 (0.900) open2_us=158 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5730304 (0.995) open2_us=158 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=sfx_adpcm kind=fsb src_rate=44100 stored_rate=44100 ch=2 total=11072 read=11072 open_us=5 linear_ms=0.1
   target=0 (0.020) open2_us=1 seek_us=0 read_us=39 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2048 (0.250) open2_us=1 seek_us=0 read_us=39 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2048 (0.250) open2_us=1 seek_us=0 read_us=38 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=4096 (0.500) open2_us=1 seek_us=0 read_us=38 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=8192 (0.900) open2_us=1 seek_us=0 read_us=18 frames=2880 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=10240 (0.995) open2_us=1 seek_us=0 read_us=5 frames=832 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=sfx_adpcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=12052 read=12052 open_us=139 linear_ms=0.2
-  target=0 (0.020) open2_us=139 seek_us=0 read_us=85 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2048 (0.250) open2_us=139 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=4096 (0.500) open2_us=139 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=10240 (0.900) open2_us=139 seek_us=0 read_us=25 frames=1812 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=10240 (0.995) open2_us=139 seek_us=0 read_us=25 frames=1812 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_vorbis_cim kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=382 linear_ms=104.5
-  target=104448 (0.020) open2_us=379 seek_us=73 read_us=117 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1320960 (0.250) open2_us=379 seek_us=82 read_us=134 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2643968 (0.500) open2_us=379 seek_us=63 read_us=134 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=4761600 (0.900) open2_us=379 seek_us=85 read_us=133 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5265408 (0.995) open2_us=379 seek_us=58 read_us=143 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_vorbis_cim kind=vorbis src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=491 linear_ms=149.7
-  target=114688 (0.020) open2_us=520 seek_us=51 read_us=182 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1439744 (0.250) open2_us=520 seek_us=77 read_us=177 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2879488 (0.500) open2_us=520 seek_us=67 read_us=181 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5183488 (0.900) open2_us=520 seek_us=47 read_us=179 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5730304 (0.995) open2_us=520 seek_us=67 read_us=184 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_vorbis_dol kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=355 linear_ms=105.1
-  target=104448 (0.020) open2_us=359 seek_us=73 read_us=117 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1320960 (0.250) open2_us=359 seek_us=83 read_us=134 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2643968 (0.500) open2_us=359 seek_us=63 read_us=135 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=4761600 (0.900) open2_us=359 seek_us=85 read_us=133 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5265408 (0.995) open2_us=359 seek_us=57 read_us=144 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_vorbis_dol kind=vorbis src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=482 linear_ms=150.0
-  target=114688 (0.020) open2_us=511 seek_us=51 read_us=181 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1439744 (0.250) open2_us=511 seek_us=74 read_us=177 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2879488 (0.500) open2_us=511 seek_us=67 read_us=181 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5183488 (0.900) open2_us=511 seek_us=47 read_us=180 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5730304 (0.995) open2_us=511 seek_us=66 read_us=184 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_pcm kind=fsb src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=3 linear_ms=6.9
-  target=104448 (0.020) open2_us=3 seek_us=0 read_us=7 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1320960 (0.250) open2_us=3 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2643968 (0.500) open2_us=3 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=4761600 (0.900) open2_us=3 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5265408 (0.995) open2_us=3 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_pcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=143 linear_ms=50.7
+clip=sfx_adpcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=12052 read=12052 open_us=141 linear_ms=0.2
+  target=0 (0.020) open2_us=140 seek_us=0 read_us=85 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2048 (0.250) open2_us=140 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=4096 (0.500) open2_us=140 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=10240 (0.900) open2_us=140 seek_us=0 read_us=25 frames=1812 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=10240 (0.995) open2_us=140 seek_us=0 read_us=25 frames=1812 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_vorbis_cim kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=384 linear_ms=104.8
+  target=104448 (0.020) open2_us=377 seek_us=72 read_us=116 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1320960 (0.250) open2_us=377 seek_us=83 read_us=133 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2643968 (0.500) open2_us=377 seek_us=63 read_us=134 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=4761600 (0.900) open2_us=377 seek_us=85 read_us=133 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5265408 (0.995) open2_us=377 seek_us=57 read_us=142 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_vorbis_cim kind=vorbis src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=545 linear_ms=149.2
+  target=114688 (0.020) open2_us=532 seek_us=51 read_us=182 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1439744 (0.250) open2_us=532 seek_us=74 read_us=178 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2879488 (0.500) open2_us=532 seek_us=67 read_us=181 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5183488 (0.900) open2_us=532 seek_us=47 read_us=180 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5730304 (0.995) open2_us=532 seek_us=67 read_us=185 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_vorbis_dol kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=363 linear_ms=105.0
+  target=104448 (0.020) open2_us=362 seek_us=72 read_us=116 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1320960 (0.250) open2_us=362 seek_us=83 read_us=133 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2643968 (0.500) open2_us=362 seek_us=63 read_us=135 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=4761600 (0.900) open2_us=362 seek_us=85 read_us=133 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5265408 (0.995) open2_us=362 seek_us=57 read_us=143 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_vorbis_dol kind=vorbis src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=486 linear_ms=149.5
+  target=114688 (0.020) open2_us=514 seek_us=52 read_us=182 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1439744 (0.250) open2_us=514 seek_us=74 read_us=176 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2879488 (0.500) open2_us=514 seek_us=67 read_us=180 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5183488 (0.900) open2_us=514 seek_us=47 read_us=179 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5730304 (0.995) open2_us=514 seek_us=67 read_us=184 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_pcm kind=fsb src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=2 linear_ms=7.3
+  target=104448 (0.020) open2_us=4 seek_us=0 read_us=7 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1320960 (0.250) open2_us=4 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2643968 (0.500) open2_us=4 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=4761600 (0.900) open2_us=4 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5265408 (0.995) open2_us=4 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_pcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=146 linear_ms=50.7
   target=114688 (0.020) open2_us=145 seek_us=0 read_us=55 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=1439744 (0.250) open2_us=145 seek_us=0 read_us=54 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=2879488 (0.500) open2_us=145 seek_us=0 read_us=54 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=5183488 (0.900) open2_us=145 seek_us=0 read_us=54 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=5730304 (0.995) open2_us=145 seek_us=0 read_us=54 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_vorbis_str kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=360 linear_ms=105.1
-  target=104448 (0.020) open2_us=363 seek_us=72 read_us=117 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1320960 (0.250) open2_us=363 seek_us=83 read_us=134 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2643968 (0.500) open2_us=363 seek_us=63 read_us=135 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=4761600 (0.900) open2_us=363 seek_us=85 read_us=133 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5265408 (0.995) open2_us=363 seek_us=57 read_us=144 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_vorbis_str kind=vorbis src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=477 linear_ms=149.9
-  target=114688 (0.020) open2_us=504 seek_us=51 read_us=181 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1439744 (0.250) open2_us=504 seek_us=74 read_us=176 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2879488 (0.500) open2_us=504 seek_us=67 read_us=180 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5183488 (0.900) open2_us=504 seek_us=50 read_us=180 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5730304 (0.995) open2_us=504 seek_us=67 read_us=184 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=sfx_pcm kind=fsb src_rate=44100 stored_rate=44100 ch=2 total=11025 read=11025 open_us=3 linear_ms=0.0
+clip=song_vorbis_str kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=366 linear_ms=105.1
+  target=104448 (0.020) open2_us=354 seek_us=72 read_us=117 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1320960 (0.250) open2_us=354 seek_us=83 read_us=134 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2643968 (0.500) open2_us=354 seek_us=63 read_us=135 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=4761600 (0.900) open2_us=354 seek_us=86 read_us=132 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5265408 (0.995) open2_us=354 seek_us=58 read_us=144 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_vorbis_str kind=vorbis src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=476 linear_ms=149.6
+  target=114688 (0.020) open2_us=509 seek_us=51 read_us=182 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1439744 (0.250) open2_us=509 seek_us=74 read_us=177 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2879488 (0.500) open2_us=509 seek_us=67 read_us=181 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5183488 (0.900) open2_us=509 seek_us=50 read_us=180 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5730304 (0.995) open2_us=509 seek_us=67 read_us=184 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=sfx_pcm kind=fsb src_rate=44100 stored_rate=44100 ch=2 total=11025 read=11025 open_us=2 linear_ms=0.0
   target=0 (0.020) open2_us=1 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=2048 (0.250) open2_us=1 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=4096 (0.500) open2_us=1 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=8192 (0.900) open2_us=1 seek_us=0 read_us=3 frames=2833 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=10240 (0.995) open2_us=1 seek_us=0 read_us=1 frames=785 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=sfx_pcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=12000 read=12000 open_us=139 linear_ms=0.1
+clip=sfx_pcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=12000 read=12000 open_us=140 linear_ms=0.1
   target=0 (0.020) open2_us=140 seek_us=0 read_us=54 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=2048 (0.250) open2_us=140 seek_us=0 read_us=54 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=4096 (0.500) open2_us=140 seek_us=0 read_us=54 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=10240 (0.900) open2_us=140 seek_us=0 read_us=15 frames=1760 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=10240 (0.995) open2_us=140 seek_us=0 read_us=15 frames=1760 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=sfx_vorbis kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=11025 read=11025 open_us=212 linear_ms=0.2
-  target=0 (0.020) open2_us=201 seek_us=3 read_us=138 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2048 (0.250) open2_us=201 seek_us=48 read_us=115 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=4096 (0.500) open2_us=201 seek_us=43 read_us=107 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=8192 (0.900) open2_us=201 seek_us=56 read_us=53 frames=2833 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=10240 (0.995) open2_us=201 seek_us=48 read_us=22 frames=785 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=sfx_vorbis kind=vorbis src_rate=44100 stored_rate=48000 ch=2 total=12000 read=12000 open_us=341 linear_ms=0.3
-  target=0 (0.020) open2_us=339 seek_us=3 read_us=187 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2048 (0.250) open2_us=339 seek_us=51 read_us=164 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=4096 (0.500) open2_us=339 seek_us=43 read_us=146 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=10240 (0.900) open2_us=339 seek_us=58 read_us=46 frames=1760 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=10240 (0.995) open2_us=339 seek_us=57 read_us=45 frames=1760 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_mp3 kind=mp3 src_rate=44100 stored_rate=44100 ch=2 total=5292288 read=5292288 open_us=490 linear_ms=63.7
-  target=104448 (0.020) open2_us=389 seek_us=0 read_us=106 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1323008 (0.250) open2_us=389 seek_us=0 read_us=106 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2646016 (0.500) open2_us=389 seek_us=0 read_us=118 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=4761600 (0.900) open2_us=389 seek_us=0 read_us=107 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5265408 (0.995) open2_us=389 seek_us=0 read_us=105 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_mp3 kind=mp3 src_rate=44100 stored_rate=48000 ch=2 total=5760314 read=5760314 open_us=204 linear_ms=107.9
-  target=114688 (0.020) open2_us=578 seek_us=0 read_us=155 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1439744 (0.250) open2_us=578 seek_us=0 read_us=154 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2879488 (0.500) open2_us=578 seek_us=0 read_us=155 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5183488 (0.900) open2_us=578 seek_us=0 read_us=170 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5730304 (0.995) open2_us=578 seek_us=0 read_us=153 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=sfx_vorbis kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=11025 read=11025 open_us=211 linear_ms=0.2
+  target=0 (0.020) open2_us=203 seek_us=3 read_us=139 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2048 (0.250) open2_us=203 seek_us=48 read_us=117 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=4096 (0.500) open2_us=203 seek_us=43 read_us=108 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=8192 (0.900) open2_us=203 seek_us=56 read_us=54 frames=2833 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=10240 (0.995) open2_us=203 seek_us=48 read_us=22 frames=785 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=sfx_vorbis kind=vorbis src_rate=44100 stored_rate=48000 ch=2 total=12000 read=12000 open_us=344 linear_ms=0.3
+  target=0 (0.020) open2_us=348 seek_us=3 read_us=188 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2048 (0.250) open2_us=348 seek_us=51 read_us=164 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=4096 (0.500) open2_us=348 seek_us=43 read_us=147 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=10240 (0.900) open2_us=348 seek_us=58 read_us=46 frames=1760 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=10240 (0.995) open2_us=348 seek_us=57 read_us=45 frames=1760 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_mp3 kind=mp3 src_rate=44100 stored_rate=44100 ch=2 total=5292288 read=5292288 open_us=539 linear_ms=63.7
+  target=104448 (0.020) open2_us=388 seek_us=0 read_us=106 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1323008 (0.250) open2_us=388 seek_us=0 read_us=106 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2646016 (0.500) open2_us=388 seek_us=0 read_us=118 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=4761600 (0.900) open2_us=388 seek_us=0 read_us=106 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5265408 (0.995) open2_us=388 seek_us=0 read_us=105 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_mp3 kind=mp3 src_rate=44100 stored_rate=48000 ch=2 total=5760314 read=5760314 open_us=203 linear_ms=107.9
+  target=114688 (0.020) open2_us=591 seek_us=0 read_us=155 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1439744 (0.250) open2_us=591 seek_us=0 read_us=155 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2879488 (0.500) open2_us=591 seek_us=0 read_us=155 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5183488 (0.900) open2_us=591 seek_us=0 read_us=170 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5730304 (0.995) open2_us=591 seek_us=0 read_us=153 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
 # input=bench_linux clips=8
 clip=song_adpcm kind=fsb src_rate=44100 stored_rate=44100 ch=2 total=5292032 read=5292032 open_us=4 linear_ms=34.7
   target=104448 (0.020) open2_us=3 seek_us=0 read_us=39 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=1323008 (0.250) open2_us=3 seek_us=0 read_us=38 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2646016 (0.500) open2_us=3 seek_us=0 read_us=38 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2646016 (0.500) open2_us=3 seek_us=0 read_us=39 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=4761600 (0.900) open2_us=3 seek_us=0 read_us=38 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=5265408 (0.995) open2_us=3 seek_us=0 read_us=38 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_adpcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=5760035 read=5760035 open_us=145 linear_ms=78.4
-  target=114688 (0.020) open2_us=147 seek_us=0 read_us=87 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_adpcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=5760035 read=5760035 open_us=146 linear_ms=78.6
+  target=114688 (0.020) open2_us=147 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=1439744 (0.250) open2_us=147 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=2879488 (0.500) open2_us=147 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=5183488 (0.900) open2_us=147 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
@@ -133,122 +133,122 @@ clip=sfx_adpcm kind=fsb src_rate=44100 stored_rate=44100 ch=2 total=11072 read=1
   target=4096 (0.500) open2_us=1 seek_us=0 read_us=38 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=8192 (0.900) open2_us=1 seek_us=0 read_us=18 frames=2880 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=10240 (0.995) open2_us=1 seek_us=0 read_us=5 frames=832 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=sfx_adpcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=12052 read=12052 open_us=140 linear_ms=0.2
+clip=sfx_adpcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=12052 read=12052 open_us=139 linear_ms=0.2
   target=0 (0.020) open2_us=139 seek_us=0 read_us=85 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=2048 (0.250) open2_us=139 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=4096 (0.500) open2_us=139 seek_us=0 read_us=86 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=10240 (0.900) open2_us=139 seek_us=0 read_us=25 frames=1812 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=10240 (0.995) open2_us=139 seek_us=0 read_us=25 frames=1812 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_vorbis_cim kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=366 linear_ms=105.4
-  target=104448 (0.020) open2_us=357 seek_us=72 read_us=115 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1320960 (0.250) open2_us=357 seek_us=82 read_us=133 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2643968 (0.500) open2_us=357 seek_us=63 read_us=135 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=4761600 (0.900) open2_us=357 seek_us=85 read_us=132 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5265408 (0.995) open2_us=357 seek_us=57 read_us=143 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_vorbis_cim kind=vorbis src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=484 linear_ms=149.4
-  target=114688 (0.020) open2_us=510 seek_us=51 read_us=180 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1439744 (0.250) open2_us=510 seek_us=74 read_us=176 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2879488 (0.500) open2_us=510 seek_us=70 read_us=181 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5183488 (0.900) open2_us=510 seek_us=47 read_us=179 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5730304 (0.995) open2_us=510 seek_us=67 read_us=184 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_vorbis_dol kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=348 linear_ms=105.4
-  target=104448 (0.020) open2_us=359 seek_us=72 read_us=116 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1320960 (0.250) open2_us=359 seek_us=83 read_us=133 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2643968 (0.500) open2_us=359 seek_us=63 read_us=134 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=4761600 (0.900) open2_us=359 seek_us=85 read_us=133 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5265408 (0.995) open2_us=359 seek_us=57 read_us=143 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_vorbis_dol kind=vorbis src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=483 linear_ms=149.5
-  target=114688 (0.020) open2_us=501 seek_us=51 read_us=180 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1439744 (0.250) open2_us=501 seek_us=74 read_us=176 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2879488 (0.500) open2_us=501 seek_us=67 read_us=181 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5183488 (0.900) open2_us=501 seek_us=47 read_us=179 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5730304 (0.995) open2_us=501 seek_us=66 read_us=183 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_pcm kind=fsb src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=2 linear_ms=6.9
+clip=song_vorbis_cim kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=403 linear_ms=104.9
+  target=104448 (0.020) open2_us=362 seek_us=72 read_us=116 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1320960 (0.250) open2_us=362 seek_us=83 read_us=134 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2643968 (0.500) open2_us=362 seek_us=63 read_us=134 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=4761600 (0.900) open2_us=362 seek_us=85 read_us=133 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5265408 (0.995) open2_us=362 seek_us=57 read_us=143 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_vorbis_cim kind=vorbis src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=480 linear_ms=149.7
+  target=114688 (0.020) open2_us=513 seek_us=51 read_us=180 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1439744 (0.250) open2_us=513 seek_us=74 read_us=176 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2879488 (0.500) open2_us=513 seek_us=70 read_us=182 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5183488 (0.900) open2_us=513 seek_us=47 read_us=179 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5730304 (0.995) open2_us=513 seek_us=66 read_us=184 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_vorbis_dol kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=348 linear_ms=104.9
+  target=104448 (0.020) open2_us=355 seek_us=72 read_us=116 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1320960 (0.250) open2_us=355 seek_us=83 read_us=134 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2643968 (0.500) open2_us=355 seek_us=63 read_us=135 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=4761600 (0.900) open2_us=355 seek_us=85 read_us=133 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5265408 (0.995) open2_us=355 seek_us=58 read_us=143 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_vorbis_dol kind=vorbis src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=486 linear_ms=149.8
+  target=114688 (0.020) open2_us=502 seek_us=51 read_us=181 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1439744 (0.250) open2_us=502 seek_us=74 read_us=176 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2879488 (0.500) open2_us=502 seek_us=67 read_us=181 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5183488 (0.900) open2_us=502 seek_us=47 read_us=179 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5730304 (0.995) open2_us=502 seek_us=67 read_us=184 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_pcm kind=fsb src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=3 linear_ms=6.9
   target=104448 (0.020) open2_us=3 seek_us=0 read_us=7 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=1320960 (0.250) open2_us=3 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2643968 (0.500) open2_us=3 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2643968 (0.500) open2_us=3 seek_us=0 read_us=7 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=4761600 (0.900) open2_us=3 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=5265408 (0.995) open2_us=3 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_pcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=146 linear_ms=50.7
+clip=song_pcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=141 linear_ms=50.7
   target=114688 (0.020) open2_us=144 seek_us=0 read_us=55 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=1439744 (0.250) open2_us=144 seek_us=0 read_us=54 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2879488 (0.500) open2_us=144 seek_us=0 read_us=54 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2879488 (0.500) open2_us=144 seek_us=0 read_us=55 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=5183488 (0.900) open2_us=144 seek_us=0 read_us=54 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=5730304 (0.995) open2_us=144 seek_us=0 read_us=54 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_vorbis_str kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=352 linear_ms=105.3
-  target=104448 (0.020) open2_us=353 seek_us=72 read_us=117 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1320960 (0.250) open2_us=353 seek_us=83 read_us=134 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2643968 (0.500) open2_us=353 seek_us=63 read_us=135 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=4761600 (0.900) open2_us=353 seek_us=85 read_us=133 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5265408 (0.995) open2_us=353 seek_us=57 read_us=143 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=song_vorbis_str kind=vorbis src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=479 linear_ms=149.4
-  target=114688 (0.020) open2_us=501 seek_us=51 read_us=180 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=1439744 (0.250) open2_us=501 seek_us=76 read_us=177 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2879488 (0.500) open2_us=501 seek_us=67 read_us=180 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5183488 (0.900) open2_us=501 seek_us=47 read_us=179 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=5730304 (0.995) open2_us=501 seek_us=67 read_us=183 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_vorbis_str kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=5292000 read=5292000 open_us=354 linear_ms=104.9
+  target=104448 (0.020) open2_us=356 seek_us=72 read_us=116 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1320960 (0.250) open2_us=356 seek_us=83 read_us=134 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2643968 (0.500) open2_us=356 seek_us=63 read_us=135 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=4761600 (0.900) open2_us=356 seek_us=86 read_us=133 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5265408 (0.995) open2_us=356 seek_us=57 read_us=143 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=song_vorbis_str kind=vorbis src_rate=44100 stored_rate=48000 ch=2 total=5760000 read=5760000 open_us=477 linear_ms=150.4
+  target=114688 (0.020) open2_us=537 seek_us=53 read_us=187 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=1439744 (0.250) open2_us=537 seek_us=78 read_us=183 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2879488 (0.500) open2_us=537 seek_us=70 read_us=189 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5183488 (0.900) open2_us=537 seek_us=50 read_us=186 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=5730304 (0.995) open2_us=537 seek_us=69 read_us=190 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
 clip=sfx_pcm kind=fsb src_rate=44100 stored_rate=44100 ch=2 total=11025 read=11025 open_us=2 linear_ms=0.0
-  target=0 (0.020) open2_us=1 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2048 (0.250) open2_us=1 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=0 (0.020) open2_us=1 seek_us=0 read_us=7 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2048 (0.250) open2_us=1 seek_us=0 read_us=7 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=4096 (0.500) open2_us=1 seek_us=0 read_us=6 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=8192 (0.900) open2_us=1 seek_us=0 read_us=3 frames=2833 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=10240 (0.995) open2_us=1 seek_us=0 read_us=1 frames=785 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=sfx_pcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=12000 read=12000 open_us=141 linear_ms=0.1
-  target=0 (0.020) open2_us=141 seek_us=0 read_us=54 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2048 (0.250) open2_us=141 seek_us=0 read_us=54 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=4096 (0.500) open2_us=141 seek_us=0 read_us=54 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=10240 (0.900) open2_us=141 seek_us=0 read_us=15 frames=1760 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=10240 (0.995) open2_us=141 seek_us=0 read_us=15 frames=1760 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=sfx_vorbis kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=11025 read=11025 open_us=212 linear_ms=0.2
-  target=0 (0.020) open2_us=204 seek_us=3 read_us=141 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2048 (0.250) open2_us=204 seek_us=48 read_us=117 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=4096 (0.500) open2_us=204 seek_us=43 read_us=108 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=8192 (0.900) open2_us=204 seek_us=57 read_us=54 frames=2833 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=10240 (0.995) open2_us=204 seek_us=49 read_us=22 frames=785 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=sfx_pcm kind=fsb src_rate=44100 stored_rate=48000 ch=2 total=12000 read=12000 open_us=148 linear_ms=0.1
+  target=0 (0.020) open2_us=165 seek_us=0 read_us=57 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2048 (0.250) open2_us=165 seek_us=0 read_us=56 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=4096 (0.500) open2_us=165 seek_us=0 read_us=56 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=10240 (0.900) open2_us=165 seek_us=0 read_us=16 frames=1760 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=10240 (0.995) open2_us=165 seek_us=0 read_us=16 frames=1760 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=sfx_vorbis kind=vorbis src_rate=44100 stored_rate=44100 ch=2 total=11025 read=11025 open_us=240 linear_ms=0.3
+  target=0 (0.020) open2_us=223 seek_us=3 read_us=144 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2048 (0.250) open2_us=223 seek_us=50 read_us=121 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=4096 (0.500) open2_us=223 seek_us=44 read_us=111 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=8192 (0.900) open2_us=223 seek_us=59 read_us=56 frames=2833 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=10240 (0.995) open2_us=223 seek_us=50 read_us=23 frames=785 mismatches=0 first_mismatch=-1 max_abs_diff=0
 clip=sfx_vorbis kind=vorbis src_rate=44100 stored_rate=48000 ch=2 total=12000 read=12000 open_us=341 linear_ms=0.3
-  target=0 (0.020) open2_us=336 seek_us=3 read_us=186 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=2048 (0.250) open2_us=336 seek_us=51 read_us=165 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=4096 (0.500) open2_us=336 seek_us=42 read_us=147 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=10240 (0.900) open2_us=336 seek_us=58 read_us=46 frames=1760 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=10240 (0.995) open2_us=336 seek_us=57 read_us=44 frames=1760 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=0 (0.020) open2_us=339 seek_us=3 read_us=191 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=2048 (0.250) open2_us=339 seek_us=53 read_us=172 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=4096 (0.500) open2_us=339 seek_us=45 read_us=152 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=10240 (0.900) open2_us=339 seek_us=60 read_us=48 frames=1760 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=10240 (0.995) open2_us=339 seek_us=59 read_us=46 frames=1760 mismatches=0 first_mismatch=-1 max_abs_diff=0
 # input=tone_48k_stereo_3s.ogg clips=1
-clip=tone_48k_stereo_3s.ogg kind=vorbis src_rate=48000 stored_rate=48000 ch=2 total=144000 read=144000 open_us=219 linear_ms=1.6
-  target=2048 (0.020) open2_us=211 seek_us=25 read_us=68 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=34816 (0.250) open2_us=211 seek_us=27 read_us=68 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=tone_48k_stereo_3s.ogg kind=vorbis src_rate=48000 stored_rate=48000 ch=2 total=144000 read=144000 open_us=226 linear_ms=1.7
+  target=2048 (0.020) open2_us=211 seek_us=25 read_us=69 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=34816 (0.250) open2_us=211 seek_us=27 read_us=69 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=71680 (0.500) open2_us=211 seek_us=35 read_us=68 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=129024 (0.900) open2_us=211 seek_us=35 read_us=68 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=129024 (0.900) open2_us=211 seek_us=36 read_us=69 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=141312 (0.995) open2_us=211 seek_us=36 read_us=37 frames=2688 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=tone_48k_stereo_3s.ogg kind=vorbis src_rate=48000 stored_rate=44100 ch=2 total=132300 read=132300 open_us=354 linear_ms=2.8
-  target=2048 (0.020) open2_us=347 seek_us=25 read_us=133 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=32768 (0.250) open2_us=347 seek_us=38 read_us=121 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=65536 (0.500) open2_us=347 seek_us=46 read_us=121 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=118784 (0.900) open2_us=347 seek_us=36 read_us=132 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=131072 (0.995) open2_us=347 seek_us=36 read_us=37 frames=1228 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=tone_48k_stereo_3s.ogg kind=vorbis src_rate=48000 stored_rate=44100 ch=2 total=132300 read=132300 open_us=350 linear_ms=2.8
+  target=2048 (0.020) open2_us=364 seek_us=26 read_us=137 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=32768 (0.250) open2_us=364 seek_us=39 read_us=125 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=65536 (0.500) open2_us=364 seek_us=47 read_us=125 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=118784 (0.900) open2_us=364 seek_us=37 read_us=137 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=131072 (0.995) open2_us=364 seek_us=38 read_us=38 frames=1228 mismatches=0 first_mismatch=-1 max_abs_diff=0
 # input=mp3_44k_stereo_vbr.mp3 clips=1
-clip=mp3_44k_stereo_vbr.mp3 kind=mp3 src_rate=44100 stored_rate=44100 ch=2 total=88200 read=88200 open_us=4 linear_ms=0.6
-  target=0 (0.020) open2_us=2 seek_us=0 read_us=55 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=20480 (0.250) open2_us=2 seek_us=0 read_us=66 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=43008 (0.500) open2_us=2 seek_us=0 read_us=58 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=77824 (0.900) open2_us=2 seek_us=0 read_us=58 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=86016 (0.995) open2_us=2 seek_us=0 read_us=43 frames=2184 mismatches=0 first_mismatch=-1 max_abs_diff=0
-clip=mp3_44k_stereo_vbr.mp3 kind=mp3 src_rate=44100 stored_rate=48000 ch=2 total=96000 read=96000 open_us=152 linear_ms=1.4
-  target=0 (0.020) open2_us=141 seek_us=0 read_us=102 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=22528 (0.250) open2_us=141 seek_us=0 read_us=113 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=47104 (0.500) open2_us=141 seek_us=0 read_us=106 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=86016 (0.900) open2_us=141 seek_us=0 read_us=105 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=94208 (0.995) open2_us=141 seek_us=0 read_us=49 frames=1792 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=mp3_44k_stereo_vbr.mp3 kind=mp3 src_rate=44100 stored_rate=44100 ch=2 total=88200 read=88200 open_us=6 linear_ms=0.6
+  target=0 (0.020) open2_us=5 seek_us=0 read_us=57 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=20480 (0.250) open2_us=5 seek_us=0 read_us=69 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=43008 (0.500) open2_us=5 seek_us=0 read_us=61 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=77824 (0.900) open2_us=5 seek_us=0 read_us=60 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=86016 (0.995) open2_us=5 seek_us=0 read_us=46 frames=2184 mismatches=0 first_mismatch=-1 max_abs_diff=0
+clip=mp3_44k_stereo_vbr.mp3 kind=mp3 src_rate=44100 stored_rate=48000 ch=2 total=96000 read=96000 open_us=162 linear_ms=1.4
+  target=0 (0.020) open2_us=146 seek_us=0 read_us=104 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=22528 (0.250) open2_us=146 seek_us=0 read_us=119 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=47104 (0.500) open2_us=146 seek_us=0 read_us=108 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=86016 (0.900) open2_us=146 seek_us=0 read_us=105 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=94208 (0.995) open2_us=146 seek_us=0 read_us=49 frames=1792 mismatches=0 first_mismatch=-1 max_abs_diff=0
 # input=flac_48k_stereo_16.flac clips=1
-clip=flac_48k_stereo_16.flac kind=flac src_rate=48000 stored_rate=48000 ch=2 total=48000 read=48000 open_us=127 linear_ms=0.6
+clip=flac_48k_stereo_16.flac kind=flac src_rate=48000 stored_rate=48000 ch=2 total=48000 read=48000 open_us=125 linear_ms=0.6
   target=0 (0.020) open2_us=80 seek_us=0 read_us=114 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=10240 (0.250) open2_us=80 seek_us=193 read_us=61 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=22528 (0.500) open2_us=80 seek_us=166 read_us=114 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=43008 (0.900) open2_us=80 seek_us=167 read_us=28 frames=4992 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=10240 (0.250) open2_us=80 seek_us=192 read_us=61 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=22528 (0.500) open2_us=80 seek_us=165 read_us=114 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=43008 (0.900) open2_us=80 seek_us=166 read_us=29 frames=4992 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=47104 (0.995) open2_us=80 seek_us=0 read_us=1 frames=896 mismatches=0 first_mismatch=-1 max_abs_diff=0
 clip=flac_48k_stereo_16.flac kind=flac src_rate=48000 stored_rate=44100 ch=2 total=44100 read=44100 open_us=223 linear_ms=1.0
-  target=0 (0.020) open2_us=221 seek_us=0 read_us=166 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=10240 (0.250) open2_us=221 seek_us=171 read_us=113 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=20480 (0.500) open2_us=221 seek_us=166 read_us=166 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
-  target=38912 (0.900) open2_us=221 seek_us=194 read_us=73 frames=5188 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=0 (0.020) open2_us=221 seek_us=0 read_us=167 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=10240 (0.250) open2_us=221 seek_us=178 read_us=118 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=20480 (0.500) open2_us=221 seek_us=172 read_us=172 frames=6144 mismatches=0 first_mismatch=-1 max_abs_diff=0
+  target=38912 (0.900) open2_us=221 seek_us=201 read_us=75 frames=5188 mismatches=0 first_mismatch=-1 max_abs_diff=0
   target=43008 (0.995) open2_us=221 seek_us=0 read_us=11 frames=1092 mismatches=0 first_mismatch=-1 max_abs_diff=0
 seek_exact=pass places=200 not_identical=0
 # exit=0
