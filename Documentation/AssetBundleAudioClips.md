@@ -4,7 +4,7 @@
 >
 > **怎麼讀出處**：每張表上方或每個數字旁邊標了裝置、commit、log、日期。log 都在 repo 的 `Native~/Measurements/logs` 底下，文中寫成 `logs/<環境>/<檔名>`；每個 log 檔頭記了它執行時的 commit、日期、機器與指令。「函式庫 commit」是被量測的程式；之後的 commit 只改腳本、log 與文件（附錄 A 有檢查方法）。日期是 UTC。
 >
-> 最後更新：2026-11-30。範圍：AssetBundle 裡以一般匯入設定存放的 AudioClip 由 native 讀取與解碼，以及這個分支對不可信 Ogg 檔做的修正。輸出延遲、混音、長時間 soak 等其他量測不在這份文件，見 [效能與延遲](PerformanceGuide.md)。
+> 最後更新：2026-11-30（第 7.1 節改寫、第 9 節新增）。範圍：AssetBundle 裡以一般匯入設定存放的 AudioClip 由 native 讀取與解碼，以及這個分支對不可信 Ogg 檔做的修正。輸出延遲、混音、長時間 soak 等其他量測不在這份文件，見 [效能與延遲](PerformanceGuide.md)。
 
 ## 1. 結論
 
@@ -12,8 +12,9 @@ AudioClip 照 Unity 原本的匯入設定打包，UNAudio 的 C++ 層自己從 b
 
 - **正確性**：和 Unity 自己的 `AudioClip.GetData` 比對，frame 數全部相同；PCM 與 ADPCM 逐樣本相同，Vorbis 的差距不到 16-bit 的 2 個 LSB，MP3 的 sample 值和 Unity 的解碼器不同（UNAudio 和 ffmpeg 一致）。數字與出處在 6.2。
 - **載入**：呼叫本身不佔主執行緒，幾毫秒到幾十毫秒後就能開始播，整首在背景解。桌機的數字在 5.1、5.2，手機的在 5.3。
-- **實機**：檢查 App 在 Pixel 7a 上跑完一次、在 iPhone 11 上跑完三次（5.3、7.1）。**手機上只跑了這個 App**：單元測試、benchmark 工具、壞檔測試、平台解碼器、快速切換的壓力測試都沒有在手機上跑（第 2 節的表逐項列出）。
-- **兩個還沒解的實機發現**（第 7 節）：Decode 模式在背景把整首歌解完，兩支手機上都比 Unity 自己的阻塞式解碼久，iPhone 11 又比 Pixel 7a 慢約一倍；iPhone 11 上全新安裝後的啟動有時不產生結果（11 次裡 3 次）。
+- **實機**：檢查 App 在 Pixel 7a 上跑完兩次、在 iPhone 11 上跑完九次（5.3、7.1）。**手機上只跑了這個 App**：單元測試、benchmark 工具、壞檔測試、平台解碼器、快速切換的壓力測試都沒有在手機上跑（第 2 節的表逐項列出）。
+- **實機帶出的兩個發現**（第 7 節）：iPhone 11 上 Decode 模式在背景把整首歌解完特別慢，原因是 decode thread 的優先權太低、被排到效率核心，**已修正**（改後快 3.3 到 3.9 倍，比 Unity 自己的阻塞式解碼快）；iPhone 11 上全新安裝後的啟動有時不產生結果（17 次裡 3 次），**原因還不知道**。
+- **編譯設定檢查過了**（第 9 節）：能在這裡建置的每個目標都是 `-O3`、有 `NDEBUG`、SIMD 路徑都開著；LTO 與 AVX2 量過，沒有好處，所以沒開。Windows 這一版沒有建置。
 - **Decode 與 Stream 由呼叫端每次載入時選**，預設是 Decode，和 Unity 的 Load Type 無關（第 3 節）。快速切換播放目標在桌機與 Mac 上沒有錯誤、沒有殘留，淡出中的舊聲音沒有缺資料（用的是不出聲的 Null 裝置，量不到真實輸出的 xrun；手機上沒有跑）；但 Decode 模式下「淡出舊的同時載入新的」會讓好幾首歌的整份 PCM 同時存在（第 4 節）。
 
 ## 2. 什麼在哪裡跑過
@@ -22,24 +23,25 @@ AudioClip 照 Unity 原本的匯入設定打包，UNAudio 的 C++ 層自己從 b
 
 | 環境 | 是不是實機 | 單元測試（gtest） | Unity 內的檢查 | 載入時間與記憶體 | 壞檔與 fuzz | 快速切換（第 4 節） | 函式庫 commit | 日期 | log |
 |---|---|---|---|---|---|---|---|---|---|
-| Linux x64 桌機（Ryzen 9 5950X） | 桌機 | ✅ Release、ASan + UBSan、TSan | ✅ EditMode；Linux Standalone Player（對照量測與 gate） | ✅ 5.1、5.2、5.4 | ✅ gtest 的壞檔 fixture（三種建置）、Ogg header、fuzz | ✅ Release、ASan + UBSan、TSan | `1462fd4` | 2026-11-27（切換：2026-11-30） | `logs/linux/*` |
-| Mac mini M1（macOS 26.3，arm64） | 桌機 | ✅ Release、ASan + UBSan | ❌ | ✅ 5.2（含 AudioToolbox） | ✅ gtest 的壞檔 fixture（含 ASan + UBSan）、Ogg header 與 header fuzz | ✅ Release、ASan + UBSan、TSan | `1462fd4` | 2026-11-27（切換：2026-11-30） | `logs/macos_m1/*` |
+| Linux x64 桌機（Ryzen 9 5950X） | 桌機 | ✅ Release、ASan + UBSan、TSan | ✅ EditMode；Linux Standalone Player（對照量測與 gate） | ✅ 5.1、5.2、5.4 | ✅ gtest 的壞檔 fixture（三種建置）、Ogg header、fuzz | ✅ Release、ASan + UBSan、TSan | `1462fd4`；gtest 與編譯設定是 2026-11-30 在 `83aafc0` 之後重跑的 | 2026-11-27（切換、gtest、編譯設定：2026-11-30） | `logs/linux/*` |
+| Mac mini M1（macOS 26.3，arm64） | 桌機 | ✅ Release、ASan + UBSan | ❌ | ✅ 5.2（含 AudioToolbox） | ✅ gtest 的壞檔 fixture（含 ASan + UBSan）、Ogg header 與 header fuzz | ✅ Release、ASan + UBSan、TSan | `1462fd4`；Release 的 gtest、iOS 函式庫與編譯設定是 2026-11-30 在 `83aafc0` 之後重跑的 | 2026-11-27（切換、gtest、編譯設定：2026-11-30） | `logs/macos_m1/*` |
 | Waydroid（Android 13，x86_64 容器） | 模擬環境，不是手機 | ✅ Release | ❌ | ✅ 5.2（含 MediaCodec） | ✅ 只有 gtest 的壞檔 fixture；沒有 fuzz | ❌ | `1462fd4` | 2026-11-27 | `logs/waydroid/*` |
-| **Pixel 7a**（Android 17，arm64-v8a） | **實機** | ❌ | ✅ gate player（IL2CPP），一次 | ✅ 5.3，一次執行 | ❌ | ❌ | `1462fd4`（player） | 2026-11-30T11:51:58Z | `logs/pixel7a/gate.txt` |
-| **iPhone 11**（iOS 26.5，arm64） | **實機** | ❌ | ✅ gate player（IL2CPP），三次（其中一次是第二次啟動才有結果，7.2） | ✅ 5.3（第一次執行）、7.1（三次） | ❌ | ❌ | `1462fd4`（player） | 2026-11-30T11:51:34Z、14:45:27Z、14:46:33Z | `logs/iphone11/gate.txt`、`gate_2_second_start.txt`、`gate_3.txt` |
+| **Pixel 7a**（Android 17，arm64-v8a） | **實機** | ❌ | ✅ gate player（IL2CPP），兩次；第二次同時取樣各 thread 的排程（9.1） | ✅ 5.3（第一次執行） | ❌ | ❌ | `1462fd4`（player） | 2026-11-30T11:51:58Z、15:28:35Z | `logs/pixel7a/gate.txt`、`gate_2.txt`、`thread_sched.txt` |
+| **iPhone 11**（iOS 26.5，arm64） | **實機** | ❌ | ✅ gate player（IL2CPP），九次：五次是 `1462fd4` 的函式庫（其中一次是第二次啟動才有結果，7.2），四次是 `83aafc0` 的 | ✅ 5.3（第一次執行）、7.1（九次） | ❌ | ❌ | `1462fd4` 與 `83aafc0`（各自結果的 `build` 行） | 2026-11-30，11:51Z 到 15:47Z | `logs/iphone11/gate*.txt` |
 | Android armeabi-v7a | — | ❌ 只編譯 | ❌ | ❌ | ❌ | ❌ | `1462fd4` | 2026-11-27 | `logs/android_build/symbols.txt` |
 | Windows | — | ❌ 這一版沒有編譯 | ❌ | ❌ | ❌ | ❌ | — | — | 無 |
 
-這張表說的是**這一版**（API v4，加入這個功能之後）。Windows、iOS 模擬器等平台在上一版（API v3）有編譯與測試的紀錄，寫在 [平台相容性](PlatformCompatibility.md) 的總表；那些紀錄不包含這個功能。
+函式庫在 `1462fd4` 之後只改過一處：`83aafc0` 把 Apple 平台 decode thread 的優先權調高（7.1），改的那幾行在只有 Apple 平台會編譯的分支裡，所以其他平台在 `1462fd4` 量的結果沒有重量。這張表說的是**這一版**（API v4，加入這個功能之後）。Windows、iOS 模擬器等平台在上一版（API v3）有編譯與測試的紀錄，寫在 [平台相容性](PlatformCompatibility.md) 的總表；那些紀錄不包含這個功能。
 
 gate player 是 `Native~/Measurements/scripts/unity/DeviceGate.cs` 建出來的檢查 App：把 bundle 經 `UnityWebRequestAssetBundle` 與 Unity 的快取載入、由 native 讀出 AudioClip、和 `AudioClip.GetData` 比對，再經裝置真實的輸出載入並播放七種素材各 5 次。它的結果怎麼判讀見 `Native~/Measurements/scripts/unity/README.md`；結果檔沒有單一的通過／失敗行，腳本的 exit 0 只代表跑到結尾。
 
 ### 2.1 自動化測試的結果
 
-> 出處：函式庫 commit `1462fd4`，2026-11-27。gtest：`logs/linux/tests_release.log`、`tests_asan_ubsan.log`、`tests_tsan.log`，`logs/macos_m1/tests_release.log`、`tests_asan_ubsan.log`，`logs/waydroid/tests_release.log`。EditMode：`logs/linux/editmode.txt`。
+> 出處：gtest 在 Linux 的三個 log（`logs/linux/tests_release.log`、`tests_asan_ubsan.log`、`tests_tsan.log`）是 commit `f979fbd`、2026-11-30；`logs/macos_m1/tests_release.log` 是 commit `83aafc0`、2026-11-30；`logs/macos_m1/tests_asan_ubsan.log` 與 `logs/waydroid/tests_release.log` 仍是 commit `1462fd4`、2026-11-27，沒有重跑。EditMode：`logs/linux/editmode.txt`（`1462fd4`）。
 
-- **Native（`Native~/Tests`，129 個 gtest）**
-  - 這一版（commit `1462fd4`）實際跑過的：Linux x64 的 Release、ASan + UBSan、TSan 各 129/129，sanitizer 沒有報告；macOS arm64（M1）Release 129/129、clang 的 ASan + UBSan 129/129；Waydroid x86_64（Android 13）129/129。
+- **Native（`Native~/Tests`，130 個 gtest；`83aafc0` 加了一個讀回 thread 優先權的測試，在那之前是 129 個）**
+  - 實際跑過的：Linux x64 的 Release、ASan + UBSan、TSan 各 130/130，sanitizer 沒有報告；macOS arm64（M1）Release 130/130。還停在 129 個那一版（`1462fd4`）沒有重跑的：M1 上 clang 的 ASan + UBSan（129/129）、Waydroid x86_64（Android 13，129/129）。
+  - TSan 那一次是第二次跑的結果。第一次有一個測試失敗：`Stress.ConcurrentControlWithRealtimeMixer` 斷言一次 callback 的混音時間不超過一個 buffer 的長度，量到 1.002 倍。那時桌機上有別的工作在跑（load average 約 19）；單獨重跑這個測試 5 次，2 次失敗、3 次通過，整套重跑通過。這個斷言在忙碌的機器上會隨機失敗，和這一輪的修改無關（修改不在 Linux 會編譯的分支裡），沒有處理。
   - gtest 在這一版**沒有**跑的：Windows（沒有編譯）、iOS（只編譯函式庫）、Android 實機與 arm 的 ABI（只編譯函式庫）。兩支手機上跑的是 gate player，不是 gtest。其中 36 個是這一版新增的（AssetBundle 讀取、FSB5 解碼並對照 Unity 的 `AudioClip.GetData`、損毀與惡意的 bundle 與 Ogg 檔、平台解碼器對齊），所以它們在那些平台上從來沒跑過。
 - **Unity（`Tests/Editor`，37 個 EditMode 測試）**
   - 其中 5 個是這一版新增的（建一個含 Vorbis / ADPCM / PCM AudioClip 的 bundle，驗證兩條 native 讀取路徑、與 `AudioClip.GetData` 比對、確認 Unity 沒有建立 AudioClip、讀不了時的錯誤說明）。**這 5 個只在 Linux 的 Unity 6000.3.21f1 Editor 跑過**（37/37，`Native~/Measurements/logs/linux/editmode.txt`）；AudioClip 這條路另外只在 Linux Standalone Player 跑過（效能對照在 5.1；Unity 快取 → native 讀取的檢查見 `logs/linux/gate_linux_player.txt`），EditMode 測試沒有在 Windows、macOS、Android、iOS 上跑過。Android 與 iOS 另由一個檢查 App（`Native~/Measurements/scripts/unity/DeviceGate.cs`）在 Pixel 7a 上跑過一次、iPhone 11 上跑過三次：28 個 clip 全部經 native 載入、frame 數與 Unity 相同、4 個逐 sample 比對，每次執行經手機的輸出裝置載入 35 次沒有 xrun（`logs/pixel7a/gate.txt`、`logs/iphone11/gate.txt`、`gate_2_second_start.txt`、`gate_3.txt`；數字在 5.3）。
@@ -260,7 +262,7 @@ LZMA bundle 沒有隨機存取，讀這首歌要先解掉排在前面的所有�
 
 ### 5.3 手機實機（device gate player）
 
-> 出處：iPhone 11（機型代號 iPhone12,1，iOS 26.5）`logs/iphone11/gate.txt`，2026-11-30T11:51:34Z；Pixel 7a（Android 17）`logs/pixel7a/gate.txt`，2026-11-30T11:51:58Z。兩支手機上的 player 都由 commit `1462fd4` 建置（各自結果裡的 `build` 行）；執行用的腳本是 commit `3007b47`。**各一支手機；表裡是每支手機第一次執行的結果。** iPhone 11 同一天後來又跑了兩次（`logs/iphone11/gate_2_second_start.txt`、`gate_3.txt`，腳本 commit `fc4f50a`），整首解碼時間三次的對照在 7.1。
+> 出處：iPhone 11（機型代號 iPhone12,1，iOS 26.5）`logs/iphone11/gate.txt`，2026-11-30T11:51:34Z；Pixel 7a（Android 17）`logs/pixel7a/gate.txt`，2026-11-30T11:51:58Z。兩支手機上的 player 都由 commit `1462fd4` 建置（各自結果裡的 `build` 行）；執行用的腳本是 commit `3007b47`。**各一支手機；表裡是每支手機第一次執行的結果。** iPhone 11 同一天後來又跑了兩次（`logs/iphone11/gate_2_second_start.txt`、`gate_3.txt`，腳本 commit `fc4f50a`），整首解碼時間三次的對照在 7.1。**這張表是 decode thread 優先權調高之前（`1462fd4`）的數字**；調高之後 iPhone 11 的「到 READY」「第一個 frame」「全部解完」都變快，見 7.1。
 
 同一個 bundle 打進 Unity 6000.3.21f1 的 IL2CPP Development build，在 iPhone 11（A13，iOS 26.5，CoreAudio 128 frames @ 48 kHz，回報延遲 12.8 ms）與 Pixel 7a（Tensor G2，Android 17，AAudio 96 frames @ 48 kHz，回報延遲 14.5 ms）上經真實輸出裝置執行，每個素材 5 次（`logs/iphone11/gate.txt`、`logs/pixel7a/gate.txt`，各是該手機 2026-11-30 第一次執行的結果；player 由 commit `1462fd4` 建置）。「呼叫佔用主執行緒」是 `LoadClip` 那一個呼叫的時間，其餘欄位從呼叫開始算：
 
@@ -354,8 +356,8 @@ MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**�
 
 | 平台 | 編譯 | 測試 | log | 備註 |
 |---|---|---|---|---|
-| Linux x64 | ✅ GCC 16.2 | ✅ 129 個 gtest：Release、ASan + UBSan（另加 `float-cast-overflow`）、TSan 各 129/129，sanitizer 沒有報告；Unity 6000.3.21f1 EditMode 37/37；Linux Standalone Player 對照量測；Linux Player 跑 gate（Unity 快取 → VFS、與 `GetData` 比對） | `linux/tests_*.log`、`linux/editmode.txt`、`linux/unity_player_bench.txt`、`linux/gate_linux_player.txt` | bundle 由同一版 Unity 打包：LZ4、LZ4 + `AssetBundleStripUnityVersion`、LZMA、未壓縮、`DisableWriteTypeTree` |
-| macOS arm64 | ✅ Apple Clang 21（Mac mini M1，macOS 26.3） | ✅ Release 129/129，含 AudioToolbox 對齊測試；clang 的 ASan + UBSan（含 `float-cast-overflow`）129/129，沒有報告 | `macos_m1/tests_release.log`、`macos_m1/tests_asan_ubsan.log` | 讀的是 Android 與 Linux 目標的 bundle |
+| Linux x64 | ✅ GCC 16.2 | ✅ 130 個 gtest：Release、ASan + UBSan（另加 `float-cast-overflow`）、TSan 各 130/130，sanitizer 沒有報告（commit `f979fbd`，2026-11-30）；Unity 6000.3.21f1 EditMode 37/37；Linux Standalone Player 對照量測；Linux Player 跑 gate（Unity 快取 → VFS、與 `GetData` 比對） | `linux/tests_*.log`、`linux/editmode.txt`、`linux/unity_player_bench.txt`、`linux/gate_linux_player.txt` | bundle 由同一版 Unity 打包：LZ4、LZ4 + `AssetBundleStripUnityVersion`、LZMA、未壓縮、`DisableWriteTypeTree` |
+| macOS arm64 | ✅ Apple Clang 21（Mac mini M1，macOS 26.3） | ✅ Release 130/130（commit `83aafc0`，2026-11-30），含 AudioToolbox 對齊測試；clang 的 ASan + UBSan（含 `float-cast-overflow`）129/129，沒有報告（commit `1462fd4`，沒有重跑） | `macos_m1/tests_release.log`、`macos_m1/tests_asan_ubsan.log` | 讀的是 Android 與 Linux 目標的 bundle |
 | Android x86_64 | ✅ NDK（android-23） | ✅ Waydroid（Android 13）129/129，含 MediaCodec 對齊測試（native 測試程式，從 shell 執行） | `waydroid/tests_release.log` | 模擬環境，不是手機；Unity App 沒有在上面跑 |
 | Android arm64-v8a / armeabi-v7a | ✅ 編譯（各 44 個 `una_*` 符號、0 個其他符號）；arm64-v8a 與 x86_64 另打進一個 Unity IL2CPP 的 APK | ✅ arm64-v8a：gate player 在 Pixel 7a（Android 17）上跑完，28/28 個 clip 經 native 載入、frame 數與 Unity 相同、Unity 沒有建立 AudioClip；4 個逐 sample 比對（PCM、ADPCM 相同，Vorbis 相對誤差（RMS）1.19e-4，MP3 5.57e-2（就是桌機比對裡 `a44s_mp3_dol` 的訊雜比 25.1 dB，`logs/linux/accuracy_vs_unity.txt`），見 6.2 的 MP3 一段）；經 AAudio 載入 35 次，0 xrun、0 starved。❌ gtest 沒有在手機上跑；armeabi-v7a 未執行 | `android_build/symbols.txt`、`android_build/apk_jar_probe.txt`、`pixel7a/gate.txt` | 一支手機、一次執行。APK 裡沒有副檔名的 bundle 讀不了（預期，見下方 APK 一條），`.bundle` 讀得到 |
 | iOS arm64 | ✅ 編譯（靜態函式庫，44 個 `una_*` 符號）；Unity 匯出的 Xcode 專案（IL2CPP）簽章後裝到手機 | ✅ gate player 在 iPhone 11（iOS 26.5）上跑完，28/28 個 clip 經 native 載入、frame 數與 Unity 相同、Unity 沒有建立 AudioClip；4 個逐 sample 比對的結果和 Pixel 7a 相同；經 CoreAudio 載入 35 次，0 xrun、0 starved。❌ gtest 沒有在手機上跑 | `macos_m1/ios_build.log`、`macos_m1/gate_ios_unsigned_build.txt`、`iphone11/gate.txt`、`iphone11/gate_2_second_start.txt`、`iphone11/gate_3.txt` | 一支手機、同一天三次執行（三個 log 裡不是時間或記憶體取樣的內容，也就是 `build`、`cache`、`vfs`、`file`、`device backend` 這些行，逐行相同）；記憶體只有 UNAudio 自己的計數。全新安裝後的啟動有時不產生結果，見 7.2 |
@@ -384,34 +386,56 @@ MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**�
 - **Android StreamingAssets**（`jar:file://…apk!/assets/…`）：`UNAudioBundle.Open` 只能原地讀 APK 裡**沒有壓縮**的項目。Unity 的 Android 建置只對幾種副檔名不壓縮（`.bundle`、`.unity3d`、`.resource`、`.ress`、`.obb`、`.unityexp`），所以沒有副檔名的 bundle（`BuildAssetBundles` 預設就是）在 APK 裡會被 DEFLATE 壓縮，開啟回 `IOError`；把檔名加上 `.bundle`，或改用 `AssetBundle.LoadFromFile` 加 `UNAudioAssetBundles`。用 Unity 6000.3.21f1 打的 IL2CPP APK 驗證過兩種情況：`.bundle` 的項目讀得到（28 個與 9 個 clip），沒有副檔名的被拒（`logs/android_build/apk_jar_probe.txt`）。這個 log 是在 Linux 主機上用 native 工具讀那個 APK；同一個 APK（SHA-256 相同）也在 Pixel 7a 上跑過，手機上的結果相同：沒有副檔名的回 `IOError`，`.bundle` 讀到 28 個 clip（`logs/pixel7a/gate.txt` 第 46–48 行）。
 - Vorbis 與 MP3 的 bank 在載入 worker 上重排成標準串流時，bank 與新串流會短暫並存（3.6 MB 的歌重排要 1.7–3.1 ms，三個環境的 `convert_ms`），`UNAudioStats.ClipMemoryBytes` 會反映這個峰值。
 
-## 7. 兩個還沒解的實機發現
+## 7. 實機帶出的兩個發現（一個已修正，一個還沒解）
 
-### 7.1 整首歌在背景解完：兩支手機都比 Unity 久，iPhone 11 又特別慢
+### 7.1 iPhone 11 上整首歌在背景解完特別慢：decode thread 的優先權，已修正
 
-- **「822 對 292 ms」是哪裡來的**：iPhone 11（iPhone12,1，iOS 26.5）**實機**，`logs/iphone11/gate.txt`，2026-11-30T11:51:34Z 那一次執行，player 由 commit `1462fd4` 建置（該檔第 6 行的 `build`）。
+> 出處：iPhone 11（iPhone12,1，iOS 26.5）實機，2026-11-30，九次執行，每次都是全新安裝後跑；log 在 `logs/iphone11/`，每個檔的 `build` 行寫明 player 用的函式庫 commit 與 SHA-256。Pixel 7a 的對照是 `logs/pixel7a/gate.txt` 與 `gate_2.txt`。
+
+- **原本看到的「822 對 292 ms」是哪裡來的**：`logs/iphone11/gate.txt`（2026-11-30T11:51:34Z，player 由 `1462fd4` 建置）。
   - **822 ms** 是 UNAudio 以 Decode 模式載入 120 秒 Vorbis 歌曲（`clip=song_vorbis_dol mode=Decode`）5 次的 `loaded_ms` 的中位數：第 51–55 行，五個值是 822.275、825.738、819.200、813.478、825.077。
   - **292 ms** 是同一個 App 裡 Unity 自己用 Decompress On Load 載入同一個 clip **一次**的時間：第 82 行（`way=unity_audioclip`，`block_ms=291.995`、`loaded_ms=292.006`：這個呼叫佔住主執行緒 292 ms，返回時已經解完）。
-  - 所以這是「五次的中位數」對「單次」。
-- **同一支手機重跑的結果**（同一天、同一個 player，全新安裝後再跑；行號相同，第 51–55 與第 82 行）：
+  - 同一項在 Pixel 7a 上是 387.5 ms（第二次執行 371.6 ms），所以 iPhone 11 慢了約一倍，而 iPhone 11 的處理器比較快，這不合理。
+- **原因**：UNAudio 的 decode thread 在 Apple 平台被設成 `QOS_CLASS_UTILITY`。這一級在 iPhone 上會被排到效率核心。
+- **修正**（commit `83aafc0`，`Native~/Source/Core/Platform.cpp` 的 `SetCurrentThreadRole`）：decode thread 改成 `QOS_CLASS_USER_INITIATED`，也就是「使用者正在等結果的工作」。它仍然低於 stream 執行緒（`QOS_CLASS_USER_INTERACTIVE`）與系統的 real-time 輸出執行緒（9.1）。
+- **改前改後**（每一格是該次執行裡 5 次載入的中位數；兩個版本的 player 交錯著跑，最後三次在 80 秒內）：
 
-| 執行 | log | UNAudio Decode，120 秒 Vorbis（5 次的中位數） | 120 秒 MP3 | 120 秒 PCM | Unity Decompress On Load，120 秒 Vorbis（單次） |
-|---|---|---|---|---|---|
-| 11:51:34Z | `logs/iphone11/gate.txt` | 822.3 ms | 561.2 ms | 361.1 ms | 292.0 ms |
-| 14:45:27Z（第二次啟動才有結果，7.2） | `logs/iphone11/gate_2_second_start.txt` | 828.8 ms | 569.6 ms | 367.1 ms | 292.1 ms |
-| 14:46:33Z | `logs/iphone11/gate_3.txt` | 825.9 ms | 565.2 ms | 370.3 ms | 292.8 ms |
+| 執行（UTC） | 函式庫 commit、decode thread 的 QoS | log | UNAudio Decode：120 秒 Vorbis | 120 秒 MP3 | 120 秒 PCM | Unity Decompress On Load，120 秒 Vorbis（單次，主執行緒） |
+|---|---|---|---|---|---|---|
+| 11:51:34Z | `1462fd4`，utility | `logs/iphone11/gate.txt` | 822.3 ms | 561.2 ms | 361.1 ms | 292.0 ms |
+| 14:45:27Z（第二次啟動才有結果，7.2） | `1462fd4`，utility | `logs/iphone11/gate_2_second_start.txt` | 828.8 ms | 569.6 ms | 367.1 ms | 292.1 ms |
+| 14:46:33Z | `1462fd4`，utility | `logs/iphone11/gate_3.txt` | 825.9 ms | 565.2 ms | 370.3 ms | 292.8 ms |
+| 15:26:45Z | `83aafc0`，**user-initiated** | `logs/iphone11/gate_decode_qos_1.txt` | 235.7 ms | 168.7 ms | 93.6 ms | 298.0 ms |
+| 15:27:12Z | `83aafc0`，**user-initiated** | `logs/iphone11/gate_decode_qos_2.txt` | 242.7 ms | 174.8 ms | 96.1 ms | 300.7 ms |
+| 15:27:39Z | `83aafc0`，**user-initiated** | `logs/iphone11/gate_decode_qos_3.txt` | 243.0 ms | 172.1 ms | 95.2 ms | 295.9 ms |
+| 15:45:27Z | `1462fd4`，utility | `logs/iphone11/gate_4.txt` | 832.8 ms | 568.5 ms | 373.7 ms | 293.4 ms |
+| 15:45:56Z | `83aafc0`，**user-initiated** | `logs/iphone11/gate_decode_qos_4.txt` | 242.3 ms | 186.6 ms | 96.2 ms | 304.7 ms |
+| 15:46:41Z | `1462fd4`，utility | `logs/iphone11/gate_5.txt` | 830.2 ms | 565.0 ms | 376.1 ms | 292.5 ms |
 
-  三次之間的差距：Vorbis 不到 1%，MP3 約 1.5%，PCM 約 2.5%，Unity 那一欄約 0.3%。所以這不是單次的偶發值；仍然只有一支手機、一個機型。
-- **Pixel 7a 的對照**（`logs/pixel7a/gate.txt`，2026-11-30T11:51:58Z，一次執行）：同一項是第 55–59 行，中位數 387.470 ms；Unity 是第 86 行（`block_ms=339.989`、`loaded_ms=340.036`）。
-- **這裡其實是兩件事**：
-  - **兩支手機上，UNAudio 在背景解完都比 Unity 的阻塞式解碼久**（iPhone 11：822 對 292 ms；Pixel 7a：387 對 340 ms）。兩邊不是同一件工作：UNAudio 的數字包含重取樣到裝置的 48 kHz，而且是一邊混音一邊在背景解；Unity 解成 44.1 kHz，解的時候主執行緒被佔住。
-  - **iPhone 11 比 Pixel 7a 慢約一倍**（三種整首解碼都是），這才是還沒解釋的部分。
-- **可能的原因（沒有驗證）**：到 Ready 與第一個 frame 是 iPhone 比較快，整首解完卻比較慢，所以比較像背景執行緒的排程而不是解碼器。解碼執行緒在 Apple 平台被設成 `QOS_CLASS_UTILITY`（`Native~/Source/Core/Platform.cpp:125`），這一級在 iPhone 上通常排到效率核心。這是讀程式得到的指向，沒有在手機上改設定驗證。
-- **不是這一版才有的**：上一版（API v3）用另一個工具、另一次執行量的裝置解碼速度，也是 iPhone 11 比 Pixel 7a 慢，而且差距在需要重取樣時比較大；那組數字在 [效能與延遲](PerformanceGuide.md) 的「120 秒實戰音軌解碼速度」表，這裡不重抄。
-- **影響**：播放不受影響（Ready 之後就能播）。受影響的是 3.4 說的那一種情況（剛載入就跳到後面），以及 Decode 模式下「還沒解完」持續的時間。
+  - **三種整首解碼都快了 3.3 到 3.9 倍**（Vorbis 822.3–832.8 → 235.7–243.0 ms，MP3 561.2–569.6 → 168.7–186.6 ms，PCM 361.1–376.1 → 93.6–96.2 ms）。PCM 那一欄幾乎只有重取樣、沒有解碼，它和 Vorbis、MP3 同比例變快，所以慢的原因是排程，不是解碼器或 NEON 有沒有開（編譯設定的檢查在 9.2）。
+  - **現在 iPhone 11 上 UNAudio 在背景解完比 Unity 的阻塞式解碼快**（235.7–243.0 對 295.9–304.7 ms），也比 Pixel 7a 快。
+- **其他欄位有沒有變差**（同樣九次執行；每次執行取 5 次載入的中位數，表裡是各次執行之間的範圍）：
+
+| 素材、模式 | 到 READY：改前（5 次執行的範圍） | 改後（4 次） | 第一個 frame 進混音：改前 | 改後 | 單次最大：改前 | 改後 |
+|---|---|---|---|---|---|---|
+| 120 秒 Vorbis，Decode | 11.8–12.0 ms | 5.4–5.7 ms | 12.7–13.9 ms | 6.6–7.1 ms | 14.3–20.5 ms | 12.1–15.3 ms |
+| 120 秒 Vorbis，Stream | 13.5–14.1 ms | 11.6–12.2 ms | 16.0–18.0 ms | 13.7–15.7 ms | 19.7–26.2 ms | 18.1–23.3 ms |
+| 120 秒 MP3，Decode | 6.2–6.3 ms | 2.4–2.8 ms | 6.5–8.2 ms | 3.7–4.4 ms | 7.9–13.3 ms | 7.0–9.2 ms |
+| 120 秒 MP3，Stream | 5.3–6.3 ms | 2.3–4.1 ms | 7.8–8.4 ms | 3.8–5.7 ms | 8.6–11.0 ms | 5.1–6.8 ms |
+| 120 秒 ADPCM，Stream | 13.3–14.2 ms | 9.6–10.0 ms | 15.3–16.3 ms | 11.4–12.2 ms | 17.5–21.0 ms | 16.3–19.2 ms |
+| 120 秒 PCM，Decode | 14.6–15.1 ms | 7.5–8.0 ms | 15.2–17.2 ms | 8.9–9.9 ms | 15.8–35.8 ms | 18.1–34.9 ms |
+| 0.25 秒 Vorbis 音效，Decode | 3.3–3.6 ms | 1.5–1.6 ms | 4.4–5.5 ms | 2.9–3.5 ms | 4.9–6.3 ms | 4.2–4.7 ms |
+
+  到 READY 與第一個 frame 也變快，因為 READY 之前那一小段也是 decode thread 解的。九次執行的 `starved` 與 `xruns` 全部是 0。
+- **看得到的代價**：同一個 App 裡 Unity 自己那一次阻塞式解碼，用新函式庫的四次執行是 295.9–304.7 ms，用舊函式庫的五次是 292.0–293.4 ms，兩組不重疊，中位數慢 2.3%。交錯著跑也是這樣（293.4 → 304.7 → 292.5 ms），所以不是手機當時的狀態。依 player 的流程，Unity 那一次載入的時候 UNAudio 的載入都已經結束（引擎還開著、輸出執行緒在跑），為什麼會慢沒有查（處理器的溫度或頻率是可能的方向，沒有驗證）。**gate 量不到遊戲主執行緒每一幀的時間**，所以「decode thread 和主執行緒搶效能核心」的影響這裡沒有量。
+- **沒有試 `QOS_CLASS_USER_INTERACTIVE`**：那一級是給主執行緒與畫面用的，decode thread 放上去會和它們、也和 stream 執行緒同級。user-initiated 已經拿到效能核心的速度，沒有理由再往上。
+- **macOS 上沒有差別**：Mac mini M1 上兩個版本交錯跑三輪，三種素材都在 1% 以內（`logs/macos_m1/decode_qos_engine.txt`）。M1 在空閒時也讓 utility 的 thread 用效能核心。
+- **Pixel 7a 不是同一個問題**：Android 上 decode thread 是 nice 5，取樣時都在中、大核上（9.1），沒有改。Pixel 7a 上 UNAudio 背景解完仍然比 Unity 的阻塞式解碼久（387.5 對 340.0 ms；第二次 371.6 對 329.1 ms）。兩邊不是同一件工作：UNAudio 的數字包含重取樣到裝置的 48 kHz，而且是一邊混音一邊在背景解；Unity 解成 44.1 kHz，解的時候主執行緒被佔住。Pixel 7a 每次載入之間的差距也比較大（第一次執行的五次載入是 315 到 484 ms），原因沒有查。
+- **和上一版的數字對照**：上一版（API v3）用另一個工具量的裝置解碼速度也是 iPhone 11 比 Pixel 7a 慢，那組數字在 [效能與延遲](PerformanceGuide.md) 的「120 秒實戰音軌解碼速度」表，是優先權調高之前量的，這一輪沒有重量。
 
 ### 7.2 iPhone 11 上全新安裝後的啟動有時不產生結果
 
-- **看到什麼**：gate player 全新安裝後、不帶 console 啟動 11 次，其中 3 次 App 的行程在，但沒有寫出結果檔。前兩次（一次等了 50 秒，一次等了 6 分鐘）是寫腳本時遇到的，次數是當時數的，沒有 log。第三次是 2026-11-30T14:43Z 用現在的腳本跑的：等了 120 秒沒有結果，腳本重啟 App 後跑完，以 exit 3 結束，結果在 `logs/iphone11/gate_2_second_start.txt`（檔頭 `started_once_more=yes`）。三次重新啟動後都跑完。帶 console 的 8 次啟動（其中 6 次是全新安裝後）沒有發生；次數少，不能據此說 console 有影響。`logs/iphone11/gate.txt` 與 `gate_3.txt` 是沒有發生的兩次（檔頭 `started_once_more=no`）。
+- **看到什麼**：gate player 全新安裝後、不帶 console 啟動 17 次，其中 3 次 App 的行程在，但沒有寫出結果檔。前兩次（一次等了 50 秒，一次等了 6 分鐘）是寫腳本時遇到的，次數是當時數的，沒有 log。第三次是 2026-11-30T14:43Z 用現在的腳本跑的：等了 120 秒沒有結果，腳本重啟 App 後跑完，以 exit 3 結束，結果在 `logs/iphone11/gate_2_second_start.txt`（檔頭 `started_once_more=yes`）。三次重新啟動後都跑完。之後的 7 次（`gate_3.txt`、`gate_decode_qos_1` 到 `4`、`gate_4.txt`、`gate_5.txt`，兩個版本的函式庫都有）都是第一次啟動就跑完。帶 console 的 8 次啟動（其中 6 次是全新安裝後）沒有發生；次數少，不能據此說 console 有影響。
 - **停在哪裡**：不知道。看過一次 App 的資料夾：有 Metal 快取、沒有 Unity 的 bundle 快取，也就是畫面起來之後、下載 bundle 之前，這一段包含 UNAudio 引擎的初始化。系統對話框蓋住 App 與引擎初始化卡住，兩個都沒有排除。
 - **腳本怎麼處理**：`gate_ios.sh` 遇到時會重啟 App 一次把數字拿回來，但以 **exit 3** 結束、不印 `ok:`，結果檔頭記 `started_once_more=yes`。這樣的一次要算成這個問題又發生一次，不算通過。這條路徑與正常的 exit 0 路徑都在這支手機上實際走過（上面第三次，以及一分鐘後的 `gate_3.txt`）。
 - **沒有做的**：沒有把每次啟動的 console 存檔，也沒有讓 player 邊跑邊寫進度，所以還沒有能指出停在哪一行的資料。
@@ -419,13 +443,97 @@ MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**�
 ## 8. 沒做到、沒量到的
 
 - **手機上只有 gate player**：gtest、`una_bundle_probe` 的各階段時間、預算的最壞情況、壞檔的 fixture 與 fuzz、平台解碼器（MediaCodec、AudioToolbox）、第 4 節的快速切換與 seek，都沒有在手機上跑。arm64 的 sanitizer 結果來自 Mac mini M1，不是手機。
-- **手機各只有一支**：Pixel 7a 跑了一次，iPhone 11 同一天跑了三次；沒有其他機型，也沒有隔天重跑。
+- **手機各只有一支**：Pixel 7a 跑了兩次，iPhone 11 跑了九次，都在同一天；沒有其他機型，也沒有隔天重跑。
 - **這一版沒有在 Windows 上編譯或執行**（上一版的 Windows 紀錄不含這個功能）；Android armeabi-v7a 只編譯。
-- **第 7 節的兩個發現原因都沒有確認。**
+- **7.2 的原因沒有確認**（7.1 已修正）。優先權調高之後對遊戲主執行緒每一幀時間的影響沒有量；Pixel 7a 上每次載入之間差距大的原因沒有查。
+- **Windows 的編譯設定與 thread 優先權只讀了設定檔與程式**（9.1、9.2），這一版沒有在 Windows 上建置或量測。
 - **gate 腳本的失敗路徑**裡，實機上走過的只有「第一次啟動沒有結果、重啟後以 exit 3 結束」（7.2）；手機鎖住、沒有 profile、Mac 沒人登入這些只用假工具驗過。
 - **結果沒有機器可讀的總判定**：gate 的結果要逐行讀（`Native~/Measurements/scripts/unity/README.md` 列了哪些值代表失敗）。
 - **Unity 版本、bundle 種類、不可信輸入的驗證範圍**的限制在 6.5。
 - **原始碼與第三方檔案裡的註解**（`Native~/ThirdParty/stb_vorbis.c`、`Native~/ThirdParty/NOTICE.md`、gate 腳本的註解）還留著一些較早四捨五入的數字或次數（例如 `gate_ios.sh` 的註解寫 9 次裡 2 次），沒有改，因為改它們會動到被量測的檔案；附錄 C 逐一對照，以這份文件為準。另外有四處原始碼註解說平台解碼器的數字在「平台相容性」（`Native~/Include/unaudio.h`、`Native~/Source/Decode/SourceDecoder.h`、`Native~/Source/Platform/Android/MediaCodecDecoder.cpp`、`Runtime/Scripts/UNAudioTypes.cs`）：那一節現在只剩一個指到這份文件 6.3 的連結，註解沒有改。
+
+## 9. 執行緒優先權與編譯設定
+
+### 9.1 各平台各執行緒的優先權
+
+UNAudio 有三種執行緒：把聲音送給裝置的輸出執行緒（audio callback）、替 Stream 模式的 voice 補資料的 stream 執行緒、把 Decode 模式的 clip 整首解開的 decode thread。原則是輸出最高、stream 次之、decode 最低但不能低到被丟去最慢的核心。設定在 `Native~/Source/Core/Platform.cpp` 的 `SetCurrentThreadRole`；它不檢查系統呼叫的回傳值，所以下表分開寫「程式要求什麼」和「怎麼確認真的生效」。
+
+| 平台 | 輸出執行緒 | stream 執行緒 | decode thread | 怎麼確認的 |
+|---|---|---|---|---|
+| iOS | 系統的 CoreAudio IO thread，本來就是 real-time，不是 UNAudio 建立的，UNAudio 沒有也不需要去調它 | `QOS_CLASS_USER_INTERACTIVE` | `QOS_CLASS_USER_INITIATED`（`83aafc0` 之前是 `QOS_CLASS_UTILITY`） | decode thread 的效果在 iPhone 11 上量到（7.1）。輸出執行緒是讀程式與平台行為得到的，**沒有在手機上讀回它的排程**。QoS 的讀回測試在 macOS 上跑（同一段程式），沒有在 iOS 上跑 |
+| macOS | 同上（CoreAudio AUHAL 的 IO thread） | 同上 | 同上 | gtest `Regression.ThreadRolesGiveThePriorityTheyName` 在新 thread 上設角色後用 `qos_class_self()` 讀回（`logs/macos_m1/tests_release.log`） |
+| Android | AAudio 建立的 callback thread，系統給 SCHED_FIFO | nice -8 | nice 5 | Pixel 7a 上 gate 執行中用 `ps -T` 取樣（下表） |
+| Linux | PipeWire 後端用 PipeWire 自己的 data thread（是不是 real-time 由 PipeWire 與系統決定，UNAudio 不去調）；ALSA 後端的 thread 要求 SCHED_FIFO，拿不到就退成 nice -16 | nice -8（沒有權限時系統會拒絕，留在 0） | nice 5 | 同一個 gtest 讀回 decode 是 5、stream 不高於 decode（`logs/linux/tests_release.log`）；輸出執行緒沒有讀回 |
+| Windows | MMCSS「Pro Audio」，拿不到就 `THREAD_PRIORITY_TIME_CRITICAL` | `THREAD_PRIORITY_HIGHEST` | `THREAD_PRIORITY_BELOW_NORMAL` | 只讀了程式，這一版沒有在 Windows 上建置或執行 |
+
+> 出處：Pixel 7a（Android 17），2026-11-30T15:28:35Z，gate player 執行期間每秒列幾次所有 thread，共 29 次；`logs/pixel7a/thread_sched.txt`（原始列表 `thread_sched_raw.txt`，該次 gate 的結果 `gate_2.txt`）。player 的函式庫是 `1462fd4`。cpu0–3 是小核（最高 1.80 GHz），cpu4–5 中核（2.35 GHz），cpu6–7 大核（2.85 GHz）。player 先後開兩個引擎，所以 UNAudio 的 thread 出現兩組。
+
+| thread | 排程 | nice | 被取樣到幾次 | 取樣時最後跑在哪個處理器 |
+|---|---|---|---|---|
+| `FMOD Android AA` | 一般（SCHED_OTHER） | -19 | 28 | cpu4 ×28 |
+| `UNAudio Decode` | 一般（SCHED_OTHER） | 5 | 5 | cpu4 ×3 cpu6 ×1 cpu7 ×1 |
+| `UNAudio Decode` | 一般（SCHED_OTHER） | 5 | 5 | cpu4 ×3 cpu5 ×1 cpu7 ×1 |
+| `UNAudio Decode` | 一般（SCHED_OTHER） | 5 | 15 | cpu4 ×2 cpu5 ×1 cpu6 ×10 cpu7 ×2 |
+| `UNAudio Decode` | 一般（SCHED_OTHER） | 5 | 15 | cpu4 ×6 cpu5 ×7 cpu6 ×1 cpu7 ×1 |
+| `UNAudio Oboe` | SCHED_FIFO，real-time 優先權 2 | 0 | 15 | cpu4 ×5 cpu5 ×3 cpu6 ×6 cpu7 ×1 |
+| `UNAudio OboeTS` | 一般（SCHED_OTHER） | 0 | 15 | cpu4 ×6 cpu5 ×4 cpu6 ×3 cpu7 ×2 |
+| `UNAudio Stream` | 一般（SCHED_OTHER） | -8 | 5 | cpu4 ×3 cpu6 ×1 cpu7 ×1 |
+| `UNAudio Stream` | 一般（SCHED_OTHER） | -8 | 15 | cpu4 ×6 cpu5 ×5 cpu6 ×1 cpu7 ×3 |
+| `UnityMain` | 一般（SCHED_OTHER） | 0 | 28 | cpu4 ×3 cpu5 ×1 cpu6 ×10 cpu7 ×14 |
+
+怎麼讀：
+
+- **Android 上三種優先權都生效了**：輸出執行緒（`UNAudio Oboe`）是 real-time，stream 是 nice -8，decode 是 nice 5。
+- **decode thread 在取樣裡沒有出現在小核上**，都在 cpu4–7。每個 decode thread 只被取樣到 5 到 15 次，所以這只能說「沒看到」，不能說「不會」。這和 iPhone 不同：iPhone 的 utility 等級是整個被排到效率核心。因為沒有看到同樣的問題，Android 的 nice 5 沒有改。
+- **沒有加入 audio workgroup（`os_workgroup`）**：那是給「自己建立、又有 real-time 期限」的 thread 用的。UNAudio 在 Apple 平台上唯一有期限的是系統的 IO thread，它本來就在裡面；stream 與 decode 是提前補資料，沒有每個週期的期限。沒有量到需要它的問題，所以沒有加。
+
+### 9.2 編譯設定（從實際的編譯指令讀出來）
+
+> 出處：`Native~/Measurements/scripts/build_flags.py`，commit `057e69b`，2026-11-30。Linux 與三個 Android ABI（Unity 6000.3.21f1 附的 NDK）：`logs/linux/build_flags.txt`；macOS 與 iOS（Xcode generator、Release、iphoneos，也就是 plugin 的建法）：`logs/macos_m1/build_flags.txt`。腳本讀每個目標的編譯指令（不是讀 `CMakeLists.txt`），用同一組旗標預處理一個探測檔看巨集，再看建出來的函式庫。
+
+| 目標 | 最佳化等級（四個檔案都一樣） | `NDEBUG` | LTO | 指令集 | 自己的 kernel（重取樣、混音） | dr_mp3 | dr_flac | 函式庫裡的 assert 參照 | 向量指令數：重取樣／混音／Vorbis／MP3 |
+|---|---|---|---|---|---|---|---|---|---|
+| Linux x64（GCC） | `-O3` | 有 | 沒開 | SSE2（沒有 AVX） | SSE2 | SSE | SSE2 | 沒有 | 104／554／3012／1282 |
+| macOS arm64 | `-O3` | 有 | 沒開 | NEON | NEON | NEON | NEON | 沒有 | 95／384／1236／1496 |
+| iOS arm64（Xcode，靜態函式庫） | `-O3` | 有 | 沒開 | NEON | NEON | NEON | NEON | 沒有 | 48／308／1406／1460 |
+| Android arm64-v8a（NDK clang） | `-O3` | 有 | 沒開 | NEON | NEON | NEON | NEON | 沒有 | 59／285／1063／1496 |
+| Android armeabi-v7a | `-O3` | 有 | 沒開 | NEON | NEON | NEON | NEON | 沒有 | 11／111／114／444 |
+| Android x86_64 | `-O3` | 有 | 沒開 | SSE2、SSE4.1（沒有 AVX） | SSE2 | SSE | SSE2、SSE4.1 | 沒有 | 114／513／763／1534 |
+
+怎麼讀：
+
+- **每個能在這裡建置的目標都是 `-O3`、有 `NDEBUG`、SIMD 路徑都開著**，函式庫裡沒有留下 assert。每個目標的編譯指令裡最後一個最佳化旗標都是 `-O3`（NDK 另外帶 `-g`，不影響最佳化）。
+- **「向量指令數」只用來分辨「沒有」和「有」**，不是速度的指標；速度看 9.3。32 位元 ARM 的數字比較小，是因為那個目標只編譯、沒有執行過，沒有進一步查。
+- **Vorbis 解碼器（stb_vorbis）本身沒有手寫的 SIMD**，原始碼裡沒有任何 SSE 或 NEON 的呼叫；表裡它的向量指令是編譯器自動向量化出來的。這不是「沒開」，是這個解碼器沒有這條路徑。MP3（dr_mp3）與 FLAC（dr_flac）有手寫的 SSE／NEON，都開著；自己寫的重取樣與混音 kernel 也是。
+- **LTO 沒開、x64 沒有用 AVX**：這兩個是刻意量過之後不開的，見 9.3。
+- **Windows**：`Native~/CMakeLists.txt` 對 MSVC 的 Release 設的是 `/O2 /Ob2`（MSVC 沒有 `/O3`），x64 一律有 SSE2。這是讀設定檔得到的；這一版沒有在 Windows 上建置，上表沒有它。
+
+### 9.3 沒開的選項開了會怎樣，開著的選項有多少作用
+
+> 出處：`Native~/Measurements/scripts/build_variants.sh`，commit `f762a5a`，2026-11-30；Linux x64 桌機 `logs/linux/build_variants.txt`，Mac mini M1 `logs/macos_m1/build_variants.txt`。每種建置各跑三輪、輪流跑，表裡是三輪的中位數，括號是和「出貨的設定」的差距。「引擎整段流程」含重取樣到 48 kHz、在 decode thread 上跑；「只算解碼器」是單一執行緒、不含重取樣。**沒有在手機上跑。** Linux 那台當時有別的工作在跑，三輪之間的差距有 5% 左右，M1 的數字穩定得多（三輪差不到 1%），兩台結論一致的才算數。
+
+| 機器 | 建置 | 引擎整段流程到 LOADED：120 秒 Vorbis | 120 秒 PCM（幾乎只有重取樣） | 120 秒 MP3 | 只算解碼器：Vorbis | MP3 |
+|---|---|---|---|---|---|---|
+| Linux x64（Ryzen 9 5950X，GCC 16.2） | 出貨的設定（`-O3 -DNDEBUG`，SIMD 開） | 226.4 ms | 114.7 ms | 180.7 ms | 123.4 ms | 87.4 ms |
+| Linux x64（Ryzen 9 5950X，GCC 16.2） | 加 LTO | 230.0 ms（+1.6%） | 112.9 ms（-1.5%） | 177.7 ms（-1.6%） | 123.8 ms（+0.3%） | 87.6 ms（+0.2%） |
+| Linux x64（Ryzen 9 5950X，GCC 16.2） | `-O2` | 250.1 ms（+10.5%） | 115.9 ms（+1.1%） | 171.2 ms（-5.2%） | 139.7 ms（+13.2%） | 84.2 ms（-3.6%） |
+| Linux x64（Ryzen 9 5950X，GCC 16.2） | 關掉自己的 SIMD kernel（`UNAUDIO_SIMD=OFF`） | 295.0 ms（+30.3%） | 181.1 ms（+58.0%） | 246.5 ms（+36.4%） | 122.2 ms（-1.0%） | 86.6 ms（-1.0%） |
+| Linux x64（Ryzen 9 5950X，GCC 16.2） | 關掉 dr_mp3 的 SIMD（`-DDR_MP3_NO_SIMD`） | 221.1 ms（-2.3%） | 114.0 ms（-0.5%） | 208.7 ms（+15.5%） | 123.6 ms（+0.2%） | 114.2 ms（+30.7%） |
+| Linux x64（Ryzen 9 5950X，GCC 16.2） | `-march=x86-64-v3`（AVX2、FMA） | 240.8 ms（+6.4%） | 110.5 ms（-3.6%） | 182.4 ms（+0.9%） | 140.2 ms（+13.6%） | 87.3 ms（-0.2%） |
+| Mac mini M1（Apple clang 21） | 出貨的設定（`-O3 -DNDEBUG`，SIMD 開） | 178.6 ms | 73.7 ms | 132.8 ms | 101.6 ms | 61.7 ms |
+| Mac mini M1（Apple clang 21） | 加 LTO | 179.2 ms（+0.3%） | 73.5 ms（-0.2%） | 132.6 ms（-0.1%） | 102.6 ms（+1.0%） | 61.3 ms（-0.6%） |
+| Mac mini M1（Apple clang 21） | `-O2` | 181.2 ms（+1.5%） | 74.2 ms（+0.8%） | 133.9 ms（+0.9%） | 104.2 ms（+2.6%） | 62.9 ms（+2.0%） |
+| Mac mini M1（Apple clang 21） | 關掉自己的 SIMD kernel（`UNAUDIO_SIMD=OFF`） | 230.2 ms（+28.9%） | 124.6 ms（+69.1%） | 183.5 ms（+38.2%） | 101.9 ms（+0.3%） | 61.7 ms（+0.0%） |
+| Mac mini M1（Apple clang 21） | 關掉 dr_mp3 的 SIMD（`-DDR_MP3_NO_SIMD`） | 178.1 ms（-0.3%） | 73.9 ms（+0.3%） | 150.8 ms（+13.6%） | 101.8 ms（+0.3%） | 78.8 ms（+27.8%） |
+
+怎麼讀：
+
+- **LTO 沒有好處**（兩台都在 ±2% 以內），所以沒有開。熱的迴圈都在各自的一個檔案裡，跨檔案最佳化沒有東西可以做。iOS 是靜態函式庫，開 LTO 還會讓它依賴 Unity 那一端的連結器版本。
+- **AVX2 沒有好處**：這個版本的 GCC 用 `-march=x86-64-v3` 編出來的 Vorbis 解碼慢了 13.6%，其他項目在雜訊範圍內。而且開了之後函式庫在沒有 AVX2 的處理器上跑不起來。所以沒有開。
+- **`-O3` 是對的**：換成 `-O2`，Linux 上 Vorbis 慢 10% 到 13%，M1 上慢 1% 到 3%。
+- **自己的 SIMD kernel 有作用**：關掉之後整段流程慢 29% 到 69%，最明顯的是幾乎只有重取樣的 PCM。
+- **dr_mp3 的 SIMD 有作用**：關掉之後 MP3 解碼慢 28% 到 31%。
+- **這一節沒有可以補上的選項**：該開的都開著，沒開的兩個量過沒有好處。iPhone 上慢的原因是 7.1 的優先權，不是編譯設定。
 
 ## 附錄 A：log 怎麼產生的、每個 log 是什麼
 
@@ -464,15 +572,35 @@ the field. The others:
 - `linux/switch_stress.txt` and `macos_m1/switch_stress.txt` were taken on 2026-11-30 at commit
   `e6f9a32`, whose library sources are those of `1462fd4`.
 
-The commits after `1462fd4` change documentation, these logs and the measurement scripts;
-`git diff 1462fd4 HEAD -- Native~/Source Native~/ThirdParty Native~/Tests Native~/Tools Runtime Tests`
-is empty, and `git diff --stat 1462fd4 HEAD -- Native~/Measurements/scripts` shows seven files:
-`gate_ios.sh`, `gate_ios_find.py`, `gate_selftest.sh`, comments in `gate_android.sh`,
-`unity/README.md`, `switch_stress.cpp` and `switch_stress.sh`. Nothing that is compiled into
-the library or a player changed.
+- `iphone11/gate_decode_qos_1.txt` to `_4.txt` were taken on 2026-11-30 with a player re-exported
+  at commit `83aafc0` (its `build` line names that commit and the library's SHA-256);
+  `iphone11/gate_4.txt` and `gate_5.txt` with the earlier player (`1462fd4`) again, in turn
+  with the fourth of the new ones. All by `gate_ios.sh` of `fc4f50a`, from a first start.
+- `pixel7a/gate_2.txt`, `pixel7a/thread_sched.txt` and `thread_sched_raw.txt` are one run on
+  2026-11-30 of the same APK as `pixel7a/gate.txt`. Its header says `commit=unknown`: the
+  script ran from a copy on the Mac (with the SHA-256 of `gate_android.sh` in the repository),
+  not from a checkout. The listing was taken by a copy of the loop that is now
+  `scripts/android_thread_sched.sh`.
+- `linux/tests_*.log` were taken again on 2026-11-30 at `f979fbd`, and
+  `macos_m1/tests_release.log`, `build.log` and `ios_build.log` at `83aafc0` (paths of the Mac
+  replaced by `<repo>` in `build.log`). `macos_m1/tests_asan_ubsan.log`,
+  `waydroid/tests_release.log` and every other log not named in this list are still of
+  `1462fd4`.
+- `*/build_flags.txt` (`057e69b`), `*/build_variants.txt` (`f762a5a`) and
+  `macos_m1/decode_qos_engine.txt` (two commits, named in its header) were taken on 2026-11-30.
 
-Four logs are device measurements: one run of the device gate player on a Pixel 7a and three
-on an iPhone 11. Everything else is a Linux desktop (x86-64, and 32-bit x86 code for one check), a
+Since `1462fd4` the library changed in one place: commit `83aafc0` raises the QoS class of
+decode workers on Apple platforms (`Native~/Source/Core/Platform.cpp`, inside the
+`#elif defined(__APPLE__)` branch of `SetCurrentThreadRole`) and adds one test
+(`Native~/Tests/test_regressions.cpp`). `git diff --stat 1462fd4 HEAD -- Native~/Source
+Native~/ThirdParty Native~/Tools Runtime Tests Native~/Tests` shows those two files only. What
+other platforms compile from `Platform.cpp` is unchanged, which is why their logs of
+`1462fd4` were not taken again. The other commits change documentation, logs and
+`Native~/Measurements/scripts` (gate scripts, `switch_stress`, `build_flags.py`,
+`build_variants.sh`, `android_thread_sched.sh`, `thread_sched_summary.py`).
+
+The device measurements are the logs under `pixel7a/` (two runs of the device gate player)
+and `iphone11/` (nine runs). Everything else is a Linux desktop (x86-64, and 32-bit x86 code for one check), a
 Mac mini (M1) and Waydroid (an Android 13 x86_64 container on the same desktop). On the phones
 only that player ran: no unit test, no benchmark tool, no fuzzing. Nothing was run on Windows
 or on 32-bit ARM. The other Unity players that were run are Linux Standalone players.
@@ -492,6 +620,11 @@ or on 32-bit ARM. The other Unity players that were run are Linux Standalone pla
 | `linux/gate_linux_player.txt` | the device gate player run headless on Linux (Mono, Null device): a bundle through `UnityWebRequestAssetBundle` and Unity's cache read by `UNAudioAssetBundles` and compared with `AudioClip.GetData`, the bundle file read natively, load timings. Its first line names the commit and library it was built from | `scripts/unity/DeviceGate.cs` |
 | `pixel7a/gate.txt`, `iphone11/gate.txt` | the same player (IL2CPP, Development build) on a Pixel 7a (Android 17) and an iPhone 11 (iOS 26.5), through the phone's own output device: the cache and comparison checks, the bundle inside the APK or the app, and five loads of each of seven clips with time to ready, time to the first mixed frame, memory, xruns. One run each: the Pixel 7a's only run and the iPhone 11's first (its two later runs are the next row) | `scripts/gate_android.sh` (adb on the Mac the phone is attached to), `scripts/gate_ios.sh` (from ssh) |
 | `iphone11/gate_2_second_start.txt`, `iphone11/gate_3.txt` | the same player on the same iPhone 11 later that day, after a fresh install each time: a run whose first start gave no result within 120 s and that was started once more (exit status 3), and a run from a first start (exit status 0) | `scripts/gate_ios.sh` at `fc4f50a`, under the QA device lock |
+| `iphone11/gate_decode_qos_1.txt` to `_4.txt`, `iphone11/gate_4.txt`, `gate_5.txt` | the gate player on the same iPhone 11 with the library of `83aafc0` (decode workers at user-initiated QoS) four times, and with the library of `1462fd4` twice more; the last three runs alternate | `scripts/gate_ios.sh` at `fc4f50a`, under the QA device lock |
+| `pixel7a/gate_2.txt`, `pixel7a/thread_sched.txt`, `pixel7a/thread_sched_raw.txt` | a second gate run on the Pixel 7a and, while it ran, the scheduling policy, real-time priority, nice value and last processor of every thread of the app, listed 29 times | `scripts/android_thread_sched.sh`, `scripts/thread_sched_summary.py` |
+| `linux/build_flags.txt`, `macos_m1/build_flags.txt` | per target (Linux, Android arm64-v8a / armeabi-v7a / x86_64; macOS, iOS): the optimization and architecture flags of four translation units from their compile commands, the macros a probe unit sees with those flags, assert references in the library, instructions with vector operands per object | `scripts/build_flags.py` |
+| `linux/build_variants.txt`, `macos_m1/build_variants.txt` | the same loads with the probe built as shipped, with LTO, at -O2, without the SIMD kernels, without dr_mp3's SIMD and (x86-64) for x86-64-v3; three rounds in turn | `scripts/build_variants.sh` |
+| `macos_m1/decode_qos_engine.txt` | the engine flow of `575ab4c` and `83aafc0` in turn on the M1, three rounds | the loop named in its header |
 | `linux/gate_selftest.txt`, `macos_m1/gate_selftest.txt` | `gate_android.sh`, `gate_ios.sh` and `gate_ios_find.py` against stand-ins for adb, launchctl, security, xcodebuild, plutil and devicectl (48 cases), then against 53 copies of the scripts with one check removed each. This says what they do with the tools' answers, not that the real tools take those options; that part is the two device runs above | `scripts/gate_selftest.sh` |
 | `*/native_bench.txt` | per-stage timings (`decode`, best of 7) and the whole engine path (`engine`, median of 7); on macOS and Waydroid also the operating system's decoders | `scripts/bench_native.sh` |
 | `linux/unpack_budget.txt` | what hostile and edge-of-budget files cost: time of Open and of every clip read, budget, peak memory | `scripts/unpack_budget.sh` |
@@ -546,7 +679,10 @@ under `Native~/Tests/fixtures` are the small set; the LZMA ones are rebuilt by
 | eight changes of this round (the lookup table check, the budget, both, 15 submaps, the stack block, the empty codebook, the residue clamp, the float `lookup1_values`) each make a test fail when taken out | `linux/vorbis_setup_mutations.txt`: no line but `mutation=none` has `failed=none` |
 | fuzzing: 361036 bundle inputs, 372973 bank inputs, 324795 + 885204 Ogg inputs, 1080084 generated streams (456563 opened and decoded), no report | `linux/fuzz.txt`, the `totals` line |
 | header mutation finds nothing in the code before the fixes (1110129 and 1128799 inputs in 60 s each), the generator ends each of its two 60 s runs in a crash or a timeout | `linux/fuzz_setup_mode_check.txt` |
-| the three iPhone 11 runs of §7.1 (whole-clip decode medians, Unity's own load) | `iphone11/gate.txt`, `gate_2_second_start.txt`, `gate_3.txt`: lines 51 to 55 (`loaded_ms` of `clip=song_vorbis_dol mode=Decode`), the `song_mp3` and `song_pcm` `mode=Decode` lines, line 82 (`way=unity_audioclip`) |
+| the nine iPhone 11 runs of §7.1 (whole-clip decode medians, Unity's own load; ready and first-mix ranges) | the nine `iphone11/gate*.txt`: lines 51 to 55 (`loaded_ms` of `clip=song_vorbis_dol mode=Decode`), the `song_mp3` and `song_pcm` `mode=Decode` lines, line 82 (`way=unity_audioclip`, `block_ms`); `ready_ms` and `first_mix_ms` of the `way=unaudio_file` lines, median of the five loads of a run, then the range over the runs of a library |
+| thread table of §9.1 | `pixel7a/thread_sched.txt`: the `thread=` lines |
+| compile-setting table of §9.2 | `linux/build_flags.txt`, `macos_m1/build_flags.txt`: `last_O` and `flags` of the `unit=` lines, the `macros` line, `assert_references`, `with_128bit_vector_operands` of the `object=` lines |
+| build-variant table of §9.3 | `linux/build_variants.txt`, `macos_m1/build_variants.txt`: `loaded_ms` of the `what=engine` lines and `decode_ms` of the `what=decode` lines, median of the three rounds of a build |
 | changing the played clip quickly: 216 scenario lines, all `verdict=pass`, no starved frame in the 192 switching lines (48 of them, the fades, are where one could occur); first-mix times, live clips and clip memory of §4.2; silence after a seek of §4.3 | `linux/switch_stress.txt`, `macos_m1/switch_stress.txt`: the `scenario=` lines (`first_mix_ms_median`, `first_mix_ms_max`, `peak_live_clips`, `peak_clip_mb`, `silence_ms_after_seek`, `decoder_reached_target_ms`, `voice_ended_ms`), the tables use the lines after `# build=release` unless they say TSan |
 
 ## 附錄 C：不在任何 log 裡的
