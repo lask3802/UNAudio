@@ -149,7 +149,7 @@ Waydroid（Android 13）上的同一個 bench（64 voices）：x86_64 原生為 
 | ADPCM 6.0 MB | Linux x64 | 6.06 ms | 無 | 0.00 ms | 28.8 ms | 4170× |
 | PCM 21.2 MB | Linux x64 | 12.38 ms | 無 | 0.00 ms | 5.7 ms | 21129× |
 
-LZMA bundle 沒有隨機存取，讀這首歌要先解掉排在前面的所有資料（Linux 上 357.8 ms，LZ4 是 2.4 ms）。一個行程第一次遇到 Vorbis bank 時還要解開內嵌的 setup 表：只跑一次的那一列（`first_use=1`）重排容器比 7 次取最小值多 6.9 ms（macOS M1 7.1 ms，Waydroid 7.8 ms）。行動裝置的實機數字**沒有量**（沒有接上 Pixel 7a，iPhone 11 需要簽章）。
+LZMA bundle 沒有隨機存取，讀這首歌要先解掉排在前面的所有資料（Linux 上 357.8 ms，LZ4 是 2.4 ms）。一個行程第一次遇到 Vorbis bank 時還要解開內嵌的 setup 表：只跑一次的那一列（`first_use=1`）重排容器比 7 次取最小值多 6.9 ms（macOS M1 7.1 ms，Waydroid 7.8 ms）。這張表（各階段時間）**沒有在手機上量**（`una_bundle_probe` 沒有在手機上跑）；手機上量的是整段流程，見下方「手機實機」。
 
 **走完整引擎流程**（`una_bundle_probe engine`，Null 裝置 256 frames @ 48 kHz，7 次取中位數；「第一個 frame 進混音」是 READY 後立刻 Play，到收到 `VOICE_STARTED` 的時間，受 5.3 ms 的 callback 週期量化，實機還要加輸出裝置自己的延遲）：
 
@@ -166,6 +166,39 @@ LZMA bundle 沒有隨機存取，讀這首歌要先解掉排在前面的所有�
 | 120 秒 Vorbis，LZMA bundle | Stream | Linux x64 | 0.14 ms | 366.0 ms | 371.3 ms | 不適用 | 3.64 / 7.25 MB |
 
 峰值的來源：Decode 模式是 PCM 加上還沒釋放的壓縮串流；Stream 模式是重排容器當下 bank 與新串流並存的那段時間；PCM 的 Decode 是 21 MB 的 bank 加 23 MB 的 PCM，解完才放掉 bank。macOS 上 Stream 模式到 READY（14.4 ms）比 Decode 模式（5.4 ms）慢，原因沒有查。
+
+**手機實機（device gate player）**：同一個 bundle 打進 Unity 6000.3.21f1 的 IL2CPP Development build，在 iPhone 11（A13，iOS 26.5，CoreAudio 128 frames @ 48 kHz，回報延遲 12.8 ms）與 Pixel 7a（Tensor G2，Android 17，AAudio 96 frames @ 48 kHz，回報延遲 14.5 ms）上經真實輸出裝置執行，每個素材 5 次（`logs/iphone11/gate.txt`、`logs/pixel7a/gate.txt`，2026-11-30 各跑一次的結果；player 由 commit `1462fd4` 建置）。「呼叫佔用主執行緒」是 `LoadClip` 那一個呼叫的時間，其餘欄位從呼叫開始算：
+
+| 素材 | 模式 | 裝置 | 呼叫佔用主執行緒 | 到 READY | 第一個 frame 進混音（中位數／5 次最大） | 全部解完 | clip 記憶體（穩定／看到的峰值） |
+|---|---|---|---|---|---|---|---|
+| 120 秒 Vorbis | Decode 16-bit | iPhone 11 | 0.03 ms | 11.9 ms | 12.7 / 14.6 ms | 822.3 ms | 23.04 / 26.68 MB |
+|  |  | Pixel 7a | 0.03 ms | 27.5 ms | 28.2 / 37.4 ms | 387.5 ms | 23.04 / 26.68 MB |
+|  | Stream | iPhone 11 | 0.06 ms | 13.6 ms | 16.0 / 20.3 ms | 不適用 | 3.64 / 3.64 MB |
+|  |  | Pixel 7a | 0.08 ms | 24.7 ms | 30.4 / 31.2 ms | 不適用 | 3.64 / 3.64 MB |
+| 120 秒 MP3 | Decode 16-bit | iPhone 11 | 0.02 ms | 6.2 ms | 6.5 / 7.9 ms | 561.2 ms | 23.04 / 26.40 MB |
+|  |  | Pixel 7a | 0.03 ms | 18.5 ms | 20.2 / 32.5 ms | 296.0 ms | 23.04 / 26.40 MB |
+|  | Stream | iPhone 11 | 0.03 ms | 5.5 ms | 8.4 / 11.0 ms | 不適用 | 3.36 / 3.36 MB |
+|  |  | Pixel 7a | 0.05 ms | 14.0 ms | 15.5 / 33.2 ms | 不適用 | 3.36 / 3.36 MB |
+| 120 秒 ADPCM | Stream | iPhone 11 | 0.02 ms | 14.2 ms | 15.9 / 18.5 ms | 不適用 | 5.95 / 5.95 MB |
+|  |  | Pixel 7a | 0.07 ms | 22.4 ms | 24.9 / 34.2 ms | 不適用 | 5.95 / 5.95 MB |
+| 120 秒 PCM | Decode 16-bit | iPhone 11 | 0.02 ms | 14.6 ms | 16.2 / 18.1 ms | 361.1 ms | 23.04 / 44.21 MB |
+|  |  | Pixel 7a | 0.03 ms | 54.1 ms | 54.5 / 68.3 ms | 187.3 ms | 23.04 / 44.21 MB |
+| 0.25 秒 Vorbis 音效 | Decode 16-bit | iPhone 11 | 0.03 ms | 3.3 ms | 5.3 / 5.4 ms | 5.3 ms | 48 / 48 KB |
+|  |  | Pixel 7a | 0.06 ms | 2.5 ms | 3.6 / 14.6 ms | 3.6 ms | 48 / 48 KB |
+
+35 次載入（每支手機）`starved` 與 `xruns` 都是 0。記憶體是 UNAudio 自己的 `ClipMemoryBytes`，峰值是量測迴圈取樣看到的最大值，短於一個取樣間隔的峰值看不到（Stream 模式重排容器的那一段就沒有被看到）。Pixel 7a 另外有 `/proc` 的 RSS 差量：Decode 一首歌 19.5–25.8 MB，Stream 3.3–8.9 MB；iPhone 上沒有這個數字。
+
+同一個 player 裡 Unity 自己載入同一批 clip（`AssetBundle.LoadAsset<AudioClip>`，各一次，給個量級；Development build 的 Unity 載入時間可能和正式版不同）：
+
+| 素材 | Unity 的 Load Type | iPhone 11：`LoadAsset` 佔用主執行緒 | Pixel 7a | Unity 回報的記憶體 |
+|---|---|---|---|---|
+| 120 秒 Vorbis | Decompress On Load | 292.0 ms | 340.0 ms | 21.17 MB |
+| 120 秒 Vorbis | Compressed In Memory | 1.8 ms | 5.0 ms | 3.61 MB |
+| 120 秒 MP3 | Compressed In Memory | 1.1 ms | 2.4 ms | 3.36 MB |
+| 120 秒 PCM | Decompress On Load | 15.7 ms | 23.6 ms | 21.17 MB |
+| 0.25 秒 Vorbis 音效 | Decompress On Load | 0.9 ms | 1.0 ms | 44.9 KB |
+
+怎麼讀：手機上的結論和桌機相同，呼叫本身不佔主執行緒（中位數 0.02–0.08 ms），一首 120 秒的歌 6.5–54.5 ms 後第一個 frame 進混音（各素材的中位數），Unity 的 Decompress On Load 則把主執行緒佔住 292–340 ms。但 **Decode 模式在背景把整首解完的時間，iPhone 11 上比 Unity 自己解還久**（Vorbis 822 ms 對 292 ms；Pixel 7a 是 387 ms 對 340 ms）。三個整首解碼都是這個型態（iPhone 11 對 Pixel 7a：822／387、561／296、361／187 ms），到 READY 與第一個 frame 卻是 iPhone 比較快，所以比較像背景 worker 的排程而不是解碼器本身：解碼 worker 在 Apple 平台設成 `QOS_CLASS_UTILITY`（`Native~/Source/Core/Platform.cpp`），這一級在 iPhone 上通常排到效率核心。這是從程式看到的設定，**沒有在手機上改設定驗證**。兩邊也不是同一件工作：UNAudio 的數字含重取樣到裝置的 48 kHz（23.04 MB 就是 120 秒 48 kHz 16-bit 立體聲），而且是一邊混音一邊在背景解；Unity 解成 44.1 kHz、解的時候主執行緒不能做別的事。播放不受影響（READY 之後就能播），但「全部解完才能做的事」（例如立刻 seek 到尾端）在 iPhone 上要等比較久。平台解碼器（AudioToolbox / MediaCodec）沒有在手機上量：gate player 用預設的 `Auto`，走的是內建解碼器。
 
 **不可信的 bundle 最多花多少**：native 讀取把檔案當成不可信的輸入。每次 `Open`、每次讀一個 clip 各有一份解壓預算 `max(2 MB, 16 × 檔案大小)`（上限 4 GB；這一段的 MB 都是 2^20 bytes），超過就回 `UnsupportedFormat`，而且是在解壓那一段之前就拒絕。下表是刻意做到「剛好在預算內」的檔案在 Linux（Ryzen 9 5950X，Release）上實際花掉的時間，也就是同樣大小的檔案能被接受的最壞情況（`logs/linux/unpack_budget.txt`）：
 

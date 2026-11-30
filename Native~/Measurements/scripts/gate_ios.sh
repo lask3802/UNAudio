@@ -140,10 +140,12 @@ if fetch; then rm -f "$OUT.tmp"; echo "an earlier result is still on the device 
 xcrun devicectl device process launch --device "$DEVICE" "$ID" || { echo "launch failed (on the phone: trust the developer under Settings > General > VPN & Device Management, then run this again)" >&2; exit 1; }
 # The player writes Documents/gate.txt whole when it has ended, so the file is the signal.
 echo "waiting up to $WAIT s for the run to finish (keep the phone unlocked)"
-# Seen on an iPhone 11 (iOS 26.5) in 2 of 8 starts made this way: the process was there and
-# the player never ran. Why was not found (the display was on, the phone not locked; 6 starts
-# with --console all ran). Started again, it ran both times, so the app is started once more
-# if nothing has come by a third of the wait, and the result says that it was.
+# Seen on an iPhone 11 (iOS 26.5) in 2 of 9 starts made this way after a fresh install: the
+# process was there and no result came (50 s one time, 6 minutes the other). Where the player
+# had stopped is not known: before the bundle download, so a system dialog over the app and a
+# hang while the engine starts are both possible (the display was on, the phone not locked; 8
+# starts with --console all ran). Started again, it ran both times, so the app is started
+# once more if nothing has come by a third of the wait, and the result says that it was.
 AGAIN=$((WAIT / 3)); again=no
 waited=0
 ended=""

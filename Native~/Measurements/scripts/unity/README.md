@@ -36,8 +36,8 @@ Unity -batchmode -nographics -quit -projectPath <proj> [-buildTarget Android|iOS
       -gateTarget Linux|Android|iOS -gateBundles <out>/<Linux|Android|iOS>/lz4 -gateCommit <commit> -playerOut <player path>
 <player>.x86_64 -batchmode -nographics -gateNull -gateOut <file>     # Linux, headless, Null device
 sh ../gate_android.sh <gate.apk> <file>                               # a phone on adb
-sh ../gate_ios.sh <Xcode project> <team id> <device name> <file>      # on the Mac, in its own Terminal
-sh ../gate_selftest.sh <scratch dir>                                  # the two scripts against stand-ins for adb, xcodebuild and devicectl
+sh ../gate_ios.sh <Xcode project> <team id|auto> <device name|model> <file>   # on the Mac; works from ssh
+sh ../gate_selftest.sh <scratch dir>                                  # the scripts against stand-ins for adb, launchctl, xcodebuild and devicectl
 ```
 
 The Android build wants `libUNAudio.so` under `Assets/Plugins/Android/libs/<abi>/`, the iOS
@@ -45,6 +45,16 @@ build `libUNAudio.a` under `Assets/Plugins/iOS/`. `BuildGate` puts the bundle `m
 StreamingAssets twice, as `gate_main` and as `gate_main.bundle`: Unity's Android build
 stores only a few extensions uncompressed in the APK (`.bundle` among them), so the first
 copy is deflated and can only be read through Unity, the second can be read in place.
+
+`gate_ios.sh` needs nobody at the Mac: from a remote shell it runs itself as a one-off launchd
+job in the session of the user logged in at the Mac's screen (where the login keychain with
+the signing key is unlocked), relays the output and removes the job. `auto` takes the team
+from a wildcard development profile already on the Mac, and a model such as `iPhone12,1`
+finds the phone, so no name or id has to be typed or kept anywhere:
+`ssh <mac> 'cd <dir> && sh gate_ios.sh <Xcode project> auto iPhone12,1 <file>'`. What still
+has to be true: somebody is logged in at the Mac, the phone is attached, paired, unlocked and
+in Developer Mode, and a profile that covers the phone exists (`GATE_ALLOW_PROVISIONING=1`
+lets Xcode make one; without it the developer account is not touched).
 
 Reading a result:
 
@@ -54,6 +64,9 @@ Reading a result:
   library it puts into the APK, so the file in the APK is smaller and has another SHA-256 (the
   arm64 one: 8.6 MB given, 0.8 MB in the APK): to check that a device ran this build, compare
   the GNU build ID (`readelf -n`), which stripping keeps.
+- `# started_once_more=yes` in the header of an iPhone result: no result had come by a third
+  of the wait and the script started the app again (2 of 9 starts on the iPhone 11; why is not known, see
+  `Native~/Measurements/README.md`). The result is that of the second start.
 - The last line is `gate=done`, or `gate=aborted ...` when an exception stopped the player.
   The player deletes an earlier result when it starts and writes its file whole before it logs
   that line; the scripts remove the app before they install it (reinstalling keeps an app's
@@ -67,6 +80,8 @@ Reading a result:
   that its length is Unity's (converted to the engine's rate where the clip has another).
 - Memory: `rss_delta_kb` is read from `/proc` and says `unavailable` on iOS, where the only
   memory figure is `clip_bytes`, UNAudio's own count of what its clips hold.
-- The player is a Development build (the Android script reads its file with `run-as`).
+- The player is a Development build (the Android script reads its file with `run-as`, or from
+  the app's external files directory when the file is not in the internal one, as on the
+  Pixel 7a: `result_from=` in the header says which).
   UNAudio's native timings are not affected; Unity's own `AudioClip` load times, printed for
   scale, and managed overhead may differ from a release build of a game.

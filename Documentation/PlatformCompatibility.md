@@ -38,19 +38,19 @@ Unity 打包時不管 Load Type，都把 AudioClip 的音訊存成一個 **FSB5 
 
 原始資料是 `logs/macos_m1/native_bench.txt` 與 `logs/waydroid/native_bench.txt` 裡 `decoder=AudioToolbox`／`MediaCodec`／`built-in` 的列。換算成倍數：AudioToolbox 慢 2.5 倍；MediaCodec 解長的 Vorbis 慢 5.6 倍、MP3 慢 4.9 倍，0.25 秒的音效慢 53 倍（每個 clip 都要付一次固定的啟動成本）。
 
-MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**（沒有接上 Pixel 7a）；iOS 的 AudioToolbox 只在 macOS 上執行過，iPhone 上**只有編譯**。另外，Decode 模式用平台解碼器、Stream 模式用內建解碼器時，同一個 clip 兩種模式的 sample 值會有解碼器取整等級的差異（時間對齊相同）。
+MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**；iOS 的 AudioToolbox 只在 macOS 上執行過，**沒有在 iPhone 上執行過**（在 Pixel 7a 與 iPhone 11 上跑的 gate player 用預設的 `Auto`，走內建解碼器）。另外，Decode 模式用平台解碼器、Stream 模式用內建解碼器時，同一個 clip 兩種模式的 sample 值會有解碼器取整等級的差異（時間對齊相同）。
 
 **各平台的驗證程度（這個功能）**
 
-全部在 commit `1462fd4` 上執行，log 在 `Native~/Measurements/logs`。
+全部在 commit `1462fd4` 上執行，log 在 `Native~/Measurements/logs`。兩支手機上的 gate player 也是由 `1462fd4` 建置，在 2026-11-30 執行。
 
 | 平台 | 編譯 | 測試 | log | 備註 |
 |---|---|---|---|---|
 | Linux x64 | ✅ GCC 16.2 | ✅ 129 個 gtest：Release、ASan + UBSan（另加 `float-cast-overflow`）、TSan 各 129/129，sanitizer 沒有報告；Unity 6000.3.21f1 EditMode 37/37；Linux Standalone Player 對照量測；Linux Player 跑 gate（Unity 快取 → VFS、與 `GetData` 比對） | `linux/tests_*.log`、`linux/editmode.txt`、`linux/unity_player_bench.txt`、`linux/gate_linux_player.txt` | bundle 由同一版 Unity 打包：LZ4、LZ4 + `AssetBundleStripUnityVersion`、LZMA、未壓縮、`DisableWriteTypeTree` |
 | macOS arm64 | ✅ Apple Clang 21（Mac mini M1，macOS 26.3） | ✅ Release 129/129，含 AudioToolbox 對齊測試；clang 的 ASan + UBSan（含 `float-cast-overflow`）129/129，沒有報告 | `macos_m1/tests_release.log`、`macos_m1/tests_asan_ubsan.log` | 讀的是 Android 與 Linux 目標的 bundle |
 | Android x86_64 | ✅ NDK（android-23） | ✅ Waydroid（Android 13）129/129，含 MediaCodec 對齊測試（native 測試程式，從 shell 執行） | `waydroid/tests_release.log` | 模擬環境，不是手機；Unity App 沒有在上面跑 |
-| Android arm64-v8a / armeabi-v7a | ✅ 編譯（各 44 個 `una_*` 符號、0 個其他符號）；arm64-v8a 與 x86_64 另打進一個 Unity IL2CPP 的 APK | ❌ 未執行 | `android_build/symbols.txt`、`android_build/apk_jar_probe.txt` | 實機未測。APK 只在主機上用 native 工具讀過裡面的 bundle（見下方 APK 一條），App 本身沒有跑 |
-| iOS arm64 | ✅ 編譯（靜態函式庫，44 個 `una_*` 符號）；Unity 匯出的 Xcode 專案（IL2CPP）不簽章編譯成功 | ❌ 未執行 | `macos_m1/ios_build.log`、`macos_m1/gate_ios_unsigned_build.txt` | 實機未測；iOS 目標的 bundle 只在 Linux 上檢查過內部檔名規則（`linux/cab_names.txt`） |
+| Android arm64-v8a / armeabi-v7a | ✅ 編譯（各 44 個 `una_*` 符號、0 個其他符號）；arm64-v8a 與 x86_64 另打進一個 Unity IL2CPP 的 APK | ✅ arm64-v8a：gate player 在 Pixel 7a（Android 17）上跑完，28/28 個 clip 經 native 載入、frame 數與 Unity 相同、Unity 沒有建立 AudioClip；4 個逐 sample 比對（PCM、ADPCM 相同，Vorbis 相對誤差 1.19e-4，MP3 5.57e-2，見上方 MP3 一段）；經 AAudio 載入 35 次，0 xrun、0 starved。❌ gtest 沒有在手機上跑；armeabi-v7a 未執行 | `android_build/symbols.txt`、`android_build/apk_jar_probe.txt`、`pixel7a/gate.txt` | 一支手機、一次執行。APK 裡沒有副檔名的 bundle 讀不了（預期，見下方 APK 一條），`.bundle` 讀得到 |
+| iOS arm64 | ✅ 編譯（靜態函式庫，44 個 `una_*` 符號）；Unity 匯出的 Xcode 專案（IL2CPP）簽章後裝到手機 | ✅ gate player 在 iPhone 11（iOS 26.5）上跑完，28/28 個 clip 經 native 載入、frame 數與 Unity 相同、Unity 沒有建立 AudioClip；4 個逐 sample 比對的結果和 Pixel 7a 相同；經 CoreAudio 載入 35 次，0 xrun、0 starved。❌ gtest 沒有在手機上跑 | `macos_m1/ios_build.log`、`macos_m1/gate_ios_unsigned_build.txt`、`iphone11/gate.txt` | 一支手機、一次執行；記憶體只有 UNAudio 自己的計數。**未解的觀察**：9 次不帶 console 的全新安裝後啟動裡有 2 次，App 的行程在、過了 50 秒以上沒有寫出結果（其中一次看過容器：有 Metal 快取、沒有 Unity 的 bundle 快取，也就是停在畫面起來之後、下載 bundle 之前，這一段包含 UNAudio 引擎初始化）。停在哪一行沒有查到，系統對話框與引擎初始化卡住都不能排除。重新啟動後兩次都跑完；8 次帶 console 的啟動沒有發生。腳本現在會自動重啟一次並記在結果裡 |
 | Windows | ❌ 未編譯 | ❌ | 無 | `UnityBundle.cpp` 的 Windows 讀檔分支（`_fseeki64`）沒有編譯過 |
 
 **限制**
@@ -72,7 +72,7 @@ MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**�
 - **不支援**：加密的 bundle（Unity 中國版的加密旗標）、serialized file 格式不是 22 的 bundle、big-endian 目標、UnityWeb / UnityRaw 封裝、多聲道的 MP3 bank、tracker 格式（mod / xm…）、主機平台專用編碼（XMA、AT9、HEVAG 等）。遇到時載入回 `UnsupportedFormat`，不會當掉。
 - **LZMA bundle**（`BuildAssetBundleOptions.None` 的預設）沒有隨機存取：讀一個 clip 要解掉排在它前面的全部資料。36 MB 的測試 bundle 中，取一首歌 LZ4 是 2.4 ms，LZMA 是 357.8 ms（`logs/linux/native_bench.txt`）。開檔只解一遍，但每讀一個 clip 都要從區塊開頭解起。
 - **Stream 模式不從磁碟串流**：整份壓縮資料留在 native 記憶體（120 秒 Vorbis 約 3.6 MB），不像 Unity 的 Streaming Load Type 只留約 0.2 MB。
-- **`UNAudioAssetBundles` 走 Unity 檔案系統的那條路**靠「bundle 內部檔名 = `CAB-` + bundle 名稱的 MD4」這個 `BuildPipeline.BuildAssetBundles` 的規則（Unity 6000.3.21f1 打的 4 個 Linux、2 個 Android、2 個 iOS 測試 bundle 都符合，`logs/linux/cab_names.txt`）；Scriptable Build Pipeline / Addressables 打的 bundle **沒有驗證**，不符合時 `CanReadNatively` 回 false。`UNAudioBundle.Open(path)` 不依賴這個規則。 從 Unity 快取出來的 bundle（`UnityWebRequestAssetBundle` 加 hash，第二次載入下載 0 bytes）也掛得上：Linux Standalone Player 上 28 個 clip 全部經這條路載入、Unity 沒有建立 AudioClip、4 個可比對的和 `GetData` 相符（`logs/linux/gate_linux_player.txt`）。**Android 與 iOS 上這條路沒有跑過。**
+- **`UNAudioAssetBundles` 走 Unity 檔案系統的那條路**靠「bundle 內部檔名 = `CAB-` + bundle 名稱的 MD4」這個 `BuildPipeline.BuildAssetBundles` 的規則（Unity 6000.3.21f1 打的 4 個 Linux、2 個 Android、2 個 iOS 測試 bundle 都符合，`logs/linux/cab_names.txt`）；Scriptable Build Pipeline / Addressables 打的 bundle **沒有驗證**，不符合時 `CanReadNatively` 回 false。`UNAudioBundle.Open(path)` 不依賴這個規則。 從 Unity 快取出來的 bundle（`UnityWebRequestAssetBundle` 加 hash，第二次載入下載 0 bytes）也掛得上：Linux Standalone Player 上 28 個 clip 全部經這條路載入、Unity 沒有建立 AudioClip、4 個可比對的和 `GetData` 相符（`logs/linux/gate_linux_player.txt`）。Pixel 7a 與 iPhone 11 上同一個檢查的結果相同：第二次載入下載 0 bytes、28 個 clip 全部經這條路載入、Unity 沒有建立 AudioClip（`logs/pixel7a/gate.txt`、`logs/iphone11/gate.txt` 的 `cache` 與 `vfs` 列）。
 - **Android StreamingAssets**（`jar:file://…apk!/assets/…`）：`UNAudioBundle.Open` 只能原地讀 APK 裡**沒有壓縮**的項目。Unity 的 Android 建置只對幾種副檔名不壓縮（`.bundle`、`.unity3d`、`.resource`、`.ress`、`.obb`、`.unityexp`），所以沒有副檔名的 bundle（`BuildAssetBundles` 預設就是）在 APK 裡會被 DEFLATE 壓縮，開啟回 `IOError`；把檔名加上 `.bundle`，或改用 `AssetBundle.LoadFromFile` 加 `UNAudioAssetBundles`。用 Unity 6000.3.21f1 打的 IL2CPP APK 驗證過兩種情況：`.bundle` 的項目讀得到（28 個與 9 個 clip），沒有副檔名的被拒（`logs/android_build/apk_jar_probe.txt`）。這是在 Linux 主機上用 native 工具讀那個 APK，**App 本身沒有在 Android 上跑過**。
 - Vorbis 與 MP3 的 bank 在載入 worker 上重排成標準串流時，bank 與新串流會短暫並存（3.6 MB 的歌重排要 1.7–3.1 ms，三個環境的 `convert_ms`），`UNAudioStats.ClipMemoryBytes` 會反映這個峰值。
 

@@ -1,30 +1,58 @@
-# commit=1462fd4ed630a00925c992b6c278234d9fe536b6 uncommitted_files=0
-# date=2026-11-27T20:27:15Z
+# commit=3007b47dce5d260cc3eb8ecd74315b54a2dff47a uncommitted_files=0
+# date=2026-11-30T11:50:56Z
 # system=Linux 7.2.15-1-omarchy x86_64
 # cpu=AMD Ryzen 9 5950X 16-Core Processor
 # command=gate_selftest.sh <scratch>
-PASS gate_android.sh when=nodevice exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="no devices/emulators found"
-PASS gate_android.sh when=twodevices exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="more than one device"
-PASS gate_android.sh when=logcatfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="could not clear the device log"
-PASS gate_android.sh when=startfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="could not start"
-PASS gate_android.sh when=uninstallfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="an earlier result is still on the device"
-PASS gate_android.sh when=neverdone exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="did not finish"
-PASS gate_android.sh when=aborted exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="the player stopped: gate=aborted exception=Boom"
-PASS gate_android.sh when=donelogonly exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="not whole"
-PASS gate_android.sh when=filewithoutdone exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="did not finish"
-PASS gate_android.sh when=done exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no said_holds="1 lines report an error"
-PASS gate_ios.sh when=buildfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="xcodebuild failed"
-PASS gate_ios.sh when=installfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="install failed"
-PASS gate_ios.sh when=launchfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="launch failed"
-PASS gate_ios.sh when=uninstallfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="an earlier result is still on the device"
-PASS gate_ios.sh when=neverdone exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="did not finish"
-PASS gate_ios.sh when=partial exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="did not finish"
-PASS gate_ios.sh when=aborted exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="the player stopped: gate=aborted exception=Boom"
-PASS gate_ios.sh when=oldplayer exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no said_holds="not whole"
-PASS gate_ios.sh when=done exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no said_holds="ok: "
-PASS gate_ios.sh when=relativeout exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no said_holds="ok: "
+PASS gate_android.sh when=nodevice exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="no devices/emulators found"
+PASS gate_android.sh when=twodevices exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="more than one device"
+PASS gate_android.sh when=logcatfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="could not clear the device log"
+PASS gate_android.sh when=startfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="could not start"
+PASS gate_android.sh when=uninstallfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="an earlier result is still on the device"
+PASS gate_android.sh when=neverdone exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="did not finish"
+PASS gate_android.sh when=aborted exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="the player stopped: gate=aborted exception=Boom"
+PASS gate_android.sh when=donelogonly exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="not whole"
+PASS gate_android.sh when=filewithoutdone exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="did not finish"
+PASS gate_android.sh when=done exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no left_behind=no second_start=ok said_holds="1 lines report an error"
+PASS gate_ios.sh when=buildfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="xcodebuild failed"
+PASS gate_ios.sh when=installfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="install failed"
+PASS gate_ios.sh when=launchfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="launch failed"
+PASS gate_ios.sh when=locked exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="the phone is locked"
+PASS gate_ios.sh when=uninstallfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="an earlier result is still on the device"
+PASS gate_ios.sh when=neverdone exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="did not finish"
+PASS gate_ios.sh when=partial exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="did not finish"
+PASS gate_ios.sh when=aborted exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="the player stopped: gate=aborted exception=Boom"
+PASS gate_ios.sh when=oldplayer exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="not whole"
+PASS gate_ios.sh when=done exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no left_behind=no second_start=ok said_holds="ok: "
+PASS gate_ios.sh when=relativeout exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no left_behind=no second_start=ok said_holds="ok: "
+PASS gate_ios.sh when=stalls_once exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no left_behind=no second_start=ok said_holds="starting the app once more"
+PASS gate_ios.sh when=done_late exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no left_behind=no second_start=ok said_holds="ok: "
+PASS gate_ios.sh when=allowprov exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no left_behind=no second_start=ok said_holds="ok: "
+PASS gate_ios.sh when=model exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no left_behind=no second_start=ok said_holds="ok: "
+PASS gate_ios.sh when=auto exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no left_behind=no second_start=ok said_holds="ok: "
+PASS gate_ios.sh when=auto_byname exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no left_behind=no second_start=ok said_holds="ok: "
+PASS gate_ios.sh when=auto_nophone exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="0 devices known to this Mac fit"
+PASS gate_ios.sh when=auto_twophones exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="2 devices known to this Mac fit"
+PASS gate_ios.sh when=auto_unpaired exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="not paired"
+PASS gate_ios.sh when=auto_not_attached exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="not attached"
+PASS gate_ios.sh when=auto_phone_not_in_profile exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="0 teams have"
+PASS gate_ios.sh when=auto_expired_profile exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="0 teams have"
+PASS gate_ios.sh when=auto_other_certificate exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="0 teams have"
+PASS gate_ios.sh when=auto_adhoc_profile exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="0 teams have"
+PASS gate_ios.sh when=auto_twoteams exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="2 teams have"
+PASS gate_ios.sh when=remote exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no left_behind=no second_start=ok said_holds="ok: "
+PASS gate_ios.sh when=remote_auto exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no left_behind=no second_start=ok said_holds="ok: "
+PASS gate_ios.sh when=remote_allowprov exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no left_behind=no second_start=ok said_holds="ok: "
+PASS gate_ios.sh when=remote_quoted exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no left_behind=no second_start=ok said_holds="ok: "
+PASS gate_ios.sh when=remote_relative exit=0 (expected 0) whole_result_of_this_run=yes (expected yes) earlier_result_returned=no left_behind=no second_start=ok said_holds="ok: "
+PASS gate_ios.sh when=remote_buildfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="xcodebuild failed"
+PASS gate_ios.sh when=remote_neverdone exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="within 2 s"
+PASS gate_ios.sh when=remote_hangs exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="took longer than 2 s"
+PASS gate_ios.sh when=remote_nosession exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="nobody is logged in"
+PASS gate_ios.sh when=remote_bootstrapfails exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="could not start a job"
+PASS gate_ios.sh when=remote_killed exit=1 (expected 1) whole_result_of_this_run=no (expected no) earlier_result_returned=no left_behind=no second_start=ok said_holds="ended without saying how"
 failures=0
 mutant=android_no_device_check noticed_by_cases=2
+mutant=android_earlier_out_file_kept noticed_by_cases=5
 mutant=android_keeps_earlier_data noticed_by_cases=2
 mutant=android_trusts_the_uninstall noticed_by_cases=1
 mutant=android_log_not_cleared_check noticed_by_cases=1
@@ -32,12 +60,45 @@ mutant=android_start_not_checked noticed_by_cases=1
 mutant=android_ignores_the_last_line noticed_by_cases=3
 mutant=android_ignores_the_first_line noticed_by_cases=1
 mutant=android_keeps_carriage_returns noticed_by_cases=3
-mutant=ios_build_not_checked noticed_by_cases=1
-mutant=ios_keeps_earlier_data noticed_by_cases=2
+mutant=ios_build_not_checked noticed_by_cases=2
+mutant=ios_earlier_out_file_kept noticed_by_cases=19
+mutant=ios_keeps_earlier_data noticed_by_cases=5
 mutant=ios_trusts_the_uninstall noticed_by_cases=1
-mutant=ios_out_file_relative_to_the_project noticed_by_cases=1
+mutant=ios_out_file_relative_to_the_project noticed_by_cases=2
+mutant=ios_project_relative_to_the_job noticed_by_cases=1
 mutant=ios_install_not_checked noticed_by_cases=1
 mutant=ios_launch_not_checked noticed_by_cases=1
 mutant=ios_ignores_the_last_line noticed_by_cases=2
 mutant=ios_ignores_the_first_line noticed_by_cases=1
+mutant=ios_never_starts_the_app_again noticed_by_cases=1
+mutant=ios_starts_again_beside_the_first noticed_by_cases=1
+mutant=ios_starts_the_app_every_time noticed_by_cases=3
+mutant=ios_starts_again_at_once noticed_by_cases=1
+mutant=ios_result_does_not_say_it_started_again noticed_by_cases=13
+mutant=ios_lock_not_checked noticed_by_cases=1
+mutant=ios_always_asks_the_developer_account noticed_by_cases=19
+mutant=ios_never_asks_the_developer_account noticed_by_cases=2
+mutant=ios_signs_in_the_remote_session noticed_by_cases=10
+mutant=ios_session_at_the_screen_not_checked noticed_by_cases=1
+mutant=ios_job_start_not_checked noticed_by_cases=1
+mutant=ios_job_left_behind noticed_by_cases=10
+mutant=ios_temp_files_left_behind noticed_by_cases=10
+mutant=ios_relay_left_running noticed_by_cases=9
+mutant=ios_job_asks_the_developer_account noticed_by_cases=5
+mutant=ios_job_without_the_callers_wait noticed_by_cases=1
+mutant=ios_waits_for_ever_for_a_dead_job noticed_by_cases=1
+mutant=ios_no_limit_on_the_job noticed_by_cases=1
+mutant=ios_how_the_job_ended_dropped noticed_by_cases=3
+mutant=ios_job_without_a_status_passes noticed_by_cases=1
+mutant=ios_does_not_wait_for_the_job noticed_by_cases=7
+mutant=ios_device_name_not_quoted noticed_by_cases=1
+mutant=find_takes_the_first_phone noticed_by_cases=1
+mutant=find_unpaired_phone noticed_by_cases=1
+mutant=find_phone_not_attached noticed_by_cases=1
+mutant=find_takes_an_expired_profile noticed_by_cases=8
+mutant=find_takes_an_ad_hoc_profile noticed_by_cases=1
+mutant=find_takes_a_profile_of_another_app noticed_by_cases=8
+mutant=find_takes_a_profile_without_the_phone noticed_by_cases=1
+mutant=find_takes_a_profile_without_the_certificate noticed_by_cases=1
+mutant=find_takes_one_of_two_teams noticed_by_cases=1
 mutants_not_noticed=0
