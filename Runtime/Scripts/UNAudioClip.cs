@@ -340,6 +340,8 @@ namespace UNAudio
         /// A Decode clip that is still decoding in the background is decoded to its end only while a voice
         /// that was not stopped plays it. Otherwise decoding ends: at once when no voice plays the clip,
         /// else once the frames a fading voice can still reach are decoded.
+        /// Voices of this clip that have already ended are collected by this call: their handles are
+        /// invalid from here on, not from the next update.
         /// </remarks>
         public void Dispose()
         {
