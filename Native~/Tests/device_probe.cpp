@@ -31,6 +31,7 @@
 
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <alsa/asoundlib.h>
+#include <malloc.h>
 #elif defined(__ANDROID__)
 #include <aaudio/AAudio.h>
 #include <dlfcn.h>
@@ -400,8 +401,8 @@ int RunEngine(int argc, char** argv) {
                 } else if (evBuf[k].type == UNA_EVENT_DEVICE_CHANGED) {
                     una_device_info cur{};
                     una_get_device_info(&cur);
-                    std::printf("EVENT UNA_EVENT_DEVICE_CHANGED rate=%d backend=%d (%s)\n",
-                                evBuf[k].value, cur.backend, BackendName(cur.backend));
+                    std::printf("EVENT UNA_EVENT_DEVICE_CHANGED rate=%lld backend=%d (%s)\n",
+                                static_cast<long long>(evBuf[k].value), cur.backend, BackendName(cur.backend));
                 }
             }
         }
@@ -480,11 +481,47 @@ bool ReadWholeFile(const std::string& path, std::vector<uint8_t>& out) {
     return n == out.size();
 }
 
+#if defined(__linux__) && !defined(__ANDROID__)
+struct LinuxMemInfo {
+    long vmRssKb = -1;
+    long rssAnonKb = -1;
+    long vmHwmKb = -1;
+    size_t uordKb = 0;
+};
+
+LinuxMemInfo ReadLinuxMem() {
+    LinuxMemInfo m{};
+    if (FILE* f = std::fopen("/proc/self/status", "r")) {
+        char line[256];
+        while (std::fgets(line, sizeof(line), f)) {
+            long val = 0;
+            if (std::sscanf(line, "VmRSS: %ld kB", &val) == 1) m.vmRssKb = val;
+            else if (std::sscanf(line, "RssAnon: %ld kB", &val) == 1) m.rssAnonKb = val;
+            else if (std::sscanf(line, "VmHWM: %ld kB", &val) == 1) m.vmHwmKb = val;
+        }
+        std::fclose(f);
+    }
+#if defined(__GLIBC__)
+    const struct mallinfo2 mi = mallinfo2();
+    m.uordKb = mi.uordblks / 1024;
+#endif
+    return m;
+}
+#endif
+
 int RunField(int argc, char** argv) {
     const double seconds = argc > 2 ? std::atof(argv[2]) : 30.0;
     const char* fixDir = (argc > 3 && std::strcmp(argv[3], "-") != 0) ? argv[3] : nullptr;
     const int reqBuf = argc > 4 ? std::atoi(argv[4]) : 0;
     const int reqExcl = argc > 5 ? std::atoi(argv[5]) : 0;
+#if defined(__linux__) && !defined(__ANDROID__)
+    {
+        const auto m = ReadLinuxMem();
+        std::printf("SOAK_MEM stage=start rss_kb=%ld rss_anon_kb=%ld hwm_kb=%ld heap_uord_kb=%zu\n",
+                    m.vmRssKb, m.rssAnonKb, m.vmHwmKb, m.uordKb);
+        std::fflush(stdout);
+    }
+#endif
 
     // 1. Decode & Stream throughput on Manual device (hardware-independent).
     struct FixItem { const char* name; const char* file; bool isBgm; };
@@ -570,6 +607,20 @@ int RunField(int argc, char** argv) {
             una_update();
         }
         una_shutdown();
+#if defined(__linux__) && !defined(__ANDROID__)
+        {
+            const auto m1 = ReadLinuxMem();
+            std::printf("SOAK_MEM stage=after_decode rss_kb=%ld rss_anon_kb=%ld hwm_kb=%ld heap_uord_kb=%zu\n",
+                        m1.vmRssKb, m1.rssAnonKb, m1.vmHwmKb, m1.uordKb);
+#if defined(__GLIBC__)
+            malloc_trim(0);
+#endif
+            const auto m2 = ReadLinuxMem();
+            std::printf("SOAK_MEM stage=after_trim rss_kb=%ld rss_anon_kb=%ld hwm_kb=%ld heap_uord_kb=%zu\n",
+                        m2.vmRssKb, m2.rssAnonKb, m2.vmHwmKb, m2.uordKb);
+            std::fflush(stdout);
+        }
+#endif
     }
     if (bgmBytes.empty()) bgmBytes = MakeToneWav(48000, 4);
     if (sfxBytes.empty()) sfxBytes = MakeToneWav(48000, 1);
@@ -739,7 +790,7 @@ int RunField(int argc, char** argv) {
     const int64_t tStart = una_host_time_ns();
     const int64_t tEnd = tStart + static_cast<int64_t>(seconds * 1e9);
     int64_t nextHit = tStart + 250000000LL;
-    int64_t nextProgress = tStart + 60000000000LL;
+    int64_t nextProgress = tStart + (seconds >= 120.0 ? 60000000000LL : 5000000000LL);
     while (una_host_time_ns() < tEnd) {
         const int64_t now = una_host_time_ns();
         if (now >= nextHit) {
@@ -765,13 +816,22 @@ int RunField(int argc, char** argv) {
         if (st.cpu_load_peak > cpuPeak) cpuPeak = st.cpu_load_peak;
         ++cpuSamples;
 
-        if (seconds >= 120.0 && now >= nextProgress) {
+        if (seconds >= 10.0 && now >= nextProgress) {
+#if defined(__linux__) && !defined(__ANDROID__)
+            const auto mem = ReadLinuxMem();
+            std::printf("SOAK_PROGRESS elapsed_s=%.0f callbacks=%lld xruns=%lld starved=%lld disc=%lld voices=%d "
+                        "cpu_peak=%.2f%% rss_kb=%ld rss_anon_kb=%ld heap_uord_kb=%zu samples=%zu\n",
+                        (now - tStart) * 1e-9, (long long)st.callbacks, (long long)st.device_xruns,
+                        (long long)st.starved_frames, (long long)s.clock.discontinuities, st.active_voices,
+                        cpuPeak * 100.0, mem.vmRssKb, mem.rssAnonKb, mem.uordKb, samples.size());
+#else
             std::printf("SOAK_PROGRESS elapsed_s=%.0f callbacks=%lld xruns=%lld starved=%lld disc=%lld voices=%d cpu_peak=%.2f%%\n",
                         (now - tStart) * 1e-9, (long long)st.callbacks, (long long)st.device_xruns,
                         (long long)st.starved_frames, (long long)s.clock.discontinuities, st.active_voices,
                         cpuPeak * 100.0);
+#endif
             std::fflush(stdout);
-            nextProgress += 60000000000LL;
+            nextProgress += (seconds >= 120.0 ? 60000000000LL : 5000000000LL);
         }
 
         una_event evBuf[64];
@@ -1487,12 +1547,43 @@ int RunLoopback(int argc, char** argv) {
 }
 #endif
 
+int RunOpenClose(int argc, char** argv) {
+    const int cycles = argc > 2 ? std::atoi(argv[2]) : 10;
+    for (int i = 0; i < cycles; ++i) {
+        una_config cfg{};
+        cfg.struct_size = sizeof(cfg);
+        cfg.device_type = UNA_DEVICE_DEFAULT;
+        if (una_init(&cfg) != UNA_OK) {
+            std::printf("OPENCLOSE_FAIL cycle=%d init\n", i);
+            return 2;
+        }
+        if (const char* sil = std::getenv("UNAUDIO_PROBE_SILENT"); sil && std::strcmp(sil, "1") == 0) {
+            una_set_master_volume(0.0f, 0.0f);
+        }
+        SleepMs(250);
+        una_device_info di{};
+        una_get_device_info(&di);
+        una_stats st{};
+        una_get_stats(&st);
+        std::printf("cycle=%d backend=%d (%s) callbacks=%lld\n", i, di.backend, BackendName(di.backend),
+                    (long long)st.callbacks);
+        una_shutdown();
+        if (st.callbacks <= 0) {
+            std::printf("OPENCLOSE_FAIL cycle=%d zero_callbacks\n", i);
+            return 3;
+        }
+    }
+    std::printf("OPENCLOSE_OK cycles=%d\n", cycles);
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc > 1 && std::strcmp(argv[1], "engine") == 0) return RunEngine(argc, argv);
     if (argc > 1 && std::strcmp(argv[1], "field") == 0) return RunField(argc, argv);
     if (argc > 1 && std::strcmp(argv[1], "disconnect") == 0) return RunDisconnect(argc, argv);
+    if (argc > 1 && std::strcmp(argv[1], "openclose") == 0) return RunOpenClose(argc, argv);
 #if defined(__linux__) && !defined(__ANDROID__)
     if (argc > 1 && std::strcmp(argv[1], "loopback") == 0) return RunLoopback(argc, argv);
     if (argc > 1 && std::strcmp(argv[1], "listen") == 0) return RunListen(argc, argv);

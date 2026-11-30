@@ -68,6 +68,8 @@ struct State {
     double ioBufSec = 0.0;
     double floorSum = 0.0;
     int floorCount = 0;
+    int floorSkip = 0;
+    std::atomic<int> floorResetReq{0};
     std::atomic<double> noiseFloor{0.002};
     std::atomic<int64_t> armNs{0};
     std::atomic<int> ready{0};
@@ -75,6 +77,7 @@ struct State {
     std::atomic<int64_t> hwTsNs{0};
     std::atomic<double> subMs{0.0};
     std::atomic<double> peak2k{0.0};
+    std::atomic<double> maxSeen2k{0.0};
 } g;
 
 static OSStatus OnInput(void*, AudioUnitRenderActionFlags* flags, const AudioTimeStamp* ts,
@@ -94,12 +97,21 @@ static OSStatus OnInput(void*, AudioUnitRenderActionFlags* flags, const AudioTim
 
     const int64_t armed = g.armNs.load(std::memory_order_acquire);
     if (armed == 0) {
+        if (g.floorResetReq.exchange(0, std::memory_order_acq_rel) != 0) {
+            g.floorSum = 0.0;
+            g.floorCount = 0;
+            g.floorSkip = 40;
+            g.noiseFloor.store(0.002, std::memory_order_relaxed);
+        }
         double pk = 0.0;
         for (UInt32 i = 0; i < nFrames; ++i) {
             double m = g.det.Push(g.buf[i]);
             if (m > pk) pk = m;
         }
-        if (g.floorCount < 150) {
+        // Skip initial startup/route-switch transient blocks before measuring settled noise floor.
+        if (g.floorSkip > 0) {
+            --g.floorSkip;
+        } else if (g.floorCount < 120) {
             g.floorSum += pk;
             ++g.floorCount;
             g.noiseFloor.store(g.floorSum / g.floorCount, std::memory_order_relaxed);
@@ -108,9 +120,14 @@ static OSStatus OnInput(void*, AudioUnitRenderActionFlags* flags, const AudioTim
     }
     if (g.ready.load(std::memory_order_relaxed) != 0) return noErr;
 
-    const double thresh = std::max(0.010, g.noiseFloor.load(std::memory_order_relaxed) * 6.0);
+    const double thresh = std::max(0.010, g.noiseFloor.load(std::memory_order_relaxed) * 4.5);
+    double prevMax = g.maxSeen2k.load(std::memory_order_relaxed);
     for (UInt32 i = 0; i < nFrames; ++i) {
         double m = g.det.Push(g.buf[i]);
+        if (m > prevMax) {
+            prevMax = m;
+            g.maxSeen2k.store(m, std::memory_order_relaxed);
+        }
         if (m >= thresh) {
             // CoreAudio RemoteIO input mHostTime corresponds to when sample 0 of the rendered buffer
             // arrived at the IO cycle; subtract AVAudioSession.inputLatency to get mic-capsule ADC time.
@@ -135,14 +152,14 @@ static OSStatus OnInput(void*, AudioUnitRenderActionFlags* flags, const AudioTim
 
 extern "C" {
 
-int ac_start(int* outRate, int* outBurst) {
+int ac_start_with_mode(int useMeasurement, int* outRate, int* outBurst) {
     if (g.unit) return 0;
     AVAudioSession* sess = [AVAudioSession sharedInstance];
     NSError* err = nil;
     [sess setCategory:AVAudioSessionCategoryPlayAndRecord
           withOptions:AVAudioSessionCategoryOptionDefaultToSpeaker | AVAudioSessionCategoryOptionMixWithOthers
                 error:&err];
-    [sess setMode:AVAudioSessionModeMeasurement error:&err];
+    [sess setMode:(useMeasurement ? AVAudioSessionModeMeasurement : AVAudioSessionModeDefault) error:&err];
     [sess setPreferredSampleRate:48000.0 error:&err];
     [sess setPreferredIOBufferDuration:(128.0 / 48000.0) error:&err];
     [sess setActive:YES error:&err];
@@ -182,9 +199,11 @@ int ac_start(int* outRate, int* outBurst) {
     g.det.Init(g.rate);
     g.floorSum = 0.0;
     g.floorCount = 0;
+    g.floorSkip = 120; // skip ~320 ms of AudioUnit start / route-switch transient
     g.noiseFloor.store(0.002);
     g.armNs.store(0);
     g.ready.store(0);
+    g.maxSeen2k.store(0.0);
 
     if (AudioUnitInitialize(g.unit) != noErr || AudioOutputUnitStart(g.unit) != noErr) {
         AudioComponentInstanceDispose(g.unit);
@@ -196,12 +215,24 @@ int ac_start(int* outRate, int* outBurst) {
     return 0;
 }
 
+int ac_start(int* outRate, int* outBurst) {
+    return ac_start_with_mode(0, outRate, outBurst);
+}
+
 void ac_arm(int64_t tCallNs) {
     g.ready.store(0, std::memory_order_relaxed);
+    g.maxSeen2k.store(0.0, std::memory_order_relaxed);
     g.armNs.store(tCallNs, std::memory_order_release);
 }
 
 void ac_disarm() { g.armNs.store(0, std::memory_order_release); }
+
+void ac_reset_floor() {
+    g.armNs.store(0, std::memory_order_release);
+    g.floorResetReq.store(1, std::memory_order_release);
+}
+
+double ac_get_max_seen_2k() { return g.maxSeen2k.load(std::memory_order_relaxed); }
 
 int ac_poll(int64_t* outRawNs, int64_t* outHwTsNs, double* outSubMs, double* outPeak, double* outNoise) {
     if (outNoise) *outNoise = g.noiseFloor.load(std::memory_order_relaxed);

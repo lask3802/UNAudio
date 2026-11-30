@@ -127,7 +127,7 @@
 
 ## 原生 C API
 
-`Native~/Include/unaudio.h`，前綴 `una_`，`UNA_API_VERSION 3`（v3 新增 `una_stats.device_xruns` 與 `UNA_EVENT_DEVICE_LOST = 21`）。所有輸入設定 struct（`una_config`、`una_clip_params`、`una_play_params`）皆有 `struct_size` 欄位做 ABI 檢查；輸出查詢 struct（如 `una_stats`、`una_device_info`）不含 `struct_size`，跨版本整合請以 `una_api_version()` 比對 `UNA_API_VERSION`（C# 層於初始化時強制檢查版本相符）。Linux 與 Android 透過 linker version script（`Native~/Source/Engine/unaudio.map`）嚴格只匯出 36 個 `una_*` 動態符號。C# 層是它的薄包裝，其他引擎或工具也可以直接使用。
+`Native~/Include/unaudio.h`，前綴 `una_`，`UNA_API_VERSION 3`（v3 新增 `una_stats.device_xruns` 與 `UNA_EVENT_DEVICE_LOST = 21`）。所有輸入設定 struct（`una_config`、`una_clip_params`、`una_play_params`）皆有 `struct_size` 欄位做 ABI 檢查；輸出查詢 struct（如 `una_stats`、`una_device_info`）不含 `struct_size`，跨版本整合請以 `una_get_api_version()` 比對 `UNA_API_VERSION`（C# 層於初始化時強制檢查版本相符）。Linux 與 Android 透過 linker version script（`Native~/Source/Engine/unaudio.map`）嚴格只匯出 36 個 `una_*` 動態符號。C# 層是它的薄包裝，其他引擎或工具也可以直接使用。
 
 帶時間的命令超過 8192 筆待執行時，API 回 `UNA_E_QUEUE_FULL`，不會被提早套用。串流 clip 搭配 `UNA_CLIP_FLAG_BORROW` 時，借用的記憶體要保留到 `UNA_EVENT_CLIP_FREED`。
 
