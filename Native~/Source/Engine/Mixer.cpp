@@ -47,7 +47,10 @@ void Engine::OnRender(float* out, int frames, int channels, int64_t presentNs) {
         // Per block, not per callback: the control thread works out from this how far a voice
         // can get before a command reaches it (Engine::NoteStopping), whatever the callback size.
         // VoicePlay, NoteStopping and NoteUnsettled must read the same head: a voice's predicted
-        // timeline is anchored at the one and evaluated at the others.
+        // timeline is anchored at the one and evaluated at the others. That is needed, and not
+        // enough: a Play queued after a block has taken its commands starts a block later than
+        // VoicePlay predicted, so NoteStopping goes by where a voice starts until StartVoice
+        // has put the real timeline in place of the prediction.
         dspFrame_.store(audioDsp_, std::memory_order_release);
     }
 
@@ -416,9 +419,9 @@ void Engine::StartVoice(VoiceSlot& s, int slotIndex, int64_t dsp, int64_t lateFr
         }
         timelineStart = dsp - lateFrames;
     }
-    s.phase.store(static_cast<int32_t>(v.paused ? VoicePhase::Paused : VoicePhase::Playing), std::memory_order_release);
     s.timing.Reset(dsp, SourcePos(v), EffectiveRate(v));
     s.timing.startDsp.store(timelineStart, std::memory_order_relaxed);
+    s.phase.store(static_cast<int32_t>(v.paused ? VoicePhase::Paused : VoicePhase::Playing), std::memory_order_release);
     PushAudioEvent(UNA_EVENT_VOICE_STARTED, VoiceHandle(slotIndex, v.gen), dsp, lateFrames);
 }
 

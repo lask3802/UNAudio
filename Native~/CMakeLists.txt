@@ -216,6 +216,7 @@ if(UNAUDIO_BUILD_TESTS)
         Tests/test_bundle.cpp
         Tests/test_decode_ahead.cpp
         Tests/test_decode_release.cpp
+        Tests/test_decode_release_race.cpp
         ${UNA_API_SOURCES})
     target_link_libraries(UNAudioTests PRIVATE unaudio_core GTest::gtest)
     target_compile_definitions(UNAudioTests PRIVATE

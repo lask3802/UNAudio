@@ -674,12 +674,15 @@ void Engine::NoteStopping(VoiceSlot& slot, int64_t at, int fadeFrames) {
         // the mixer renders before it sees the command), at the fastest rate a voice can have.
         const int64_t total = clip->totalFrames;
         const int64_t head = dspFrame_.load(std::memory_order_acquire);
+        // Before the timeline: StartVoice publishes the phase after the timeline it resets.
+        const int32_t ph = slot.phase.load(std::memory_order_acquire);
         VoiceTiming::Copy t;
         slot.timing.Read(t);
         int64_t segDsp = 0;
         double segSrc = 0.0, segRate = 0.0;
         double pos = EvalSegments(t, static_cast<double>(head), &segDsp, &segSrc, &segRate);
-        if (head < segDsp) pos = segSrc;   // not started yet: it starts there
+        if (head < segDsp || ph == static_cast<int32_t>(VoicePhase::Pending) || ph == static_cast<int32_t>(VoicePhase::Scheduled))
+            pos = segSrc;   // not started by the mixer yet: it starts there
         const int64_t from = std::max<int64_t>(0, std::min(total, static_cast<int64_t>(std::floor(pos)) - 1));
         int buffer = 0;
         {
