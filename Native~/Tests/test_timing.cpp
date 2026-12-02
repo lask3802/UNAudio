@@ -141,13 +141,16 @@ TEST(Timing, RealtimeDeviceClockIsSmoothAndMonotonic) {
     bool prevSteady = false;
     int64_t prevEpoch = -1;
     double worst = 0;
-    int checked = 0, stalled = 0;
+    int checked = 0, held = 0;
+    int64_t firstDisc = -1, lastDisc = 0;
     for (int i = 0; i < 300; ++i) {
         una_clock before{}, after{};
         una_get_clock(&before);
         una_voice_timing t{};
         ASSERT_EQ(una_voice_get_timing(v, 0, &t), UNA_OK);
         una_get_clock(&after);
+        if (firstDisc < 0) firstDisc = before.discontinuities;
+        lastDisc = after.discontinuities;
         // The clock epoch the reading belongs to, when no new epoch began while it was taken.
         const int64_t epoch = before.discontinuities == after.discontinuities ? after.discontinuities : -2;
         // Audible frame held at the last mixed frame: the device thread is behind.
@@ -163,10 +166,8 @@ TEST(Timing, RealtimeDeviceClockIsSmoothAndMonotonic) {
                 worst = std::max(worst, std::fabs(dAudio - dHost));
                 ++checked;
             } else {
-                ++stalled;
+                ++held;
             }
-        } else if (i > 0) {
-            ++stalled;
         }
         prevSec = t.audible_seconds;
         prevNs = t.host_ns;
@@ -175,6 +176,10 @@ TEST(Timing, RealtimeDeviceClockIsSmoothAndMonotonic) {
         std::this_thread::sleep_for(std::chrono::microseconds(3000));
     }
     una_shutdown();
-    EXPECT_GE(checked, 200) << stalled << " of 299 steps crossed a stalled device thread";
+    // A clock that keeps starting over is broken, not a slow machine: a stalled CI VM gave
+    // 4-5 new epochs in a run, a clock that re-anchors on every callback about 90.
+    EXPECT_LE(lastDisc - firstDisc, 20) << "new clock epochs";
+    EXPECT_GE(checked, 200) << held << " steps with the audible frame held at the mix head, "
+                            << (lastDisc - firstDisc) << " new clock epochs";
     EXPECT_LT(worst, 0.0015) << "seconds";  // < 1.5 ms deviation per step
 }

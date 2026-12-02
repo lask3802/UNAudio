@@ -181,7 +181,7 @@ public:
     DeviceInfo Info() const override { return CurrentInfo(); }
 
     uint64_t XRunCount() const override {
-        return closedXruns_.load(std::memory_order_relaxed) + liveXruns_.load(std::memory_order_relaxed);
+        return reportedXruns_.load(std::memory_order_relaxed);
     }
 
     // ── Oboe callbacks (via StreamBridge) ──────────────────────────────
@@ -223,7 +223,9 @@ public:
                             oboe::convertToText(error));
         std::shared_ptr<oboe::AudioStream> old = std::move(stream_);
         renderEnabled_.store(false);
-        closedXruns_.fetch_add(liveXruns_.exchange(0, std::memory_order_relaxed), std::memory_order_relaxed);
+        closedXruns_ += liveXruns_;
+        liveXruns_ = 0;
+        PublishXRuns_l();
 
         // Retry while the owner still wants audio, like a device that comes back
         // after a slow route switch. Stopped: one attempt, Start() does the rest.
@@ -372,9 +374,10 @@ private:
             if (xruns && xruns.value() >= 0) {
                 // Start() after a Stop() (suspend / resume) reuses this stream, whose count
                 // keeps the xruns already moved here: only what came after the base is new.
-                closedXruns_.fetch_add(XRunsSinceBase_l(xruns.value()), std::memory_order_relaxed);
+                closedXruns_ += XRunsSinceBase_l(xruns.value());
                 xrunBase_ = xruns.value();
-                liveXruns_.store(0, std::memory_order_relaxed);
+                liveXruns_ = 0;
+                PublishXRuns_l();
             }
             __android_log_print(ANDROID_LOG_INFO, kLogTag, "Oboe stream stopped: %lld frames rendered, xruns %d",
                                 static_cast<long long>(framesRendered_.load()), xruns ? xruns.value() : -1);
@@ -388,6 +391,10 @@ private:
         const int64_t c = count;
         return static_cast<uint64_t>(c >= xrunBase_ ? c - xrunBase_ : c);
     }
+
+    // XRunCount() is read without mutex_ (stats, also during Stop): publish closed and
+    // live as one value, so that moving xruns from one to the other is never seen halfway.
+    void PublishXRuns_l() { reportedXruns_.store(closedXruns_ + liveXruns_, std::memory_order_relaxed); }
 
     void ResetAnchor_l() {
         anchorNs_.store(0, std::memory_order_relaxed);
@@ -427,7 +434,8 @@ private:
     void PollTimestamp_l() {
         const auto xruns = stream_->getXRunCount();
         if (xruns && xruns.value() >= 0) {
-            liveXruns_.store(XRunsSinceBase_l(xruns.value()), std::memory_order_relaxed);
+            liveXruns_ = XRunsSinceBase_l(xruns.value());
+            PublishXRuns_l();
         }
         const auto ts = stream_->getTimestamp(CLOCK_MONOTONIC);
         if (!ts) return;
@@ -500,6 +508,8 @@ private:
     int64_t firstLiveNs_ = 0;   // host time of the first poll whose position moved
     bool unconfirmed_ = false;  // publishing anchors that no second poll confirmed
     int64_t xrunBase_ = 0;      // the stream's xrun count already in closedXruns_
+    uint64_t closedXruns_ = 0;  // xruns of earlier streams and of this one before its last stop
+    uint64_t liveXruns_ = 0;    // xruns of the current stream since xrunBase_
     int64_t pendingDelta_ = 0;
     int64_t pendingAnchor_ = 0;
     int64_t pendingPosition_ = 0;
@@ -516,8 +526,7 @@ private:
     std::atomic<int64_t> framesRendered_{0};
     std::atomic<int64_t> anchorNs_{0}; // host time of rendered frame 0; 0 = unknown
     std::atomic<int64_t> leadNs_{0};   // presentNs - now of the last timestamped callback
-    std::atomic<uint64_t> closedXruns_{0};
-    std::atomic<uint64_t> liveXruns_{0};
+    std::atomic<uint64_t> reportedXruns_{0}; // closedXruns_ + liveXruns_, see PublishXRuns_l
 
     mutable std::mutex infoMutex_;
     DeviceInfo info_{};

@@ -2,8 +2,6 @@
 
 #include "unaudio.h"
 
-#include <cstdio>
-
 namespace {
 
 // A test that calls una_init itself and stops at a failed ASSERT returns before its
@@ -12,8 +10,9 @@ namespace {
 class ShutDownLeftoverEngine : public ::testing::EmptyTestEventListener {
     void OnTestEnd(const ::testing::TestInfo& info) override {
         if (!una_is_initialized()) return;
-        if (info.result() && info.result()->Passed())
-            std::fprintf(stderr, "[ WARNING  ] %s.%s left the engine running\n", info.test_suite_name(), info.name());
+        // Still the current test here (listeners appended last run first in OnTestEnd), so the
+        // failure is the test's own. A failed test is already reported.
+        if (info.result() && info.result()->Passed()) ADD_FAILURE() << "the test left the engine running";
         una_shutdown();
     }
 };
