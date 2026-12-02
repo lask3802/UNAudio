@@ -223,6 +223,7 @@ public:
                             oboe::convertToText(error));
         std::shared_ptr<oboe::AudioStream> old = std::move(stream_);
         renderEnabled_.store(false);
+        closedXruns_.fetch_add(liveXruns_.exchange(0, std::memory_order_relaxed), std::memory_order_relaxed);
 
         // Retry while the owner still wants audio, like a device that comes back
         // after a slow route switch. Stopped: one attempt, Start() does the rest.

@@ -2,7 +2,7 @@
 
 UNAudio 繞過 Unity 內建音訊，直接用各平台最低延遲的輸出 API 播放聲音，並把「現在喇叭正在播哪一個樣本」精準地交給 C#。適合音樂遊戲、節奏判定、需要樣本級對拍的玩法，以及想把大量音檔放在 AssetBundle 裡、又不想付 AudioClip 匯入與記憶體成本的專案。
 
-- **低延遲輸出**：WASAPI（IAudioClient3 / exclusive）、CoreAudio（AUHAL / RemoteIO）、AAudio / OpenSL ES（Oboe）、Linux PipeWire（動態載入，預設，支援斷線偵測自動重連與 ALSA 退回）與 ALSA。
+- **低延遲輸出**：WASAPI（IAudioClient3 / exclusive）、CoreAudio（AUHAL / RemoteIO）、AAudio / OpenSL ES（Oboe）、Linux PipeWire（動態載入，預設，支援播放／暫停期間斷線自動重連、ALSA 退回與 daemon 恢復後自動切回 PipeWire）與 ALSA。
 - **AudioClip 照原樣打包，native 直接讀**：bundle 裡用 Unity 一般匯入設定（PCM / ADPCM / Vorbis / MP3，任何 Load Type）的 AudioClip，由 C++ 層從 bundle 取出壓縮資料、留在 native 記憶體解碼，不必改匯入設定，Unity 也不會建立 AudioClip 物件。
 - **AssetBundle 直接讀音檔**：OGG Vorbis、MP3、FLAC、WAV，依內容判斷格式。`TextAsset.GetData<byte>()` 的原生記憶體指標直接交給 native，不產生任何與音檔大小成比例的 managed `byte[]` 複製（單次 `Load(TextAsset)` 僅產生固定 `< 2048 B` 的 C# 包裝物件配置）。
 - **Native 非同步解碼**：stb_vorbis / dr_mp3 / dr_flac + polyphase sinc 重取樣在 worker thread 執行，第一段 8192 frame 解完就能播，其餘在背景繼續。長音樂可用串流模式邊播邊解。seek 一律樣本精準，MP3 依 LAME 標頭去掉前後的 padding（gapless）。
@@ -11,7 +11,7 @@ UNAudio 繞過 Unity 內建音訊，直接用各平台最低延遲的輸出 API 
 - **精準時間**：每個 callback 的「播放時間戳」經 delay-locked loop 平滑，`voice.Time` 回報已扣除 backend 自報輸出延遲、在 callback 之間連續前進且單調的播放位置。
 - **C# 完全可控**：clip / voice handle、16 條 bus、master、事件（開始、結束、loop、資料不足、串流錯誤、裝置斷線／變更）都在主執行緒回呼；`UNAudioEngine.GetStats()` 回報各後端實際 `DeviceXRuns` 計數；資產可以設成 preload，引擎啟動後自動載入。
 
-> 狀態：2.1.0（開發分支含 Linux PipeWire 後端與全平台實機實測）。已在 Windows、Linux 實機（PipeWire 1.6.9 / ALSA + Unity 6 Editor 與 Linux Standalone Player）、Android 實機（Google Pixel 7a，AAudio MMAP LowLatency + Unity IL2CPP APK）、Waydroid（Android 13，x86_64 與 arm64 轉譯 + Unity APK）、macOS（M4，arm64 / Rosetta）、iOS 模擬器（原生 + Unity IL2CPP App）與 **iOS 實機（iPhone 11，A13 Bionic，iOS 26.5，CoreAudio RemoteIO 60 秒實測 + Unity IL2CPP App）**全數完成解碼與低延遲實測，見 [平台相容性](Documentation/PlatformCompatibility.md)。
+> 狀態：2.1.0（開發分支含 Linux PipeWire 後端與跨平台實機實測）。已在 Linux 實機（PipeWire 1.6.9 / ALSA + Unity 6 Editor 與 Linux Standalone Player）、Android 實機（Google Pixel 7a，AAudio MMAP LowLatency + Unity IL2CPP APK）、Waydroid（Android 13，x86_64 93/93 + Unity APK；arm64 轉譯 92/93，詳見相容性表）、macOS（M4，arm64 / Rosetta）、iOS 模擬器（原生 + Unity IL2CPP App）與 **iOS 實機（iPhone 11，A13 Bionic，iOS 26.5，CoreAudio RemoteIO + Unity IL2CPP App）**完成實測（Windows 沿用 2.1.0 基線驗證），詳見 [平台相容性](Documentation/PlatformCompatibility.md)。
 
 ## 安裝
 
@@ -161,11 +161,11 @@ cmake -S Native~ -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHI
 - Native：`Native~/Tests`，168 個 gtest，涵蓋解碼（Vorbis 對照 libvorbis，MP3 / FLAC 對照 ffmpeg）、樣本精準 seek、SIMD 與純量結果一致、重取樣、時鐘 DLL、樣本精準排程、串流與串流錯誤、壓力測試與 review 找到的問題的回歸測試。
   - 其中 36 個是這一版新增的（AssetBundle 讀取、FSB5 解碼並對照 Unity 的 `AudioClip.GetData`、損毀與惡意的 bundle 與 Ogg 檔、平台解碼器對齊）。這一版在哪些平台與建置上跑過、哪些沒有，見 [AssetBundle 裡的 AudioClip：權威報告](Documentation/AssetBundleAudioClips.md) 第 2 節。
   - 原有的 93 個在上一版的紀錄是 Windows、macOS（arm64 / x86_64）、iOS 模擬器與實機（iPhone 11）、Waydroid（x86_64 與 arm64 轉譯）與 Android 實機（Pixel 7a）全過；那是上一版的結果，這一版沒有在那些裝置上重跑。
-  - Linux 另有自動化回歸腳本 `Native~/Tests/test_linux_pipewire.sh`（符號表、PipeWire probe、非獨佔低延遲、強制 ALSA、`dlopen` 失敗退回、斷線自動恢復），這一版跑過（`logs/linux/pipewire_regression.log`）。
+  - Linux 另有自動化回歸腳本 `Native~/Tests/test_linux_pipewire.sh`（7 項：符號表、PipeWire probe、非獨佔低延遲、強制 ALSA、`dlopen` 失敗退回、播放中斷線恢復、暫停中斷線恢復）與可重現的長時間壓力腳本 `Native~/Tests/run_linux_soak.sh`。
 - Unity：`Tests/Editor`，37 個 EditMode 測試，包含「匯入 → 建 AssetBundle → 刪除原始資產 → 從 bundle 載入 → 解碼 → 樣本精準播放」的完整流程、bundle 裡的純 `.bytes` TextAsset、`LoadFile` 讀獨立檔案、MP3 / FLAC 匯入與播放、preload 與串流錯誤事件。
   - 其中 5 個是這一版新增的（建一個含 Vorbis / ADPCM / PCM AudioClip 的 bundle，驗證兩條 native 讀取路徑、與 `AudioClip.GetData` 比對、確認 Unity 沒有建立 AudioClip、讀不了時的錯誤說明）。這 5 個與 AudioClip 這條路在哪裡跑過（Editor、Linux Standalone Player、兩支手機上的檢查 App）、哪裡沒有，見同一份報告第 2 節。
   - 原有的 32 個在上一版的紀錄是 Windows、macOS、Linux 的 Unity 6000.3 全過，並在 Linux Standalone Player、Android Pixel 7a、Waydroid、iOS 模擬器與 iOS 實機（iPhone 11）驗證過從 AssetBundle 直取壓縮音訊。那些實機驗證走的都是 **TextAsset / UNAudioAsset 這條路**（不產生與音檔大小成比例的 managed `byte[]` 複製；Editor Mono 測試斷言單次 `Load(TextAsset)` 配置 `< 2048 B`），不是這一版新增的 AudioClip 路徑。
-  - 基準素材產生腳本見 `Native~/Tests/gen_bench_fixtures.sh`，Unity 對照測試腳本見 `Samples~/FieldBench/UNAudioFieldBench.cs`。在專案的 `Packages/manifest.json` 加上 `"testables": ["com.lask3802.unaudio"]` 後用 Test Runner 執行。
+  - 基準素材產生腳本見 `Native~/Tests/gen_bench_fixtures.sh`，Unity 對照與物理聲學 loopback 腳本見 `Samples~/FieldBench/`（已登記於 `package.json` 的 `samples`）。在專案的 `Packages/manifest.json` 加上 `"testables": ["com.lask3802.unaudio"]` 後用 Test Runner 執行。
 
 ## 文件
 

@@ -156,7 +156,7 @@ bundle 被當成不可信的輸入，有兩個會讓合法檔案失敗的上限�
 
 ## 原生 C API
 
-`Native~/Include/unaudio.h`，前綴 `una_`，`UNA_API_VERSION 4`（v3 新增 `una_stats.device_xruns` 與 `UNA_EVENT_DEVICE_LOST = 21`；v4 新增 `una_bundle_open_file` / `una_bundle_open_memory` / `una_bundle_close` / `una_bundle_clip_count` / `una_bundle_get_clip_info` / `una_bundle_get_clip_name` / `una_bundle_find_clip` / `una_clip_load_bundle` 與 `una_config.decoder`，`una_clip_load_memory` 與 `una_probe` 也接受 FSB5）。所有 struct 都有 `struct_size` 欄位做 ABI 檢查；Linux 與 Android 透過 linker version script（`Native~/Source/Engine/unaudio.map`）嚴格只匯出 44 個 `una_*` 動態符號。C# 層是它的薄包裝，其他引擎或工具也可以直接使用。
+`Native~/Include/unaudio.h`，前綴 `una_`，`UNA_API_VERSION 4`（v3 新增 `una_stats.device_xruns` 與 `UNA_EVENT_DEVICE_LOST = 21`；v4 新增 `una_bundle_open_file` / `una_bundle_open_memory` / `una_bundle_close` / `una_bundle_clip_count` / `una_bundle_get_clip_info` / `una_bundle_get_clip_name` / `una_bundle_find_clip` / `una_clip_load_bundle` 與 `una_config.decoder`，`una_clip_load_memory` 與 `una_probe` 也接受 FSB5）。所有輸入設定 struct（`una_config`、`una_clip_params`、`una_play_params`）皆有 `struct_size` 欄位做 ABI 檢查；輸出查詢 struct（如 `una_stats`、`una_device_info`）不含 `struct_size`，跨版本整合請以 `una_get_api_version()` 比對 `UNA_API_VERSION`（C# 層於初始化時強制檢查版本相符）。Linux 與 Android 透過 linker version script（`Native~/Source/Engine/unaudio.map`）嚴格只匯出 44 個 `una_*` 動態符號。C# 層是它的薄包裝，其他引擎或工具也可以直接使用。
 
 帶時間的命令超過 8192 筆待執行時，API 回 `UNA_E_QUEUE_FULL`，不會被提早套用。串流 clip 搭配 `UNA_CLIP_FLAG_BORROW` 時，借用的記憶體要保留到 `UNA_EVENT_CLIP_FREED`。
 

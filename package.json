@@ -42,6 +42,11 @@
             "displayName": "Rhythm Timing",
             "description": "Sample-exact scheduling and audible-time judgement for music games.",
             "path": "Samples~/RhythmTiming"
+        },
+        {
+            "displayName": "Field Benchmark",
+            "description": "Cross-platform AssetBundle, latency, and physical acoustic loopback benchmarks vs Unity AudioSource.",
+            "path": "Samples~/FieldBench"
         }
     ],
     "dependencies": {}

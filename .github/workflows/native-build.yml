@@ -50,7 +50,10 @@ jobs:
         run: cmake --build build
       - name: Exported symbols & dependencies
         run: |
-          ! readelf -d build/libUNAudio.so | grep -qi pipewire
+          if readelf -d build/libUNAudio.so | grep -qi pipewire; then
+            echo "FAIL: libUNAudio.so has direct DT_NEEDED dependency on libpipewire" >&2
+            exit 1
+          fi
           nm -D --defined-only build/libUNAudio.so | grep " T una_"
           test "$(nm -D --defined-only build/libUNAudio.so | awk '$2=="T" && $3 ~ /^una_/' | wc -l)" -eq 44
           test "$(nm -D --defined-only build/libUNAudio.so | awk '$3 !~ /^una_/' | wc -l)" -eq 0
