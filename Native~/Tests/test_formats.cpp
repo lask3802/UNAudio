@@ -501,6 +501,7 @@ TEST(Formats, CorruptedDataDecodesWithoutCrashing) {
     uint32_t seed = 99;
     for (const auto& f : kFixtures) {
         auto data = ReadFixture(f.file);
+        ASSERT_FALSE(data.empty()) << "fixture not found: " << FixturePath(f.file);
         // Overwrite a few spans past the headers with noise.
         for (int k = 0; k < 6; ++k) {
             const size_t at = data.size() / 4 + size_t(Lcg(seed)) % (data.size() / 2);

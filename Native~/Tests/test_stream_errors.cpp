@@ -243,6 +243,7 @@ TEST(StreamErrors, MidFileDamageMatchesTheFormatTable) {
     for (const Case& c : cases) {
         SCOPED_TRACE(std::string(c.name) + " " + std::to_string(c.length));
         auto bytes = ReadFixture(c.name);
+        ASSERT_FALSE(bytes.empty()) << "fixture not found: " << FixturePath(c.name);
         const size_t at = bytes.size() / 2;
         for (int i = 0; i < c.length; ++i) bytes[at + size_t(i)] ^= 0x5A;
         una::DecodePipeline pipe;
