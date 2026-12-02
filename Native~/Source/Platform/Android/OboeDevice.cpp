@@ -316,6 +316,7 @@ private:
         const int bufferFrames = sized ? sized.value() : stream->getBufferSizeInFrames();
 
         stream_ = std::move(stream);
+        xrunBase_ = 0; // a new stream counts its xruns from zero
         rtRate_ = rate;
         rtChannels_ = stream_->getChannelCount();
         rtBufferFrames_ = toAppFrames(bufferFrames > 0 ? bufferFrames : target);
@@ -368,14 +369,24 @@ private:
         while (inCallback_.load() != 0) std::this_thread::yield();
         if (wasRunning && stream_) {
             const auto xruns = stream_->getXRunCount();
-            if (xruns && xruns.value() > 0) {
-                closedXruns_.fetch_add(static_cast<uint64_t>(xruns.value()), std::memory_order_relaxed);
+            if (xruns && xruns.value() >= 0) {
+                // Start() after a Stop() (suspend / resume) reuses this stream, whose count
+                // keeps the xruns already moved here: only what came after the base is new.
+                closedXruns_.fetch_add(XRunsSinceBase_l(xruns.value()), std::memory_order_relaxed);
+                xrunBase_ = xruns.value();
                 liveXruns_.store(0, std::memory_order_relaxed);
             }
             __android_log_print(ANDROID_LOG_INFO, kLogTag, "Oboe stream stopped: %lld frames rendered, xruns %d",
                                 static_cast<long long>(framesRendered_.load()), xruns ? xruns.value() : -1);
         }
         ResetAnchor_l();
+    }
+
+    // Xruns of the current stream not yet moved to closedXruns_. A count below the base
+    // means the stream started counting again: all of it is new.
+    uint64_t XRunsSinceBase_l(int32_t count) const {
+        const int64_t c = count;
+        return static_cast<uint64_t>(c >= xrunBase_ ? c - xrunBase_ : c);
     }
 
     void ResetAnchor_l() {
@@ -416,7 +427,7 @@ private:
     void PollTimestamp_l() {
         const auto xruns = stream_->getXRunCount();
         if (xruns && xruns.value() >= 0) {
-            liveXruns_.store(static_cast<uint64_t>(xruns.value()), std::memory_order_relaxed);
+            liveXruns_.store(XRunsSinceBase_l(xruns.value()), std::memory_order_relaxed);
         }
         const auto ts = stream_->getTimestamp(CLOCK_MONOTONIC);
         if (!ts) return;
@@ -488,6 +499,7 @@ private:
     int anchorMisses_ = 0;      // live polls since two last agreed (frozen polls do not count)
     int64_t firstLiveNs_ = 0;   // host time of the first poll whose position moved
     bool unconfirmed_ = false;  // publishing anchors that no second poll confirmed
+    int64_t xrunBase_ = 0;      // the stream's xrun count already in closedXruns_
     int64_t pendingDelta_ = 0;
     int64_t pendingAnchor_ = 0;
     int64_t pendingPosition_ = 0;

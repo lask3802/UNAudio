@@ -131,23 +131,50 @@ TEST(Timing, RealtimeDeviceClockIsSmoothAndMonotonic) {
     ASSERT_EQ(una_voice_play(c, &p, &v), UNA_OK);
     std::this_thread::sleep_for(std::chrono::milliseconds(400));  // let the DLL settle
 
+    // What is checked is the clock between callbacks while the device keeps pace. A device
+    // thread that the OS holds back (a loaded CI virtual machine) is not that: past its two
+    // queued periods the audible frame stops at the last mixed frame, and past four the Null
+    // device resyncs and the clock starts a new epoch, which may jump back. Steps across
+    // either are left out; too many of them fail the test rather than pass it untested.
     double prevSec = -1e9;
     int64_t prevNs = 0;
+    bool prevSteady = false;
+    int64_t prevEpoch = -1;
     double worst = 0;
+    int checked = 0, stalled = 0;
     for (int i = 0; i < 300; ++i) {
+        una_clock before{}, after{};
+        una_get_clock(&before);
         una_voice_timing t{};
         ASSERT_EQ(una_voice_get_timing(v, 0, &t), UNA_OK);
-        ASSERT_GE(t.audible_seconds, prevSec) << i;
-        if (prevNs) {
-            // Audio time must advance with host time even between 10 ms callbacks.
-            const double dHost = (t.host_ns - prevNs) * 1e-9;
-            const double dAudio = t.audible_seconds - prevSec;
-            worst = std::max(worst, std::fabs(dAudio - dHost));
+        una_get_clock(&after);
+        // The clock epoch the reading belongs to, when no new epoch began while it was taken.
+        const int64_t epoch = before.discontinuities == after.discontinuities ? after.discontinuities : -2;
+        // Audible frame held at the last mixed frame: the device thread is behind.
+        const bool steady = before.discontinuities == after.discontinuities &&
+                            before.audible_frame < static_cast<double>(before.mix_frame) - 0.5 &&
+                            after.audible_frame < static_cast<double>(after.mix_frame) - 0.5;
+        if (epoch >= 0 && epoch == prevEpoch) {
+            ASSERT_GE(t.audible_seconds, prevSec) << i;  // monotonic within an epoch
+            if (steady && prevSteady) {
+                // Audio time must advance with host time even between 10 ms callbacks.
+                const double dHost = (t.host_ns - prevNs) * 1e-9;
+                const double dAudio = t.audible_seconds - prevSec;
+                worst = std::max(worst, std::fabs(dAudio - dHost));
+                ++checked;
+            } else {
+                ++stalled;
+            }
+        } else if (i > 0) {
+            ++stalled;
         }
         prevSec = t.audible_seconds;
         prevNs = t.host_ns;
+        prevSteady = steady;
+        prevEpoch = epoch;
         std::this_thread::sleep_for(std::chrono::microseconds(3000));
     }
     una_shutdown();
+    EXPECT_GE(checked, 200) << stalled << " of 299 steps crossed a stalled device thread";
     EXPECT_LT(worst, 0.0015) << "seconds";  // < 1.5 ms deviation per step
 }

@@ -1,5 +1,16 @@
 #include "TestUtil.h"
 
+#if defined(__SANITIZE_THREAD__)
+#define UNA_TEST_TSAN 1
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define UNA_TEST_TSAN 1
+#endif
+#endif
+#ifndef UNA_TEST_TSAN
+#define UNA_TEST_TSAN 0
+#endif
+
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -81,7 +92,12 @@ TEST(Stress, ConcurrentControlWithRealtimeMixer) {
     EXPECT_GT(plays.load(), 100);
     EXPECT_EQ(st.active_voices, 0);
     EXPECT_EQ(st.dropped_commands, 0);
+    // The real-time budget means nothing under ThreadSanitizer, which slows the render 5-15x;
+    // there the test is for data races, and a loaded machine pushed the peak past 1.0
+    // (1.09-1.72) three times while the Release build stayed far below it.
+#if !UNA_TEST_TSAN
     EXPECT_LT(st.cpu_load_peak, 1.0f);
+#endif
     for (auto c : clips) una_clip_release(c);
     // A stream clip is freed only once the stream thread has dropped its last
     // reference to the stream, which can take one more update.

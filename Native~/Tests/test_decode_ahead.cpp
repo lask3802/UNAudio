@@ -478,6 +478,9 @@ TEST(DecodeAhead, ASeekThatFailsWhereTheDecodeInOrderMeetsAPartIsReadThrough) {
 // The audio thread of a real-time device reads the clip while the workers decode it in two
 // places and the voices are sent somewhere else again and again. For the sanitizer builds:
 // nothing here can be checked by ear (the Null device discards what is mixed).
+// Every voice loops: the test runs in real time, and how long it runs depends on the
+// platform (std::this_thread::sleep_for(1 ms) sleeps about 15.6 ms on Windows), so a voice
+// that does not loop and lands near the end of the clip can play out before its next seek.
 TEST(DecodeAhead, SeeksWhileTheClipDecodesOnARealTimeDevice) {
     DecodeGate gate;
     una_config cfg{};
@@ -497,7 +500,7 @@ TEST(DecodeAhead, SeeksWhileTheClipDecodesOnARealTimeDevice) {
         una_play_params p = DefaultPlay();
         p.start_frame = rng() % total;
         p.pitch = i < 2 ? 1.0f : 0.7f + 0.3f * i;   // two of them through the interpolating kernels
-        p.loop = i == 3;
+        p.loop = true;
         una_voice v = 0;
         ASSERT_EQ(una_voice_play(c, &p, &v), UNA_OK);
         voices.push_back(v);
