@@ -436,6 +436,7 @@ TEST(Formats, GarbageAndLookalikesAreRejected) {
     }
     // A valid MP3 frame header followed by noise: no confirming second header.
     const auto mp3 = ReadFixture("mp3_44k_noxing.mp3");
+    ASSERT_GE(mp3.size(), 4u) << "fixture not found: " << FixturePath("mp3_44k_noxing.mp3");
     std::vector<uint8_t> lone(mp3.begin(), mp3.begin() + 4);
     for (int i = 0; i < 2000; ++i) lone.push_back(uint8_t(Lcg(seed)));
     EXPECT_FALSE(una::IsMp3Stream(lone.data(), lone.size()));
