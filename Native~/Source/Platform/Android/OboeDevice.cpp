@@ -354,6 +354,11 @@ private:
 
     bool StartStream_l() {
         ResetAnchor_l();
+        // A stream whose count started over while it was stopped counts from zero again.
+        if (stream_) {
+            const auto xruns = stream_->getXRunCount();
+            if (xruns && xruns.value() >= 0 && xruns.value() < xrunBase_) xrunBase_ = 0;
+        }
         renderEnabled_.store(true);
         if (stream_->requestStart() != oboe::Result::OK) {
             renderEnabled_.store(false);

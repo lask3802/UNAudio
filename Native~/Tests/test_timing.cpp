@@ -176,8 +176,9 @@ TEST(Timing, RealtimeDeviceClockIsSmoothAndMonotonic) {
         std::this_thread::sleep_for(std::chrono::microseconds(3000));
     }
     una_shutdown();
-    // A clock that keeps starting over is broken, not a slow machine: a stalled CI VM gave
-    // 4-5 new epochs in a run, a clock that re-anchors on every callback about 90.
+    // A clock that keeps starting over is broken, not a slow machine: a Null device thread held
+    // back for 80 ms every 10 callbacks (injected on Linux) gave 5 new epochs in a run, a
+    // clock that re-anchors on every callback about 90.
     EXPECT_LE(lastDisc - firstDisc, 20) << "new clock epochs";
     EXPECT_GE(checked, 200) << held << " steps with the audible frame held at the mix head, "
                             << (lastDisc - firstDisc) << " new clock epochs";
