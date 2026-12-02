@@ -163,7 +163,7 @@ cmake -S Native~ -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHI
   - 原有的 93 個在上一版的紀錄是 Windows、macOS（arm64 / x86_64）、iOS 模擬器與實機（iPhone 11）、Waydroid x86_64 與 Android 實機（Pixel 7a）全過，Waydroid arm64 轉譯 92/93（早於 `9bdf68d` 的 seek 修補，尚未重跑）；那是上一版的結果，這一版沒有在那些裝置上重跑。
   - Linux 另有自動化回歸腳本 `Native~/Tests/test_linux_pipewire.sh`（7 項：符號表、PipeWire probe、非獨佔低延遲、強制 ALSA、`dlopen` 失敗退回、播放中斷線恢復、暫停中斷線恢復）與可重現的長時間壓力腳本 `Native~/Tests/run_linux_soak.sh`。
 - Unity：`Tests/Editor`，38 個 EditMode 測試，包含「匯入 → 建 AssetBundle → 刪除原始資產 → 從 bundle 載入 → 解碼 → 樣本精準播放」的完整流程、bundle 裡的純 `.bytes` TextAsset、`LoadFile` 讀獨立檔案、MP3 / FLAC 匯入與播放、preload 與串流錯誤事件。
-  - 其中 5 個是這一版新增的（建一個含 Vorbis / ADPCM / PCM AudioClip 的 bundle，驗證兩條 native 讀取路徑、與 `AudioClip.GetData` 比對、確認 Unity 沒有建立 AudioClip、讀不了時的錯誤說明）。這 5 個與 AudioClip 這條路在哪裡跑過（Editor、Linux Standalone Player、兩支手機上的檢查 App）、哪裡沒有，見同一份報告第 2 節。
+  - 其中 6 個是這一版新增的（含 Auto 模式 1 個；建一個含 Vorbis / ADPCM / PCM AudioClip 的 bundle，驗證兩條 native 讀取路徑、與 `AudioClip.GetData` 比對、確認 Unity 沒有建立 AudioClip、讀不了時的錯誤說明）。這 6 個與 AudioClip 這條路在哪裡跑過（Editor、Linux Standalone Player、兩支手機上的檢查 App）、哪裡沒有，見同一份報告第 2 節。
   - 原有的 32 個在上一版的紀錄是 Windows、macOS、Linux 的 Unity 6000.3 全過，並在 Linux Standalone Player、Android Pixel 7a、Waydroid、iOS 模擬器與 iOS 實機（iPhone 11）驗證過從 AssetBundle 直取壓縮音訊。那些實機驗證走的都是 **TextAsset / UNAudioAsset 這條路**（不產生與音檔大小成比例的 managed `byte[]` 複製；Editor Mono 測試斷言單次 `Load(TextAsset)` 配置 `< 2048 B`），不是這一版新增的 AudioClip 路徑。
   - 基準素材產生腳本見 `Native~/Tests/gen_bench_fixtures.sh`，Unity 對照與物理聲學 loopback 腳本見 `Samples~/FieldBench/`（已登記於 `package.json` 的 `samples`）。在專案的 `Packages/manifest.json` 加上 `"testables": ["com.lask3802.unaudio"]` 後用 Test Runner 執行。
 
