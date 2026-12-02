@@ -15,6 +15,7 @@
 //   una_bundle_probe sweep <bundle>...              open, read and decode every clip of every file; one
 //                                                   line per file, no clip names
 
+#include "BinderPool.h"
 #include "Bundle/UnityBundle.h"
 #include "Decode/Fsb.h"
 #include "Decode/SourceDecoder.h"
@@ -435,6 +436,7 @@ int CmdDecode(int argc, char** argv) {
 } // namespace
 
 int main(int argc, char** argv) {
+    test::StartBinderThreadPool();  // the platform decoder needs it on Android; see BinderPool.h
     if (argc >= 2 && std::strcmp(argv[1], "engine") == 0) return CmdEngine(argc, argv);
     if (argc >= 2 && std::strcmp(argv[1], "decode") == 0) return CmdDecode(argc, argv);
     if (argc >= 2 && std::strcmp(argv[1], "file") == 0) return CmdFile(argc, argv);
