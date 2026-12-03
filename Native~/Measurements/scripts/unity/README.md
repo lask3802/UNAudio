@@ -33,7 +33,7 @@ the device's own output, time to ready, time to the first mixed frame and memory
 
 ```
 Unity -batchmode -nographics -quit -projectPath <proj> [-buildTarget Android|iOS] -executeMethod FixtureBuilder.BuildGate \
-      -gateTarget Linux|Android|iOS -gateBundles <out>/<Linux|Android|iOS>/lz4 -gateCommit <commit> -playerOut <player path>
+      -gateTarget Linux|Android|iOS -gateBundles <out>/<Linux|Android|iOS>/lz4 -gateCommit <commit> -playerOut <player path> [-gateDevelopment true]
 <player>.x86_64 -batchmode -nographics -gateNull -gateOut <file>     # Linux, headless, Null device
 sh ../gate_android.sh <gate.apk> <file>                               # a phone on adb
 sh ../gate_ios.sh <Xcode project> <team id|auto> <device name|model> <file>   # on the Mac; works from ssh
@@ -68,11 +68,13 @@ Reading a result:
   ends with `gate=done`), and from the app's first start. `gate_ios.sh` ends with **3** when
   it has a whole result but only of a second start: no result had come by a third of the wait
   and it started the app again; the header then says `# started_once_more=yes`, and the
-  script does not print `ok:`. That is not a pass. A first start that gives no result is the
-  stall seen on the iPhone 11: the Local Network prompt that iOS shows when the Development
-  build's player connection starts its broadcast, which stops Unity until it is answered
-  (`Documentation/AssetBundleAudioClips.md`, section 7.2). Count such a run as one more
-  occurrence of it, whatever the second start's figures say. Anything else is 1 (2 for wrong
+  script does not print `ok:`. That is not a pass. With a Development build
+  (`-gateDevelopment true`), a first start that gives no result is the stall seen on the
+  iPhone 11: the Local Network prompt that iOS shows when the build's player connection starts
+  its broadcast, which stops Unity until it is answered (`Documentation/AssetBundleAudioClips.md`,
+  section 7.2); count such a run as one more occurrence of it, whatever the second start's
+  figures say. A non-Development build has no player connection, so there the cause is not
+  known and has to be looked for. Anything else is 1 (2 for wrong
   arguments).
 - Exit status 0 is not a verdict on the checks, and nothing the scripts print is one. Their
   closing summary only finds lines that say `error=` or `failed`, which is how a section that
@@ -114,8 +116,14 @@ Reading a result:
   that its length is Unity's (converted to the engine's rate where the clip has another).
 - Memory: `rss_delta_kb` is read from `/proc` and says `unavailable` on iOS, where the only
   memory figure is `clip_bytes`, UNAudio's own count of what its clips hold.
-- The player is a Development build (the Android script reads its file with `run-as`, or from
-  the app's external files directory when the file is not in the internal one, as on the
-  Pixel 7a: `result_from=` in the header says which).
+- The player is not a Development build unless `FixtureBuilder.BuildGate` was given
+  `-gateDevelopment true` (`dev=` in the `unity=` line says which); the logs of 2026-11-30 and
+  earlier come from Development builds. No build connects to a profiler or debugger, whatever
+  the editor's Build Settings say: `FixtureBuilder` switches Autoconnect Profiler, Script
+  Debugging, Wait For Managed Debugger and Deep Profiling Support off in the project it runs in,
+  and they stay off. The Android script reads the result with `run-as`, which
+  only a Development build allows, or from the app's external files directory when the file
+  is not in the internal one (a non-Development build, and the Pixel 7a's Development build):
+  `result_from=` in the header says which.
   UNAudio's native timings are not affected; Unity's own `AudioClip` load times, printed for
   scale, and managed overhead may differ from a release build of a game.

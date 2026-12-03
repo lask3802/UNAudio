@@ -13,7 +13,7 @@ AudioClip 照 Unity 原本的匯入設定打包，UNAudio 的 C++ 層自己從 b
 - **正確性**：和 Unity 自己的 `AudioClip.GetData` 比對，frame 數全部相同；PCM 與 ADPCM 逐樣本相同，Vorbis 的差距不到 16-bit 的 2 個 LSB，MP3 的 sample 值和 Unity 的解碼器不同（UNAudio 和 ffmpeg 一致）。數字與出處在 6.2。
 - **載入**：呼叫本身不佔主執行緒，幾毫秒到幾十毫秒後就能開始播，整首在背景解。桌機的數字在 5.1、5.2，手機的在 5.3。
 - **實機**：檢查 App 在 Pixel 7a 上跑完六次、在 iPhone 11 上跑完十三次（5.3、7.1；最後各四次屬於 4.2、4.3 的改前改後對照）。**手機上只跑了這個 App**：單元測試、benchmark 工具、壞檔測試、平台解碼器、4.1 的切換壓力測試都沒有在手機上跑（第 2 節的表逐項列出）。
-- **實機帶出的兩個發現**（第 7 節）：iPhone 11 上 Decode 模式在背景把整首歌解完特別慢，原因是 decode thread 的優先權太低、被排到效率核心，**已修正**（改後快 3.3 到 3.9 倍，比 Unity 自己的阻塞式解碼快）；iPhone 11 上全新安裝後的啟動有時不產生結果（21 次裡 3 次），**原因已查到**：gate player 是 Development build，iOS 為它跳出的區域網路權限對話框讓 Unity 停住，不是 UNAudio（7.2）。
+- **實機帶出的兩個發現**（第 7 節）：iPhone 11 上 Decode 模式在背景把整首歌解完特別慢，原因是 decode thread 的優先權太低、被排到效率核心，**已修正**（改後快 3.3 到 3.9 倍，比 Unity 自己的阻塞式解碼快）；iPhone 11 上全新安裝後的啟動有時不產生結果（21 次裡 3 次），**原因已查到**：當時的 gate player 是 Development build，iOS 為它跳出的區域網路權限對話框讓 Unity 停住，不是 UNAudio（7.2）；`FixtureBuilder.BuildGate` 之後預設建非 Development build。
 - **編譯設定檢查過了**（第 9 節）：能在這裡建置的每個目標都是 `-O3`、有 `NDEBUG`、SIMD 路徑都開著；LTO 與 AVX2 量過，沒有好處，所以沒開。Windows 這一版沒有建置。
 - **Decode 與 Stream 由呼叫端每次載入時選**，預設是 Decode，和 Unity 的 Load Type 無關（第 3 節）。也可以選 `Auto`，讓引擎依解碼後的大小二選一（3.5）。快速切換播放目標在桌機與 Mac 上沒有錯誤、沒有殘留，淡出中的舊聲音沒有缺資料（用的是不出聲的 Null 裝置，量不到真實輸出的 xrun；這支壓力測試沒有在手機上跑）；但 Decode 模式下「淡出舊的同時載入新的」會讓好幾首歌的整份 PCM 同時存在（第 4 節）。
 - **Decode 模式剛載入就 seek（或從中段開始播）不再是一段靜音**（3.4、4.3）。以前 voice 要靜音到背景解碼從頭追到那裡：桌機與 M1 上 64–176 ms，iPhone 11 上 40–229 ms，Pixel 7a 上 70–352 ms。現在解碼工作先解 voice 所在的地方：桌機與 M1 上 0 或一個裝置週期（5.3 ms），iPhone 11 上 18 次都是 0，Pixel 7a 上 0–4 ms。整首解完的時間沒有變長。
@@ -584,20 +584,21 @@ MediaCodec 的數字是在 Waydroid 量的，**沒有在 Android 實機量過**�
 
 - **看到什麼**：gate player 全新安裝後、不帶 console 啟動 21 次，其中 3 次 App 的行程在，但沒有寫出結果檔。前兩次（一次等了 50 秒，一次等了 6 分鐘）是寫腳本時遇到的，次數是當時數的，沒有 log。第三次是 2026-11-30T14:43Z 用現在的腳本跑的：等了 120 秒沒有結果，腳本重啟 App 後跑完，以 exit 3 結束，結果在 `logs/iphone11/gate_2_second_start.txt`（檔頭 `started_once_more=yes`）。三次重新啟動後都跑完。之後的 11 次（`gate_3.txt`、`gate_decode_qos_1` 到 `4`、`gate_4.txt`、`gate_5.txt`、四個 `gate_seek_ahead*.txt`，六個版本的函式庫都有）都是第一次啟動就跑完。帶 console 的 8 次啟動（其中 6 次是全新安裝後）沒有發生；次數少，不能據此說 console 有影響。
 - **停在哪裡**（當時）：看過一次 App 的資料夾：有 Metal 快取、沒有 Unity 的 bundle 快取，也就是畫面起來之後、下載 bundle 之前。當時的三次沒有截圖，也沒有裝置 log；下面的原因是用同一個 player 在控制好的條件下重現得到的，不是當時看到的。帶 console 的 8 次為什麼沒有發生，沒有查。
-- **原因**（2026-12-03 查到，`logs/iphone11/fresh_start_local_network.txt`）：gate player 是 Development build，Unity 的 player connection 一啟動就往 `225.0.0.222:54997` 送 UDP 廣播，iOS 因此跳出「要允許『UNAudioGate』尋找區域網路上的裝置嗎？」的系統對話框。App 已經在前景（UIKit 的 deactivation reasons 變成 0）之後這個對話框才出現，Unity 就停住，等到有人回答為止。不是 UNAudio 卡住：
+- **原因**（2026-12-03 查到，`logs/iphone11/fresh_start_local_network.txt`）：當時的 gate player 是 Development build，Unity 的 player connection 一啟動就往 `225.0.0.222:54997` 送 UDP 廣播，iOS 因此跳出「要允許『UNAudioGate』尋找區域網路上的裝置嗎？」的系統對話框。App 已經在前景（UIKit 的 deactivation reasons 變成 0）之後這個對話框才出現，Unity 就停住，等到有人回答為止。不是 UNAudio 卡住：
   - 用出問題那一代的 player（`1462fd4`，函式庫的 SHA-256 與 `gate_2_second_start.txt` 的 `build` 行相同），每次啟動前先把畫面上的系統對話框按掉，全新安裝後啟動 3 次，3 次都沒有結果（各等 120 秒）。畫面上都是這個對話框；log 裡沒有任何一行 player 自己的輸出（跑完的啟動在啟動後 3–5 秒就開始寫，第一行在啟動引擎之前）；SIGABRT 後的 crash report 有 41–42 條 thread，主執行緒在 run loop 裡等事件，沒有名為 UNAudio 的 thread，任何 thread 都沒有 UNAudio 的 frame。player 在第一個 coroutine 步驟才啟動引擎，所以停住時引擎還沒啟動。
   - 同樣先按掉對話框、約 48 秒後改按「允許」：2 次都在按下後約 20 秒跑完（每 5 秒查一次結果，量到 21 秒），和正常啟動的時間相同。
   - 畫面上留著上一次啟動的同一個對話框（App 已經移除，對話框還在）時啟動：22 次都在第一次啟動就跑完（這 22 次沒有用 WebDriverAgent；log 裡啟動時就已經是 `systemModalAlert`）。之前另一輪的 44 次（加了進度檔的診斷 player）與 `gate_ios.sh` 的重新啟動能跑完，應該是同一個原因：連續的測試裡，上一次的對話框沒有人按掉（沒有逐次確認）。App 一開始就在對話框底下時 Unity 會照常跑，為什麼這樣不會停住只是觀察到，沒有查。
   - 非 Development build 沒有 player connection：同一個 gate player 臨時改成非 Development build（`dev=False`；函式庫是 `d61608b` 建的 iOS 靜態庫，`d61608b` 到 `9e60a8d` 之間只改了 Android 的 `OboeDevice.cpp` 與測試），每次啟動前確認畫面上沒有系統對話框，全新安裝後啟動 12 次：12 次都在第一次啟動就跑完（21–32 秒），結束時畫面上沒有對話框，log 裡沒有 player connection 的廣播，也沒有區域網路的檢查。UNAudio 本身不做任何網路存取（`Native~/Source` 與 `Runtime` 沒有 socket 或網路 API）。
 - **腳本怎麼處理**：`gate_ios.sh` 遇到時會重啟 App 一次把數字拿回來，但以 **exit 3** 結束、不印 `ok:`，結果檔頭記 `started_once_more=yes`。行為沒有改：這樣的一次是第一次啟動被這個對話框擋住，數字來自第二次啟動，仍然不算乾淨的一次。這條路徑與正常的 exit 0 路徑都在這支手機上實際走過（上面第三次，以及一分鐘後的 `gate_3.txt`）。
-- **沒有做的**：`FixtureBuilder.BuildGate` 仍然建 Development build，`gate_ios.sh` 也不會回答這個對話框，所以全新安裝後第一次啟動仍可能被擋（上面的 12 次是臨時改設定建的）；只有 iPhone 11 一支；引擎已經在跑之後才跳出系統對話框（Unity 暫停再恢復）時聲音怎麼樣，沒有測。原始的裝置 log、截圖與 crash report 含裝置與網路名稱，不放進 repo。
+- **之後的處理**：`FixtureBuilder.BuildGate` 預設改建非 Development build，要 Development build 得加 `-gateDevelopment true`；不論哪一種，都明確關掉 profiler 自動連線與 script debugging。`gate_ios.sh` 仍不會回答這個對話框，所以用 Development build 全新安裝時，第一次啟動仍可能被擋。
+- **沒有做的**：只有 iPhone 11 一支；引擎已經在跑之後才跳出系統對話框（Unity 暫停再恢復）時聲音怎麼樣，沒有測。原始的裝置 log、截圖與 crash report 含裝置與網路名稱，不放進 repo。
 
 ## 8. 沒做到、沒量到的
 
 - **手機上只有 gate player**：gtest、`una_bundle_probe` 的各階段時間、預算的最壞情況、壞檔的 fixture 與 fuzz、平台解碼器（MediaCodec、AudioToolbox）、4.1 的切換壓力測試，都沒有在手機上跑。第 4 節在手機上有的只是 gate player 裡的兩段：把 voice 送到還沒解到的位置、淡出中釋放 clip，改前一次、改後三次執行，每格 3 次（4.2、4.3 的表用最後一次）。arm64 的 sanitizer 結果來自 Mac mini M1，不是手機。
 - **手機各只有一支**：Pixel 7a 跑了六次，iPhone 11 跑了十三次，都在同一天；沒有其他機型，也沒有隔天重跑。
 - **這一版沒有在 Windows 上編譯或執行**（上一版的 Windows 紀錄不含這個功能）；Android armeabi-v7a 只編譯。
-- **7.2 的原因已查到**（Development build 的區域網路權限對話框，不是 UNAudio；7.1 已修正）。優先權調高之後對遊戲主執行緒每一幀時間的影響沒有量；Pixel 7a 上每次載入之間差距大的原因沒有查。
+- **7.2 的原因已查到**（Development build 的區域網路權限對話框，不是 UNAudio；`FixtureBuilder.BuildGate` 之後預設建非 Development build；7.1 已修正）。優先權調高之後對遊戲主執行緒每一幀時間的影響沒有量；Pixel 7a 上每次載入之間差距大的原因沒有查。
 - **3.3、3.4 的改動沒有驗證到的**：整首用平台解碼器解的 clip 不會先解（只讀過程式）；兩個 voice 同時在不同的沒解位置時靜音有多長；被叫停、clip 也釋放之後才又被 seek 或改 loop（3.3 的界線，沒有測試）；損毀的檔案先解與循序解的結果是否一致（第二個解碼器開不起來、讀失敗、seek 失敗這幾條路有測試，用的是測試開關，不是真的損毀檔）；mixer 逐 block 公告寫入位置（讓一次算很多 frame 的 `una_render` 也守得住 3.3 的範圍）是從程式推出來的，要兩條 thread 同時跑才驗得到，suite 裡沒有測試。`0021076` 曾經把這個位置拆成兩個計數器，結果 `VoicePlay` 和算範圍的地方讀到不同的位置，剛 `Play` 就 `Stop` 並釋放的 voice 範圍會偏後；審查用一個兩條 thread、靠時機的測試重現了它（`0021076` 上 5 次都失敗，`fb32d18` 上 6 次都通過），`fb32d18` 改回一個計數器，那個測試因為靠時機沒有放進 suite。下一輪審查找到的是同一類問題的另一半（計數器是同一個，但 `Play` 還沒被 mixer 取走時，預測的時間軸不是 voice 真正開始的地方）：`c005b36`、`c8a6050` 修正，這次的重現測試放進了 suite，它靠時機，沒碰到時機會標成 skip（2.1）。和這個修正有關、沒有測試分得出來的有三處，列在 2.1。另外，mixer 開始播一個 voice 的那一瞬間查它的狀態與時間軸（`una_voice_get_timing`），兩者可能對不上（狀態還是「還沒開始」、時間軸已經是真的，或反過來），審查指出、對使用者無害、沒有處理；3.3 的範圍在 loop 終點前後一個 frame 取兩種可能的聯集，這個容差也沒有測試能分辨。另外，測試用來讓解碼一輪一輪走的閘門與三個「讓第二個解碼器失敗」的開關（`DecodeService` 的五個 static atomic）留在正式的函式庫裡：平常是關的，解碼工作多讀幾次 atomic，audio thread 上沒有。
 - **Windows 的編譯設定與 thread 優先權只讀了設定檔與程式**（9.1、9.2），這一版沒有在 Windows 上建置或量測。
 - **gate 腳本的失敗路徑**裡，實機上走過的只有「第一次啟動沒有結果、重啟後以 exit 3 結束」（7.2）；手機鎖住、沒有 profile、Mac 沒人登入這些只用假工具驗過。
@@ -969,7 +970,8 @@ under `Native~/Tests/fixtures` are the small set; the LZMA ones are rebuilt by
   status 3 (never 0, never `ok:`): a result with `started_once_more=yes` is one more
   occurrence of this, not a pass. The cause was found on 2026-12-03 (§7.2,
   `iphone11/fresh_start_local_network.txt`): the Local Network prompt that the Development
-  build's player connection raises; it was neither the engine nor a hang.
+  build's player connection raises; it was neither the engine nor a hang. `FixtureBuilder.BuildGate`
+  now builds a non-Development player unless given `-gateDevelopment true`.
 - Why the whole-song decode in the background takes longer on the iPhone 11 than Unity's own
   (822 ms against 292 ms in the log): decoder threads are given `QOS_CLASS_UTILITY` on Apple
   platforms (`Native~/Source/Core/Platform.cpp`), which was read in the code and not varied

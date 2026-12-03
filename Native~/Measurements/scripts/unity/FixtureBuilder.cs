@@ -21,6 +21,19 @@ public static unsafe class FixtureBuilder
         return i >= 0 && i + 1 < a.Length ? a[i + 1] : def;
     }
 
+    // No player built here connects to a profiler or debugger, whatever the editor's Build
+    // Settings say (Autoconnect Profiler, Script Debugging, Wait For Managed Debugger, Deep
+    // Profiling Support): the options passed to BuildPlayer never ask for it either. The settings
+    // stay off in the project afterwards. The bench player is still a Development build, so it
+    // has a player connection; it just does not connect to a profiler or debugger.
+    static void NoDebugConnection()
+    {
+        EditorUserBuildSettings.connectProfiler = false;
+        EditorUserBuildSettings.allowDebugging = false;
+        EditorUserBuildSettings.waitForManagedDebugger = false;
+        EditorUserBuildSettings.buildWithDeepProfilingSupport = false;
+    }
+
     static readonly AudioCompressionFormat[] Formats =
         { AudioCompressionFormat.Vorbis, AudioCompressionFormat.MP3, AudioCompressionFormat.PCM, AudioCompressionFormat.ADPCM };
     static readonly AudioClipLoadType[] Loads =
@@ -278,6 +291,7 @@ public static unsafe class FixtureBuilder
         go.AddComponent(Type.GetType("BundleBench, Assembly-CSharp"));
         Directory.CreateDirectory("Assets/Bench");
         EditorSceneManager.SaveScene(scene, "Assets/Bench/Bench.unity");
+        NoDebugConnection();
         var opts = new BuildPlayerOptions
         {
             scenes = new[] { "Assets/Bench/Bench.unity" },
@@ -294,6 +308,10 @@ public static unsafe class FixtureBuilder
     // StreamingAssets: -gateTarget Linux|Android|iOS -gateBundles <dir holding main and bench> -playerOut <path>
     // -gateCommit <commit the native library and this package are at>: goes into the player with
     // the SHA-256 of each native library of the target, and comes back as the "build" line.
+    // The player is not a Development build unless -gateDevelopment true is given: a Development
+    // build has Unity's player connection, whose broadcast makes iOS stop the first start of a
+    // fresh install with its Local Network prompt (Documentation/AssetBundleAudioClips.md, 7.2).
+    // Neither kind connects to a profiler or debugger (NoDebugConnection).
     public static void BuildGate()
     {
         string which = Arg("-gateTarget", "Linux");
@@ -336,12 +354,13 @@ public static unsafe class FixtureBuilder
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS, Arg("-gateBundleId", "com.unaudio.gate"));
         }
         PlayerSettings.productName = "UNAudioGate";
+        NoDebugConnection();
         var opts = new BuildPlayerOptions
         {
             scenes = new[] { "Assets/Gate/Gate.unity" },
             locationPathName = Arg("-playerOut"),
             target = target,
-            options = BuildOptions.Development,
+            options = string.Equals(Arg("-gateDevelopment", "false"), "true", StringComparison.OrdinalIgnoreCase) ? BuildOptions.Development : BuildOptions.None,
         };
         var report = BuildPipeline.BuildPlayer(opts);
         Debug.Log("[fix] gate player build (" + which + "): " + report.summary.result + " " + report.summary.totalErrors + " errors, " + report.summary.totalSize + " bytes");

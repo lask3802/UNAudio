@@ -155,8 +155,9 @@ xcrun devicectl device process launch --device "$DEVICE" "$ID" || { echo "launch
 echo "waiting up to $WAIT s for the run to finish (keep the phone unlocked)"
 # Seen on an iPhone 11 (iOS 26.5) in 2 of 9 starts made this way after a fresh install: the
 # process was there and no result came (50 s one time, 6 minutes the other). The cause
-# (Documentation/AssetBundleAudioClips.md, section 7.2): the player is a Development build,
-# Unity's player connection broadcasts on the local network, and iOS asks whether the app may
+# (Documentation/AssetBundleAudioClips.md, section 7.2): the player was a Development build
+# (FixtureBuilder now builds one only with -gateDevelopment true), whose Unity player
+# connection broadcasts on the local network, and iOS asks whether the app may
 # find devices on the local network; when that prompt comes up after the app is active, Unity
 # stops until it is answered. A start made while the prompt of the previous start is still on
 # the screen runs. So the app is started once more if nothing has come by a third of the wait:
@@ -208,7 +209,7 @@ if [ "$again" = yes ]; then
     echo "whole result of a second start: $(grep -c "" "$OUT") lines in $OUT"
     summary
     how="it was started once more"; [ "$restart" = 0 ] || how="starting it once more was tried (devicectl said $restart)"
-    echo "not a clean run: the app's first start had given no result after $stalled s, and $how; the first start is stopped by the Local Network prompt of a Development build (Documentation/AssetBundleAudioClips.md, section 7.2). Exit status 3" >&2
+    echo "not a clean run: the app's first start had given no result after $stalled s, and $how; for a Development build of the player (dev=True in its unity= line) the known cause is the Local Network prompt (Documentation/AssetBundleAudioClips.md, section 7.2); for any other build the cause is not known. Exit status 3" >&2
     exit 3
 fi
 echo "ok: $(grep -c "" "$OUT") lines in $OUT"
