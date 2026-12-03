@@ -64,6 +64,31 @@ namespace UNAudio
             }
         }
 
+        /// <summary>
+        /// How many times the clock has re-anchored since <see cref="UNAudioEngine.Initialize"/>:
+        /// a callback arrived more than max(8 ms, 3 periods) away from where the clock expected it,
+        /// so the audible time was moved there in one step instead of being smoothed. An output
+        /// underrun or a jump in the latency the platform reports does that. A reopen after a
+        /// device change (headphones unplugged, a reconnect) starts the clock again without
+        /// counting, and the count is kept across it. Every resume after
+        /// <see cref="UNAudioEngine.SetSuspended"/> (by default on <c>OnApplicationPause</c>)
+        /// usually adds one: the output stopped and started without the clock starting again, so count
+        /// what it gains between a resume and the next pause. The first seconds after a start
+        /// often add one or two while the reported latency settles. On Android without AAudio
+        /// (below API 27), where Oboe uses OpenSL ES, <see cref="UNAudioStats.DeviceXRuns"/>
+        /// stays 0 and this is the only count that shows the output breaking up.
+        /// </summary>
+        public static long Discontinuities
+        {
+            get
+            {
+                UNAudioEngine.EnsureInitialized();
+                una_clock c;
+                UNAudioNative.una_get_clock(&c);
+                return c.discontinuities;
+            }
+        }
+
         /// <summary>Device frames per second of host time as measured by the clock DLL (drift-aware).</summary>
         public static double MeasuredSampleRate => FrameSnapshot.frames_per_second;
 

@@ -156,5 +156,5 @@ Waydroid（Android 13）上的同一個 bench（64 voices）：x86_64 原生為 
 - **在載入畫面 `await clip.WhenLoaded`**，進場之後就沒有背景解碼在跑。READY 就能播；解碼還在進行時 seek 到後段，解碼工作會先解那裡（行為、界線與量測見 [AssetBundle 報告](AssetBundleAudioClips.md) 的 3.4 與 4.3）。
 - **大量載入時設 priority**，讓馬上要用的先解。
 - **不要每幀 Play 同一個音效幾十次**：voice 有上限（預設 128），滿了會回 `NoFreeVoice`。
-- **監看 `UNAudioEngine.GetStats()`**：`StarvedFrames` 不為 0 代表解碼或串流跟不上；`DeviceXRuns` 增加代表音訊執行緒趕不上裝置 period（可增大 `bufferFrames` 或在 Linux 啟用 `rtkit`／`rtprio`）；`CpuLoadPeak` 接近 1 代表 period 太短；`LateCommands` 增加代表排程時間給得太近（用 `EarliestScheduleFrame`）。
+- **監看 `UNAudioEngine.GetStats()`**：`StarvedFrames` 不為 0 代表解碼或串流跟不上；`DeviceXRuns` 增加代表音訊執行緒趕不上裝置 period（可增大 `bufferFrames` 或在 Linux 啟用 `rtkit`／`rtprio`）；`CpuLoadPeak` 接近 1 代表 period 太短；`LateCommands` 增加代表排程時間給得太近（用 `EarliestScheduleFrame`）。`UNAudioClock.Discontinuities` 增加代表時鐘因為輸出斷掉或延遲跳動而重新對齊。每次從暫停恢復通常也會加 1，所以要看的是恢復到下一次暫停之間增加多少。Android API 27 以下走 OpenSL ES，`DeviceXRuns` 永遠是 0，要看這個值：Pixel 7a 強制 OpenSL ES 跑 30 分鐘，系統 HAL 的 underrun 和 discontinuity 一批對一次、落在同樣的時間（16 個額外 voice 3 對 3，不加 voice、CPU 平均 2% 時 10 對 10，所以不是引擎負載造成的），starved 都是 0（`Native~/Measurements/logs/android_opensles/clock_discontinuities.txt`）。
 - **Linux 即時排程建議**：PipeWire 的資料執行緒優先權由 PipeWire `module-rt`／`rtkit` 管理。實戰環境建議啟用 `rtkit` 或在 `/etc/security/limits.d/` 授予 `rtprio` 額度，避免高 CPU 負載下的排程搶佔。

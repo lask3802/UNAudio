@@ -1,0 +1,45 @@
+# commit=2afb0c9bd06129e43dbd247fcc4baf1e26e8f55e
+# date=2026-12-03T08:41:16Z to 2026-12-03T11:16:23Z
+# devices: Pixel 7a (Android 17, Google Tensor G2, AAudio MMAP when not forced); Redmi Pad SE 8.7 (Android 16, MediaTek MT8786, AAudio without MMAP: AudioTrack FAST, 256-frame callbacks)
+# command=cd /data/local/tmp/una_d && [UNAUDIO_OBOE_API=opensles] UNAUDIO_PROBE_SILENT=1 UNAUDIO_PROBE_VOICES=<16|0> ./una_device_probe field 1800 ./bench 0 0
+# build=NDK (Unity 6000.3.21f1) arm64-v8a Release, android-23, from git archive of the commit above; una_device_probe=4e329748e66197990fcf668aa3da4dc2d48e2f8d796147abfe59632449386542; ./bench made by Native~/Tests/gen_bench_fixtures.sh (its aevalsrc expressions quoted for a newer ffmpeg)
+# device log: adb logcat -v monotonic over the run; "HAL underruns" are the audio HAL's chk_out_pcm_underrun lines, grouped (lines less than 2 s apart), at seconds after the soak started (the stream stop line minus 1800 s)
+# "disc" is the probe's running count of clock discontinuities at each minute (it includes the start); LONGRUN_JSON "discontinuities" counts only the steady part
+
+## Pixel 7a, OpenSL ES forced, 16 extra voices, run A (no device log kept)
+DEVICE_JSON {"backend":"OpenSL ES","backend_id":6,"rate":48000,"ch":2,"period":192,"period_ms":4.000,"latency_frames":384,"latency_ms":8.000,"exclusive":0,"init_ms":16.03}
+LONGRUN_JSON {"duration_s":1800.0,"extra_voices":16,"sfx_fired":7199,"backend":"OpenSL ES","rate":48000,"period":192,"live_latency_frames":384,"live_latency_ms":8.00,"ppm":258.3,"dll_step_p99_ms":0.2198,"dll_step_max_ms":11.1163,"backwards":0,"lag_min_ms":3.49,"lag_p50_ms":9.52,"lag_max_ms":21.98,"discontinuities":11,"callbacks":450593,"device_xruns":0,"starved":0,"dropped":0,"late":0,"cpu_avg_pct":11.239,"cpu_peak_pct":69.114}
+disc by minute: 60:0 120:1 180:1 240:2 300:3 360:3 420:4 480:4 540:5 600:5 660:5 720:5 780:5 840:5 900:5 960:5 1020:6 1080:7 1140:7 1200:7 1260:8 1320:8 1380:9 1440:9 1500:9 1560:9 1620:10 1680:11 1740:11
+FIELD BENCH FAILED (1 failed) (FAIL long-run zero steady discontinuities)
+
+## Pixel 7a, OpenSL ES forced, 16 extra voices, run B
+DEVICE_JSON {"backend":"OpenSL ES","backend_id":6,"rate":48000,"ch":2,"period":192,"period_ms":4.000,"latency_frames":384,"latency_ms":8.000,"exclusive":0,"init_ms":39.02}
+LONGRUN_JSON {"duration_s":1800.0,"extra_voices":16,"sfx_fired":7199,"backend":"OpenSL ES","rate":48000,"period":192,"live_latency_frames":384,"live_latency_ms":8.00,"ppm":71.4,"dll_step_p99_ms":0.2005,"dll_step_max_ms":10.4774,"backwards":0,"lag_min_ms":3.45,"lag_p50_ms":9.50,"lag_max_ms":20.42,"discontinuities":3,"callbacks":450500,"device_xruns":0,"starved":0,"dropped":0,"late":0,"cpu_avg_pct":11.182,"cpu_peak_pct":57.886}
+disc by minute: 60:1 120:1 180:1 240:1 300:1 360:1 420:1 480:1 540:1 600:1 660:1 720:1 780:1 840:1 900:1 960:1 1020:1 1080:1 1140:1 1200:1 1260:2 1320:2 1380:2 1440:3 1500:3 1560:3 1620:3 1680:4 1740:4
+FIELD BENCH FAILED (1 failed) (FAIL long-run zero steady discontinuities)
+HAL underruns: 1249.6 s (10 lines), 1405.7 s (8 lines), 1662.9 s (8 lines); groups=3
+stream stop line: I UNAudio : Oboe stream stopped: 86496000 frames rendered, xruns 0
+
+## Pixel 7a, OpenSL ES forced, 0 extra voices, run C
+DEVICE_JSON {"backend":"OpenSL ES","backend_id":6,"rate":48000,"ch":2,"period":192,"period_ms":4.000,"latency_frames":384,"latency_ms":8.000,"exclusive":0,"init_ms":25.39}
+LONGRUN_JSON {"duration_s":1800.0,"extra_voices":0,"sfx_fired":7199,"backend":"OpenSL ES","rate":48000,"period":192,"live_latency_frames":384,"live_latency_ms":8.00,"ppm":237.1,"dll_step_p99_ms":0.2221,"dll_step_max_ms":10.0649,"backwards":0,"lag_min_ms":3.63,"lag_p50_ms":9.95,"lag_max_ms":22.65,"discontinuities":10,"callbacks":450592,"device_xruns":0,"starved":0,"dropped":0,"late":0,"cpu_avg_pct":2.017,"cpu_peak_pct":48.498}
+disc by minute: 60:1 120:1 180:2 240:2 300:3 360:3 420:3 480:3 540:4 600:4 660:4 720:4 780:4 840:4 900:4 960:5 1020:6 1080:6 1140:7 1200:7 1260:7 1320:7 1380:8 1440:8 1500:8 1560:8 1620:8 1680:9 1740:11
+FIELD BENCH FAILED (1 failed) (FAIL long-run zero steady discontinuities)
+HAL underruns: 120.3 s (6 lines), 274.7 s (7 lines), 526.0 s (6 lines), 949.7 s (6 lines), 974.4 s (4 lines), 1090.8 s (8 lines), 1332.6 s (6 lines), 1658.7 s (5 lines), 1715.3 s (19 lines), 1729.4 s (7 lines); groups=10
+stream stop line: I UNAudio : Oboe stream stopped: 86513664 frames rendered, xruns 0
+
+## Redmi Pad SE 8.7, AAudio (legacy path, no MMAP), 16 extra voices
+DEVICE_JSON {"backend":"AAudio","backend_id":5,"rate":48000,"ch":2,"period":256,"period_ms":5.333,"latency_frames":1606,"latency_ms":33.458,"exclusive":0,"init_ms":135.40}
+LONGRUN_JSON {"duration_s":1800.0,"extra_voices":16,"sfx_fired":7199,"backend":"AAudio","rate":48000,"period":256,"live_latency_frames":1702,"live_latency_ms":35.46,"ppm":-13.1,"dll_step_p99_ms":0.0044,"dll_step_max_ms":0.9514,"backwards":0,"lag_min_ms":7.23,"lag_p50_ms":33.13,"lag_max_ms":36.80,"discontinuities":0,"callbacks":337817,"device_xruns":0,"starved":0,"dropped":0,"late":0,"cpu_avg_pct":6.588,"cpu_peak_pct":18.016}
+disc by minute: 60:2 120:2 180:2 240:2 300:2 360:2 420:2 480:2 540:2 600:2 660:2 720:2 780:2 840:2 900:2 960:2 1020:2 1080:2 1140:2 1200:2 1260:2 1320:2 1380:2 1440:2 1500:2 1560:2 1620:2 1680:2 1740:2
+FIELD BENCH OK (0 failed)
+HAL underruns: no chk_out_pcm_underrun line (a message of the Pixel's HAL) and no other line with "underrun"; the 4 AHAL_Stream replies logged (at the start and stop) say xrunFrames: 0
+stream stop line: I UNAudio : Oboe stream stopped: 86481152 frames rendered, xruns 0
+
+## Redmi Pad SE 8.7, OpenSL ES forced, 16 extra voices
+DEVICE_JSON {"backend":"OpenSL ES","backend_id":6,"rate":48000,"ch":2,"period":192,"period_ms":4.000,"latency_frames":384,"latency_ms":8.000,"exclusive":0,"init_ms":90.16}
+LONGRUN_JSON {"duration_s":1800.0,"extra_voices":16,"sfx_fired":7199,"backend":"OpenSL ES","rate":48000,"period":192,"live_latency_frames":384,"live_latency_ms":8.00,"ppm":0.1,"dll_step_p99_ms":0.0877,"dll_step_max_ms":0.2031,"backwards":0,"lag_min_ms":4.83,"lag_p50_ms":9.80,"lag_max_ms":14.12,"discontinuities":0,"callbacks":450443,"device_xruns":0,"starved":0,"dropped":0,"late":0,"cpu_avg_pct":7.366,"cpu_peak_pct":21.792}
+disc by minute: 60:2 120:2 180:2 240:2 300:2 360:2 420:2 480:2 540:2 600:2 660:2 720:2 780:2 840:2 900:2 960:2 1020:2 1080:2 1140:2 1200:2 1260:2 1320:2 1380:2 1440:2 1500:2 1560:2 1620:2 1680:2 1740:2
+FIELD BENCH OK (0 failed)
+HAL underruns: no chk_out_pcm_underrun line (a message of the Pixel's HAL) and no other line with "underrun"; the 4 AHAL_Stream replies logged (at the start and stop) say xrunFrames: 0
+stream stop line: I UNAudio : Oboe stream stopped: 86485056 frames rendered, xruns 0

@@ -98,6 +98,7 @@
 | `double AudibleFrame`、`AudibleTime` | 此刻被聽到的 dsp frame / 秒 |
 | `double OutputLatency` | mix head − audible，秒 |
 | `double MeasuredSampleRate` | DLL 量到的實際裝置速率 |
+| `long Discontinuities` | `Initialize` 之後時鐘重新對齊的次數：callback 的時間和預測差超過 max(8 ms, 3 個 period) 就算一次，例如輸出 underrun、平台回報的延遲跳動。裝置變更後的重開（拔耳機、斷線重連）會讓時鐘重新開始、不計數，累計值保留。`SetSuspended` 之後的每次恢復（預設在 `OnApplicationPause`）通常加 1，所以要算的是「恢復到下一次暫停之間」增加多少；啟動後最初幾秒也常多一兩次（延遲還在收斂）。Android 沒有 AAudio（API 27 以下）、Oboe 改用 OpenSL ES 時，`DeviceXRuns` 永遠是 0，只能靠這個值看出輸出斷掉 |
 | `FrameHostNs`、`FrameAudibleFrame`、`FrameAudibleTime`、`FrameMixFrame` | 本幀開始時的快照 |
 | `double AudibleFrameAt(long hostNs)`、`long HostNsOfFrame(double dspFrame)` | 兩個時間軸互換 |
 | `long EarliestScheduleFrame(double safety = 0.005)` | 不會遲到的最早排程 frame |

@@ -210,6 +210,18 @@ namespace UNAudio.Tests
             Assert.IsTrue(clip.IsFailed);
         }
 
+        // Catches a read of the wrong field (callbacks or anchor_frame would not be 0 here). The
+        // count going up is the native clock's, covered by Native~/Tests/test_clock.cpp; a manual
+        // device cannot produce a discontinuity.
+        [Test]
+        public void ClockDiscontinuitiesStayZeroOnASteadyDevice()
+        {
+            StartManual();
+            Assert.AreEqual(0, UNAudioClock.Discontinuities);
+            for (int i = 0; i < 64; ++i) Render(256);
+            Assert.AreEqual(0, UNAudioClock.Discontinuities, "the manual device's callbacks are evenly spaced");
+        }
+
         [UnityTest]
         public IEnumerator ClockAdvancesSmoothlyWithRealTime()
         {
