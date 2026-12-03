@@ -52,6 +52,8 @@ constexpr auto kReopenRetryFast = std::chrono::milliseconds(200); // first attem
 constexpr auto kReopenRetrySlow = std::chrono::milliseconds(1000);
 constexpr int kReopenFastAttempts = 10;
 constexpr int64_t kMaxPlausibleLatencyNs = 1000000000LL; // beyond this the anchor is stale
+// The first start of a non-MMAP stream waits until this long after its open; see StartStream_l.
+constexpr int64_t kStartAfterOpenNs = 50000000LL;
 // Two polls agree on an anchor (plus one burst on resampled streams); well
 // inside the clock's re-anchor threshold of max(8 ms, 3 periods).
 constexpr int64_t kAnchorToleranceNs = 4000000;
@@ -340,10 +342,12 @@ private:
         const bool aaudio = stream_->getAudioApi() == oboe::AudioApi::AAudio;
         info.backend = aaudio ? UNA_BACKEND_AAUDIO : UNA_BACKEND_OPENSLES;
         // isMMapUsed dereferences the AAudio stream, which an OpenSL ES stream lacks.
+        const bool mmap = aaudio && oboe::OboeExtensions::isMMapUsed(stream_.get());
+        openedNs_ = mmap ? 0 : HostTimeNs();
         __android_log_print(ANDROID_LOG_INFO, kLogTag,
                             "Oboe stream: %s%s %s/%s, %d Hz (native %d), %d ch, burst %d, buffer %d of %d",
                             oboe::convertToText(stream_->getAudioApi()),
-                            aaudio && oboe::OboeExtensions::isMMapUsed(stream_.get()) ? " MMAP" : "",
+                            mmap ? " MMAP" : "",
                             oboe::convertToText(stream_->getSharingMode()),
                             oboe::convertToText(stream_->getPerformanceMode()), rate, nativeRate, rtChannels_, burst,
                             bufferFrames, stream_->getBufferCapacityInFrames());
@@ -353,6 +357,19 @@ private:
     }
 
     bool StartStream_l() {
+        // A non-MMAP stream plays through a FAST AudioTrack, whose callback thread
+        // waits for its SCHED_FIFO boost before the first callback: AudioTrack
+        // sleeps 10 ms, then 20 ms, ... for a few tries until the boost is there
+        // (mAwaitBoost in AudioTrack::processAudioBuffer). The boost arrives a few ms after the
+        // open, so a start right after the open lets the mixer read the new track
+        // before anything was written, which counts one xrun (a Xiaomi Pad 7S Pro
+        // started about 5 ms after the open: an xrun in about half of the cold
+        // starts). Only the first start of a stream waits; resumes do not.
+        if (openedNs_ != 0) {
+            const int64_t waitNs = openedNs_ + kStartAfterOpenNs - HostTimeNs();
+            openedNs_ = 0;
+            if (waitNs > 0) std::this_thread::sleep_for(std::chrono::nanoseconds(waitNs));
+        }
         ResetAnchor_l();
         // A stream whose count started over while it was stopped counts from zero again.
         if (stream_) {
@@ -506,6 +523,7 @@ private:
     std::thread poller_;
     bool opened_ = false;
     bool started_ = false;
+    int64_t openedNs_ = 0;      // host time the stream was opened, until its first start (non-MMAP only)
     bool quitPoller_ = false;
     bool anchorConfirmed_ = false;
     bool havePending_ = false;
