@@ -23,8 +23,9 @@
 #      'build' line and its last 'gate=done'.
 #   3  a whole result, but only of a second start: nothing had come of the first by a third
 #      of GATE_WAIT_S, and the app was started once more (the result's header then says
-#      started_once_more=yes). The stall of the first start is not explained (see below), so
-#      this is not a clean run and not a pass: report it as one more occurrence of the stall.
+#      started_once_more=yes). The first start was stopped by the system's Local Network
+#      prompt (see below), so this is not a clean run and not a pass: report it as one more
+#      occurrence of the stall.
 #   1  anything else (a step failed, no whole result); 2 for wrong arguments.
 # 0 says that the run reached its end, not that every check passed. The summary printed at
 # the end only finds lines that say 'error=' or 'failed' (a section that could not run). A
@@ -153,12 +154,14 @@ xcrun devicectl device process launch --device "$DEVICE" "$ID" || { echo "launch
 # The player writes Documents/gate.txt whole when it has ended, so the file is the signal.
 echo "waiting up to $WAIT s for the run to finish (keep the phone unlocked)"
 # Seen on an iPhone 11 (iOS 26.5) in 2 of 9 starts made this way after a fresh install: the
-# process was there and no result came (50 s one time, 6 minutes the other). Where the player
-# had stopped is not known: before the bundle download, so a system dialog over the app and a
-# hang while the engine starts are both possible (the display was on, the phone not locked; 8
-# starts with --console all ran). Started again, it ran both times, so the app is started
-# once more if nothing has come by a third of the wait: that gets the figures of this build,
-# and it is still the stall, so the script then ends with status 3 and never says 'ok'.
+# process was there and no result came (50 s one time, 6 minutes the other). The cause
+# (Documentation/AssetBundleAudioClips.md, section 7.2): the player is a Development build,
+# Unity's player connection broadcasts on the local network, and iOS asks whether the app may
+# find devices on the local network; when that prompt comes up after the app is active, Unity
+# stops until it is answered. A start made while the prompt of the previous start is still on
+# the screen runs. So the app is started once more if nothing has come by a third of the wait:
+# that gets the figures of this build, and it is still the stall, so the script then ends with
+# status 3 and never says 'ok'.
 AGAIN=$((WAIT / 3)); again=no
 stalled=0; restart=0
 waited=0
@@ -205,7 +208,7 @@ if [ "$again" = yes ]; then
     echo "whole result of a second start: $(grep -c "" "$OUT") lines in $OUT"
     summary
     how="it was started once more"; [ "$restart" = 0 ] || how="starting it once more was tried (devicectl said $restart)"
-    echo "not a clean run: the app's first start had given no result after $stalled s, and $how; why a first start stalls is not known. Exit status 3" >&2
+    echo "not a clean run: the app's first start had given no result after $stalled s, and $how; the first start is stopped by the Local Network prompt of a Development build (Documentation/AssetBundleAudioClips.md, section 7.2). Exit status 3" >&2
     exit 3
 fi
 echo "ok: $(grep -c "" "$OUT") lines in $OUT"

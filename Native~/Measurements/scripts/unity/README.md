@@ -69,8 +69,9 @@ Reading a result:
   it has a whole result but only of a second start: no result had come by a third of the wait
   and it started the app again; the header then says `# started_once_more=yes`, and the
   script does not print `ok:`. That is not a pass. A first start that gives no result is the
-  stall seen on the iPhone 11, which is not explained and may be the engine hanging while it
-  starts (`Documentation/AssetBundleAudioClips.md`, section 7.2): count such a run as one more
+  stall seen on the iPhone 11: the Local Network prompt that iOS shows when the Development
+  build's player connection starts its broadcast, which stops Unity until it is answered
+  (`Documentation/AssetBundleAudioClips.md`, section 7.2). Count such a run as one more
   occurrence of it, whatever the second start's figures say. Anything else is 1 (2 for wrong
   arguments).
 - Exit status 0 is not a verdict on the checks, and nothing the scripts print is one. Their

@@ -1,0 +1,133 @@
+# date=2026-12-03T05:24:09Z to 2026-12-03T06:15:00Z
+# system=Darwin 25.3.0 arm64 (Mac mini M1, macOS 26.3, Xcode 26.4); the players built with Xcode 26.3 on a second Mac
+# device=iPhone 11 (iPhone12,1), iOS 26.5 23F77
+# player=the gate player of 1462fd4 (its build line: iOS/libUNAudio.a=0b7cc8be464f09344e8d2369650040fecc44dd59a98395c3a9de647c90c9d479), the Unity Development build (BuildOptions.Development, boot.config player-connection-mode=Listen) whose Xcode project gave the stalls of section 7.2; Xcode Release configuration, signed with the team wildcard profile, CFBundleVersion changed for every start
+# command=runs 1-22 without WebDriverAgent, runs 23-42 with it; for each start: devicectl uninstall com.unaudio.gate; [runs 23-27 only: dismiss the system alert on the screen through WebDriverAgent (/alert/dismiss) until there is none]; devicectl install; devicectl process launch (no console); poll Documents/gate.txt every 5 s; device log through idevicesyslog (no root), filtered. No result by 120 s (runs 23-25): WebDriverAgent alert text and screenshot, devicectl process signal SIGABRT, copy the crash report. Runs 26-27: no result by 45 s (48 s with the poll), then WebDriverAgent /alert/accept and poll 90 s more. Runs 31-42: the same player built without BuildOptions.Development, screen cleared first, alert text read again at the end.
+# not here: the full device logs, screenshots and crash reports (they hold device and network names); kept outside the repository
+# ---- outcome per start (poll granularity 5 s) ----
+run1 label=resign launched=2026-12-03T05:24:09Z result_after_s=21 last=gate=done
+run2 label=resign launched=2026-12-03T05:24:41Z result_after_s=21 last=gate=done
+LOOP_END 1-2 resign Thu Dec  3 13:25:07 +0800
+run3 label=resign launched=2026-12-03T05:26:07Z result_after_s=21 last=gate=done
+run4 label=resign launched=2026-12-03T05:26:39Z result_after_s=21 last=gate=done
+run5 label=resign launched=2026-12-03T05:27:12Z result_after_s=21 last=gate=done
+run6 label=resign launched=2026-12-03T05:27:45Z result_after_s=26 last=gate=done
+run7 label=resign launched=2026-12-03T05:28:23Z result_after_s=26 last=gate=done
+run8 label=resign launched=2026-12-03T05:29:01Z result_after_s=21 last=gate=done
+run9 label=resign launched=2026-12-03T05:29:33Z result_after_s=27 last=gate=done
+run10 label=resign launched=2026-12-03T05:30:12Z result_after_s=26 last=gate=done
+run11 label=resign launched=2026-12-03T05:30:50Z result_after_s=27 last=gate=done
+run12 label=resign launched=2026-12-03T05:31:28Z result_after_s=27 last=gate=done
+run13 label=resign launched=2026-12-03T05:32:07Z result_after_s=26 last=gate=done
+run14 label=resign launched=2026-12-03T05:32:45Z result_after_s=27 last=gate=done
+run15 label=resign launched=2026-12-03T05:33:23Z result_after_s=27 last=gate=done
+run16 label=resign launched=2026-12-03T05:34:02Z result_after_s=27 last=gate=done
+run17 label=resign launched=2026-12-03T05:34:40Z result_after_s=27 last=gate=done
+run18 label=resign launched=2026-12-03T05:35:19Z result_after_s=26 last=gate=done
+run19 label=resign launched=2026-12-03T05:35:57Z result_after_s=27 last=gate=done
+run20 label=resign launched=2026-12-03T05:36:35Z result_after_s=27 last=gate=done
+run21 label=resign launched=2026-12-03T05:37:14Z result_after_s=26 last=gate=done
+run22 label=resign launched=2026-12-03T05:37:52Z result_after_s=27 last=gate=done
+LOOP_END 3-22 resign Thu Dec  3 13:38:24 +0800
+run23 label=resign launched=2026-12-03T05:40:14Z NO_RESULT after 121 s
+  (process still running at the stall)
+run24 label=resign launched=2026-12-03T05:43:12Z NO_RESULT after 121 s
+  (process still running at the stall)
+run25 label=resign launched=2026-12-03T05:46:08Z NO_RESULT after 122 s
+  (process still running at the stall)
+LOOP_END 23-25 resign Thu Dec  3 13:48:55 +0800
+run26 accepted the alert after 48 s
+run26 label=resign launched=2026-12-03T05:50:39Z result_after_s=48+21(after_accept) last=gate=done
+run27 accepted the alert after 48 s
+run27 label=resign launched=2026-12-03T05:52:04Z result_after_s=48+21(after_accept) last=gate=done
+LOOP_END 26-27 resign Thu Dec  3 13:53:20 +0800
+# ---- run 23 (screen cleared before the start): the alert on the screen at the stall (WebDriverAgent /alert/text) ----
+要允許「UNAudioGate」尋找區域網路上的裝置嗎？ / 這會允許App尋找、連接你網路上的裝置和收集裝置資料。 / 來自網路的資訊可用來確認你的位置並建立你的使用者資料。
+# ---- run 23: device log lines of the app's lifecycle (UIKit deactivation reasons: 0 = active), Unity's player connection and the Local Network check; lines that hold local addresses are left out ----
+2026-12-03 13:40:14.761003 SpringBoard(FrontBoard)[35] <Notice>: Bootstrapping app<com.unaudio.gate> with intent foreground-interactive
+2026-12-03 13:40:14.938915 SpringBoard(UIKitCore)[35] <Notice>: [sceneID:com.unaudio.gate-default] Setting deactivation reasons to: '(none)' for reason: updateAllScenesForBand - Assertion removed.
+2026-12-03 13:40:15.033783 UNAudioGate(UIKitCore)[30784] <Notice>: Deactivation reason added: 10; deactivation reasons: 0 -> 1024; animating application lifecycle event: 0
+2026-12-03 13:40:15.628730 UNAudioGate(UIKitCore)[30784] <Notice>: Deactivation reason added: 11; deactivation reasons: 1024 -> 3072; animating application lifecycle event: 0
+2026-12-03 13:40:15.631201 UNAudioGate(UIKitCore)[30784] <Notice>: Deactivation reason removed: 10; deactivation reasons: 3072 -> 2048; animating application lifecycle event: 0
+2026-12-03 13:40:15.644053 UNAudioGate(UIKitCore)[30784] <Notice>: Deactivation reason added: 5; deactivation reasons: 2048 -> 2080; animating application lifecycle event: 1
+2026-12-03 13:40:15.697937 UNAudioGate(UnityFramework)[30784] <Notice>: Player connection [8461640128] Started UDP target info broadcast (1) on [225.0.0.222:54997].
+2026-12-03 13:40:15.697975 UserEventAgent(com.apple.networkextension)[32] <Notice>: LocalNetwork: found bundle id com.unaudio.gate by PID
+2026-12-03 13:40:15.699973 UserEventAgent(com.apple.networkextension)[32] <Notice>: LocalNetwork: found bundle id com.unaudio.gate by UUID 9B23A0A3-3653-3E29-AAF2-3110B3626E00
+2026-12-03 13:40:15.802480 UNAudioGate(UIKitCore)[30784] <Notice>: Deactivation reason added: 12; deactivation reasons: 2080 -> 6176; animating application lifecycle event: 1
+2026-12-03 13:40:15.803595 UNAudioGate(UIKitCore)[30784] <Notice>: Deactivation reason removed: 11; deactivation reasons: 6176 -> 4128; animating application lifecycle event: 1
+2026-12-03 13:40:15.909665 UNAudioGate(UIKitCore)[30784] <Notice>: Deactivation reason removed: 12; deactivation reasons: 4128 -> 32; animating application lifecycle event: 1
+2026-12-03 13:40:15.911636 UNAudioGate(UIKitCore)[30784] <Notice>: Deactivation reason removed: 5; deactivation reasons: 32 -> 0; animating application lifecycle event: 0
+2026-12-03 13:40:16.729514 SpringBoard(UIKitCore)[35] <Notice>: [sceneID:com.unaudio.gate-default] Setting deactivation reasons to: '(none)' for reason: scene settings update - settings are eligible for deactivation reas
+2026-12-03 13:40:16.730431 SpringBoard(UIKitCore)[35] <Notice>: [sceneID:com.unaudio.gate-default] Setting deactivation reasons to: 'systemModalAlert' for reason: updateAllScenesForBand - Assertion added.
+2026-12-03 13:40:17.287940 UNAudioGate(UIKitCore)[30784] <Notice>: Deactivation reason added: 13; deactivation reasons: 0 -> 8192; animating application lifecycle event: 0
+2026-12-03 13:40:17.510516 UNAudioGate(UIKitCore)[30784] <Notice>: Deactivation reason added: 12; deactivation reasons: 8192 -> 12288; animating application lifecycle event: 0
+2026-12-03 13:42:38.370151 SpringBoard(UIKitCore)[35] <Notice>: [sceneID:com.unaudio.gate-default] Setting deactivation reasons to: '(none)' for reason: scene settings update - settings are NOT eligible for deactivation 
+# no line of the player itself ("[gate] ...", which every start that ran wrote from 3-5 s after the launch on; its first line comes before the engine is started) is in run 23's log
+# ---- run 23: crash report after SIGABRT at the stall: 41 threads; main thread ----
+libsystem_kernel.dylib mach_msg2_trap
+libsystem_kernel.dylib mach_msg2_internal
+libsystem_kernel.dylib mach_msg_overwrite
+libsystem_kernel.dylib mach_msg
+CoreFoundation __CFRunLoopServiceMachPort
+CoreFoundation __CFRunLoopRun
+CoreFoundation _CFRunLoopRunSpecificWithOptions
+GraphicsServices GSEventRunModal
+UIKitCore -[UIApplication _run]
+UIKitCore UIApplicationMain
+UnityFramework -[UnityFramework runUIApplicationMainWithArgc:argv:]
+UNAudioGate main
+dyld start
+# thread names: com.apple.main-thread, (unnamed), Profiler.Dispatcher, AssetGarbageCollectorHelper, com.apple.uikit.eventfetch-thread, GC Finalizer, Job.Worker 0, Job.Worker 1, Job.Worker 2, Job.Worker 3, Job.Worker 4, Background Job.Worker 0, Background Job.Worker 1, Background Job.Worker 2, Background Job.Worker 3, Background Job.Worker 4, Background Job.Worker 5, Background Job.Worker 6, Background Job.Worker 7, Background Job.Worker 8, Background Job.Worker 9, Background Job.Worker 10, Background Job.Worker 11, Background Job.Worker 12, Background Job.Worker 13, Background Job.Worker 14, Background Job.Worker 15, BatchDeleteObjects, Loading.AsyncRead, UnityGfxDeviceWorker, caulk::deferred_logger, caulk.messenger.shared:high, Audio Stream Thread, com.apple.CoreMotion.MotionThread, Loading.PreloadManager
+# no thread named UNAudio* and no frame in any thread from UNAudio (the engine had not been started: the player starts it in its first coroutine step)
+# ---- run 26 (screen cleared, alert accepted through WebDriverAgent after 48 s): the same lines, then the player ran ----
+2026-12-03 13:50:39.968199 SpringBoard(FrontBoard)[35] <Notice>: Bootstrapping app<com.unaudio.gate> with intent foreground-interactive
+2026-12-03 13:50:40.018332 SpringBoard(UIKitCore)[35] <Notice>: [sceneID:com.unaudio.gate-default] Setting deactivation reasons to: 'systemAnimation' for reason: scene settings update - settings are eligible for deactiva
+2026-12-03 13:50:40.269579 SpringBoard(UIKitCore)[35] <Notice>: [sceneID:com.unaudio.gate-default] Setting deactivation reasons to: '(none)' for reason: updateAllScenesForBand - Assertion removed.
+2026-12-03 13:50:40.285199 UNAudioGate(UIKitCore)[30802] <Notice>: Deactivation reason added: 10; deactivation reasons: 0 -> 1024; animating application lifecycle event: 0
+2026-12-03 13:50:40.575141 UNAudioGate(UIKitCore)[30802] <Notice>: Deactivation reason added: 11; deactivation reasons: 1024 -> 3072; animating application lifecycle event: 0
+2026-12-03 13:50:40.577114 UNAudioGate(UIKitCore)[30802] <Notice>: Deactivation reason removed: 10; deactivation reasons: 3072 -> 2048; animating application lifecycle event: 0
+2026-12-03 13:50:40.585729 UNAudioGate(UIKitCore)[30802] <Notice>: Deactivation reason added: 5; deactivation reasons: 2048 -> 2080; animating application lifecycle event: 1
+2026-12-03 13:50:40.626751 UNAudioGate(UnityFramework)[30802] <Notice>: Player connection [8461640128] Started UDP target info broadcast (1) on [225.0.0.222:54997].
+2026-12-03 13:50:40.627352 UserEventAgent(com.apple.networkextension)[32] <Notice>: LocalNetwork: found bundle id com.unaudio.gate by PID
+2026-12-03 13:50:40.629473 UserEventAgent(com.apple.networkextension)[32] <Notice>: LocalNetwork: found bundle id com.unaudio.gate by UUID 9B23A0A3-3653-3E29-AAF2-3110B3626E00
+2026-12-03 13:50:40.936302 UNAudioGate(UIKitCore)[30802] <Notice>: Deactivation reason added: 12; deactivation reasons: 2080 -> 6176; animating application lifecycle event: 1
+2026-12-03 13:50:40.936345 UNAudioGate(UIKitCore)[30802] <Notice>: Deactivation reason removed: 11; deactivation reasons: 6176 -> 4128; animating application lifecycle event: 1
+2026-12-03 13:50:41.186666 UNAudioGate(UIKitCore)[30802] <Notice>: Deactivation reason removed: 12; deactivation reasons: 4128 -> 32; animating application lifecycle event: 1
+2026-12-03 13:50:41.187106 UNAudioGate(UIKitCore)[30802] <Notice>: Deactivation reason removed: 5; deactivation reasons: 32 -> 0; animating application lifecycle event: 0
+2026-12-03 13:50:41.365408 SpringBoard(UIKitCore)[35] <Notice>: [sceneID:com.unaudio.gate-default] Setting deactivation reasons to: '(none)' for reason: scene settings update - settings are eligible for deactivation reas
+2026-12-03 13:50:41.365622 SpringBoard(UIKitCore)[35] <Notice>: [sceneID:com.unaudio.gate-default] Setting deactivation reasons to: 'systemModalAlert' for reason: updateAllScenesForBand - Assertion added.
+2026-12-03 13:50:41.947291 UNAudioGate(UIKitCore)[30802] <Notice>: Deactivation reason added: 12; deactivation reasons: 8192 -> 12288; animating application lifecycle event: 0
+2026-12-03 13:51:29.077896 SpringBoard(UIKitCore)[35] <Notice>: [sceneID:com.unaudio.gate-default] Setting deactivation reasons to: 'systemModalAlert' for reason: scene settings update - settings are eligible for deactiv
+2026-12-03 13:51:29.078961 SpringBoard(UIKitCore)[35] <Notice>: [sceneID:com.unaudio.gate-default] Setting deactivation reasons to: '(none)' for reason: updateAllScenesForBand - Assertion removed.
+2026-12-03 13:51:29.080980 UNAudioGate(UIKitCore)[30802] <Notice>: Deactivation reason removed: 13; deactivation reasons: 12288 -> 4096; animating application lifecycle event: 0
+2026-12-03 13:51:29.089212 UNAudioGate(UnityFramework)[30802] <Notice>: Player connection [8461640128] Started UDP target info broadcast (1) on [225.0.0.222:54997].
+2026-12-03 13:51:29.089256 UNAudioGate(UnityFramework)[30802] <Notice>: Player connection [8461640128] Started UDP target info broadcast (1) on [225.0.0.222:54997].
+2026-12-03 13:51:29.089732 UNAudioGate(UIKitCore)[30802] <Notice>: Deactivation reason removed: 12; deactivation reasons: 4096 -> 0; animating application lifecycle event: 0
+2026-12-03 13:51:29.347508 UNAudioGate(UnityFramework)[30802] <Notice>: [gate] build commit=1462fd4ed630a00925c992b6c278234d9fe536b6 target=iOS iOS/libUNAudio.a=0b7cc8be464f09344e8d2369650040fecc44dd5
+2026-12-03 13:51:48.670635 UNAudioGate(UnityFramework)[30802] <Notice>: [gate] gate=done
+# ---- runs 31-42: the gate player built without BuildOptions.Development (boot.config has no player-connection lines; its build line: commit=9e60a8d-release, iOS/libUNAudio.a=fcec26d7d2c72cc6d0c5a0287426517114046c4c4f6ed412c5b494e7c593226a, the static library built at d61608b; d61608b..9e60a8d changes no iOS source), screen cleared before each start; the full device log was kept for runs 31 and 42 only, so the per-run counts below come from the logs read at the time ----
+run31 label=resign launched=2026-12-03T06:06:18Z result_after_s=21 last=gate=done
+run32 label=resign launched=2026-12-03T06:06:53Z result_after_s=21 last=gate=done
+run33 label=resign launched=2026-12-03T06:07:29Z result_after_s=26 last=gate=done
+run34 label=resign launched=2026-12-03T06:08:09Z result_after_s=32 last=gate=done
+run35 label=resign launched=2026-12-03T06:08:56Z result_after_s=32 last=gate=done
+run36 label=resign launched=2026-12-03T06:09:42Z result_after_s=32 last=gate=done
+run37 label=resign launched=2026-12-03T06:10:29Z result_after_s=32 last=gate=done
+run38 label=resign launched=2026-12-03T06:11:16Z result_after_s=32 last=gate=done
+run39 label=resign launched=2026-12-03T06:12:03Z result_after_s=32 last=gate=done
+run40 label=resign launched=2026-12-03T06:12:49Z result_after_s=32 last=gate=done
+run41 label=resign launched=2026-12-03T06:13:36Z result_after_s=32 last=gate=done
+run42 label=resign launched=2026-12-03T06:14:23Z result_after_s=32 last=gate=done
+LOOP_END 31-42 resign Thu Dec  3 14:15:00 +0800
+run31: alert before=none after=none player_connection_lines=0 local_network_checks=0 systemModalAlert=0 dev=False last=gate=done
+run32: alert before=none after=none player_connection_lines=0 local_network_checks=0 systemModalAlert=0 dev=False last=gate=done
+run33: alert before=none after=none player_connection_lines=0 local_network_checks=0 systemModalAlert=0 dev=False last=gate=done
+run34: alert before=none after=none player_connection_lines=0 local_network_checks=0 systemModalAlert=0 dev=False last=gate=done
+run35: alert before=none after=none player_connection_lines=0 local_network_checks=0 systemModalAlert=0 dev=False last=gate=done
+run36: alert before=none after=none player_connection_lines=0 local_network_checks=0 systemModalAlert=0 dev=False last=gate=done
+run37: alert before=none after=none player_connection_lines=0 local_network_checks=0 systemModalAlert=0 dev=False last=gate=done
+run38: alert before=none after=none player_connection_lines=0 local_network_checks=0 systemModalAlert=0 dev=False last=gate=done
+run39: alert before=none after=none player_connection_lines=0 local_network_checks=0 systemModalAlert=0 dev=False last=gate=done
+run40: alert before=none after=none player_connection_lines=0 local_network_checks=0 systemModalAlert=0 dev=False last=gate=done
+run41: alert before=none after=none player_connection_lines=0 local_network_checks=0 systemModalAlert=0 dev=False last=gate=done
+run42: alert before=none after=none player_connection_lines=0 local_network_checks=0 systemModalAlert=0 dev=False last=gate=done
