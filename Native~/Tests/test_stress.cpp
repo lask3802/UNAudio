@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <random>
 #include <string>
 #include <thread>
@@ -84,8 +85,9 @@ TEST(Stress, ConcurrentControlWithRealtimeMixer) {
         while (!stop.load()) {
             una_update();
             while (una_poll_events(buf, 64) > 0) {}
-            if (std::chrono::steady_clock::now() >= windowEnd) {
-                windowEnd += std::chrono::milliseconds(100);
+            const auto now = std::chrono::steady_clock::now();
+            if (now >= windowEnd) {
+                windowEnd = now + std::chrono::milliseconds(100);  // a stalled loop makes no short windows
                 una_stats w{};
                 if (una_get_stats(&w) == UNA_OK) windowPeaks.push_back(w.cpu_load_peak);
             }
@@ -112,6 +114,7 @@ TEST(Stress, ConcurrentControlWithRealtimeMixer) {
     std::string all;
     for (float p : windowPeaks) all += std::to_string(p) + " ";
     RecordProperty("cpu_load_window_peaks", all);
+    std::printf("cpu_load peak per 100 ms window: %s\n", all.c_str());  // the CI log shows the margin
     ASSERT_GE(windowPeaks.size(), 5u) << "3 s of 100 ms windows";
     std::vector<float> sorted = windowPeaks;
     std::sort(sorted.begin(), sorted.end());
