@@ -13,10 +13,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <random>
+#include <string>
 #include <thread>
+#include <vector>
 
 using namespace test;
 
@@ -71,11 +74,19 @@ TEST(Stress, ConcurrentControlWithRealtimeMixer) {
     };
     std::vector<std::thread> ts;
     for (int i = 0; i < 4; ++i) ts.emplace_back(worker, 100 + i);
+    // The peak load is wall time per callback, so one callback preempted on a shared machine
+    // reads above 1 whatever the mixer costs (1.92 once on a hosted macOS runner). Read it per
+    // window of about 100 ms instead: a mixer that cannot keep up exceeds 1 in most windows.
+    std::vector<float> windowPeaks;
     std::thread housekeeping([&] {
         una_event buf[64];
-        while (!stop.load()) {
+        for (int tick = 1; !stop.load(); ++tick) {
             una_update();
             while (una_poll_events(buf, 64) > 0) {}
+            if (tick % 20 == 0) {
+                una_stats w{};
+                if (una_get_stats(&w) == UNA_OK) windowPeaks.push_back(w.cpu_load_peak);
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
     });
@@ -96,7 +107,12 @@ TEST(Stress, ConcurrentControlWithRealtimeMixer) {
     // there the test is for data races, and a loaded machine pushed the peak past 1.0
     // (1.09-1.72) three times while the Release build stayed far below it.
 #if !UNA_TEST_TSAN
-    EXPECT_LT(st.cpu_load_peak, 1.0f);
+    ASSERT_GE(windowPeaks.size(), 10u);
+    std::vector<float> sorted = windowPeaks;
+    std::sort(sorted.begin(), sorted.end());
+    std::string all;
+    for (float p : windowPeaks) all += std::to_string(p) + " ";
+    EXPECT_LT(sorted[sorted.size() / 2], 1.0f) << "median of the per-window peak loads; windows: " << all;
 #endif
     for (auto c : clips) una_clip_release(c);
     // A stream clip is freed only once the stream thread has dropped its last
