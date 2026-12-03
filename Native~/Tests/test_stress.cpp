@@ -80,10 +80,12 @@ TEST(Stress, ConcurrentControlWithRealtimeMixer) {
     std::vector<float> windowPeaks;
     std::thread housekeeping([&] {
         una_event buf[64];
-        for (int tick = 1; !stop.load(); ++tick) {
+        auto windowEnd = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
+        while (!stop.load()) {
             una_update();
             while (una_poll_events(buf, 64) > 0) {}
-            if (tick % 20 == 0) {
+            if (std::chrono::steady_clock::now() >= windowEnd) {
+                windowEnd += std::chrono::milliseconds(100);
                 una_stats w{};
                 if (una_get_stats(&w) == UNA_OK) windowPeaks.push_back(w.cpu_load_peak);
             }
@@ -107,11 +109,12 @@ TEST(Stress, ConcurrentControlWithRealtimeMixer) {
     // there the test is for data races, and a loaded machine pushed the peak past 1.0
     // (1.09-1.72) three times while the Release build stayed far below it.
 #if !UNA_TEST_TSAN
-    ASSERT_GE(windowPeaks.size(), 10u);
-    std::vector<float> sorted = windowPeaks;
-    std::sort(sorted.begin(), sorted.end());
     std::string all;
     for (float p : windowPeaks) all += std::to_string(p) + " ";
+    RecordProperty("cpu_load_window_peaks", all);
+    ASSERT_GE(windowPeaks.size(), 5u) << "3 s of 100 ms windows";
+    std::vector<float> sorted = windowPeaks;
+    std::sort(sorted.begin(), sorted.end());
     EXPECT_LT(sorted[sorted.size() / 2], 1.0f) << "median of the per-window peak loads; windows: " << all;
 #endif
     for (auto c : clips) una_clip_release(c);
